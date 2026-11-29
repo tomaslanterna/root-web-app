@@ -45,6 +45,15 @@
                 <data android:scheme="root" />
             </intent-filter>
 
+            <!-- App Links: https://www.estoesroot.com/... abre la app. Android lo verifica contra
+                 /.well-known/assetlinks.json (necesita ANDROID_CERT_SHA256 en Vercel); sin eso sigue abriendo el navegador. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="www.estoesroot.com" />
+            </intent-filter>
+
         </activity>
 
         <provider
