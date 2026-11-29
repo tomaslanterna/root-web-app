@@ -89,6 +89,8 @@ export function useAfterDetail(id: string) {
   const { handleKycError } = useKycGate();
   const [after, setAfter] = useState<AfterDetail | null>(null);
   const [status, setStatus] = useState<AfterDetailStatus>("loading");
+  // El último error al cargar: la página distingue sesión (401), permiso (403, con el mensaje del back) y red o 5xx.
+  const [loadError, setLoadError] = useState<unknown>(null);
   const { mutate: fetchAfter } = useMutation((afterId: string) => aftersApi.get(afterId));
 
   const reload = useCallback(
@@ -96,9 +98,11 @@ export function useAfterDetail(id: string) {
       fetchAfter(id).then(
         (data) => {
           setAfter(data);
+          setLoadError(null);
           setStatus("ready");
         },
         (error) => {
+          setLoadError(error);
           setStatus((current) => {
             if (apiErrorStatus(error) === 404 || apiErrorCode(error) === "not_found") return "not_found";
             return current === "ready" ? current : "error";
@@ -114,7 +118,8 @@ export function useAfterDetail(id: string) {
 
   // Después de cada acción se vuelve a pedir el detalle: el backend decide qué se ve (dirección, aviso, cupo).
   // join responde el detalle actualizado (con la dirección si ahora se puede ver): no hace falta otro GET.
-  const join = useMutation(aftersApi.join, { onSuccess: (data) => setAfter(data) });
+  // Unirse pide KYC: si la sesión guardada quedó vieja y el backend responde kyc_required, se abre la hoja.
+  const join = useMutation(aftersApi.join, { onSuccess: (data) => setAfter(data), onError: (error) => void handleKycError(error) });
   const leave = useMutation(aftersApi.leave, { onSuccess: () => void reload() });
   const remove = useMutation(aftersApi.remove);
   const report = useMutation(aftersApi.report);
@@ -126,7 +131,7 @@ export function useAfterDetail(id: string) {
   const { mutate: updateAfter } = update;
   const saveNotice = useCallback((notice: string) => updateAfter({ id, input: { notice } }), [updateAfter, id]);
 
-  return { after, status, reload, join, leave, remove, report, saveNotice, savingNotice: update.isLoading, noticeError: update.error };
+  return { after, status, loadError, reload, join, leave, remove, report, saveNotice, savingNotice: update.isLoading, noticeError: update.error };
 }
 
 /** Solicitudes pendientes de un after con aprobación (solo para quien lo organiza). */

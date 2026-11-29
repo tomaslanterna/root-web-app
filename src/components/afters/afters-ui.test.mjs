@@ -84,3 +84,23 @@ test("configuración tiene la fila de Mandanos tu evento", () => {
   assert.match(settings, /href="\/events\/submissions"/);
   assert.match(settings, /Mandanos tu evento/);
 });
+
+test("el detalle de un after se ve sin sesión; unirse pide sesión y KYC", () => {
+  const goJoin = afterPage.slice(afterPage.indexOf("const goJoin"), afterPage.indexOf("const sendRequest"));
+  assert.match(goJoin, /requireKyc\(\(\) => \{/, "pedir lugar o marcar Voy pasa por requireKyc (sin sesión: /login; sin KYC: la hoja)");
+  assert.doesNotMatch(goJoin, /needSession/);
+  assert.match(afterPage, /!user && after\.access !== "approval" \? "Iniciá sesión para ver la dirección"/);
+  const hooks = read("../../hooks/useAfters.ts");
+  assert.match(hooks, /useMutation\(aftersApi\.join, \{[^}]*onError: \(error\) => void handleKycError\(error\)/, "un kyc_required del backend abre la hoja");
+});
+
+test("el detalle distingue sesión (401), permiso (403 con el mensaje del back) y red o 5xx", () => {
+  const kinds = afterPage.slice(afterPage.indexOf("function afterLoadErrorKind"), afterPage.indexOf("function mapsUrl"));
+  assert.match(kinds, /status === 401\) return "session"/);
+  assert.match(kinds, /status >= 400 && status < 500\) return "forbidden"/);
+  assert.match(kinds, /return "network"/, "sin respuesta o 5xx: el aviso de conexión");
+  assert.match(afterPage, /if \(loadErrorKind === "session"\) router\.replace\("\/login"\)/);
+  assert.match(afterPage, /apiErrorMessage\(loadError, /, "el 403 muestra el mensaje del backend (por ejemplo underage)");
+  const hooks = read("../../hooks/useAfters.ts");
+  assert.match(hooks, /setLoadError\(error\)/);
+});
