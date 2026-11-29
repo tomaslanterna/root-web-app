@@ -35,7 +35,7 @@ import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { useAfterDetail } from "@/hooks/useAfters";
 import { FacePile, formatTempCrewEventDate } from "@/components/match/TempCrewCards";
 import { accessLabel, attendeesOf, formatAfterDay, formatAfterLongDay, formatAfterTime, isAfterOver, spotsLeft, timeAgo } from "@/lib/afters";
-import { apiErrorMessage } from "@/lib/apiErrors";
+import { apiErrorMessage, apiErrorStatus } from "@/lib/apiErrors";
 import { cn, copyTextToClipboard, isValidImageUrl } from "@/lib/utils";
 import type { AfterDetail } from "@/types/afters";
 import { eventPath } from "@/lib/eventPath";
@@ -44,6 +44,16 @@ const roundButton =
   "size-11 rounded-full bg-bg/60 border border-white/15 text-ink flex items-center justify-center backdrop-blur-sm hover:bg-bg transition-colors focus-visible:outline-2 focus-visible:outline-accent";
 const softButton =
   "h-11 px-4 rounded-control bg-surface-2 border border-line-strong text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#23272D] transition-colors focus-visible:outline-2 focus-visible:outline-accent";
+
+/**
+ * Por qué no cargó el detalle: "session" (401, va a /login), "forbidden" (otro 4xx, por ejemplo 403 underage: se
+ * muestra el mensaje del back) o "network" (sin respuesta o 5xx: "Revisá tu conexión"). El 404 es "Este after ya no está".
+ */
+function afterLoadErrorKind(status: number | null): "session" | "forbidden" | "network" {
+  if (status === 401) return "session";
+  if (status !== null && status >= 400 && status < 500) return "forbidden";
+  return "network";
+}
 
 function mapsUrl(after: AfterDetail) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([after.address, after.zone].filter(Boolean).join(", "))}`;
@@ -54,7 +64,7 @@ export default function AfterDetailPage({ params }: { params: Promise<{ id: stri
   const router = useRouter();
   const { user } = useAuth();
   const requireKyc = useRequireKyc();
-  const { after, status, reload, join, leave, remove, report, saveNotice, savingNotice, noticeError } = useAfterDetail(id);
+  const { after, status, loadError, reload, join, leave, remove, report, saveNotice, savingNotice, noticeError } = useAfterDetail(id);
   const goBack = useBackNavigation(after?.event ? eventPath(after.event) : "/events");
   const [isJoinOpen, setIsJoinOpen] = useState(false);
   const [isReportOpen, setIsReportOpen] = useState(false);
@@ -68,7 +78,30 @@ export default function AfterDetailPage({ params }: { params: Promise<{ id: stri
     return () => clearTimeout(timer);
   }, [toast]);
 
-  if (status === "loading" && !after) return <AfterDetailSkeleton />;
+  // Ver un after es público: un 401 solo puede venir de una sesión vencida. Se manda a iniciar sesión.
+  const loadErrorKind = status === "error" ? afterLoadErrorKind(apiErrorStatus(loadError)) : null;
+  useEffect(() => {
+    if (loadErrorKind === "session") router.replace("/login");
+  }, [loadErrorKind, router]);
+
+  if ((status === "loading" && !after) || loadErrorKind === "session") return <AfterDetailSkeleton />;
+
+  if (loadErrorKind === "forbidden") {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-ink">
+        <SwipeBack onBack={goBack} />
+        <span className="size-14 rounded-full bg-surface-2 flex items-center justify-center">
+          <Lock className="size-6 text-ink-2" aria-hidden="true" />
+        </span>
+        <p className="m-0 text-lg font-semibold">No podés ver este after</p>
+        <p className="m-0 max-w-xs text-sm text-ink-2">{apiErrorMessage(loadError, "No tenés acceso a este after.")}</p>
+        <div className="flex gap-2">
+          <Link href="/events" className={softButton}>Ver eventos</Link>
+          <Button size="sm" onClick={() => void reload()}>Reintentar</Button>
+        </div>
+      </div>
+    );
+  }
 
   if (status === "not_found" || status === "error" || !after) {
     return (
@@ -121,14 +154,16 @@ export default function AfterDetailPage({ params }: { params: Promise<{ id: stri
     return true;
   };
 
-  const goJoin = () => {
-    if (needSession()) return;
-    if (after.access === "approval") {
-      setIsJoinOpen(true);
-      return;
-    }
-    void join.mutate({ id: after.id }).then(() => setToast("Listo, vas a este after")).catch(() => undefined);
-  };
+  // Ver el after es público; unirse (pedir lugar o "Voy") pide sesión e identidad verificada:
+  // sin sesión lleva a /login y sin KYC abre la hoja "Verificá tu identidad".
+  const goJoin = () =>
+    requireKyc(() => {
+      if (after.access === "approval") {
+        setIsJoinOpen(true);
+        return;
+      }
+      void join.mutate({ id: after.id }).then(() => setToast("Listo, vas a este after")).catch(() => undefined);
+    });
 
   const sendRequest = (message: string) =>
     void join
@@ -285,7 +320,9 @@ export default function AfterDetailPage({ params }: { params: Promise<{ id: stri
       <div className="flex gap-3 items-start p-3.5">
         <Lock className="size-[18px] text-accent shrink-0 mt-0.5" aria-hidden="true" />
         <span className="flex flex-col gap-[3px]">
-          <span id="after-zone" className="font-semibold">La dirección exacta la ves cuando te aceptan</span>
+          <span id="after-zone" className="font-semibold">
+            {!user && after.access !== "approval" ? "Iniciá sesión para ver la dirección" : "La dirección exacta la ves cuando te aceptan"}
+          </span>
           <span className="text-[13px] leading-snug text-ink-2">Hasta entonces solo se muestra la zona.</span>
         </span>
       </div>
