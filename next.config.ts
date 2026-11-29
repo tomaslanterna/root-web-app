@@ -23,33 +23,51 @@ function backendOrigins(raw: string): string[] {
   }
 }
 
-// Política de contenido completa, en modo "solo reporte": el navegador avisa en la consola lo que bloquearía,
-// pero no bloquea nada. Cuando se confirme en producción (web e iOS/Android) que no hay avisos, cambiar la key a
-// "Content-Security-Policy" para que se aplique. Google y Apple son los únicos scripts de terceros (login).
-// Ojo al aplicarla: el service worker (/sw.js) baja imágenes del CDN con fetch, y eso lo controla connect-src,
-// no img-src. Antes de aplicarla, sumar el CDN de imágenes a connect-src o dejar /sw.js fuera de esta regla.
-const reportOnlyCsp = [
+// Política de contenido completa. Por defecto va en modo "solo reporte": el navegador avisa lo que bloquearía
+// (en la consola y en POST /api/csp-report, que lo deja en los logs de Vercel) pero no bloquea nada.
+// Para aplicarla: CSP_MODE=enforce en Vercel y redeploy (no hace falta tocar código). Para volver atrás, sacar la
+// variable y redeploy. Inventario de terceros (revisado en el código): login de Google (accounts.google.com) y de
+// Apple (appleid.cdn-apple.com / appleid.apple.com), el backend (https + wss) e imágenes/videos por https.
+// El service worker (/sw.js) solo intercepta pedidos del mismo origen, así que no necesita el CDN en connect-src.
+const cspMode = process.env.CSP_MODE === "enforce" ? "enforce" : "report-only";
+// La barra de comentarios de Vercel solo existe en los deploys de Preview.
+const vercelLive = process.env.VERCEL_ENV === "preview" ? " https://vercel.live" : "";
+const cspReportPath = "/api/csp-report";
+
+const fullCsp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://accounts.google.com https://appleid.cdn-apple.com`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://accounts.google.com https://appleid.cdn-apple.com${vercelLive}`,
   "style-src 'self' 'unsafe-inline' https://accounts.google.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "media-src 'self' blob: https:",
-  `connect-src 'self' ${[...backendOrigins(backendUrl), "https://accounts.google.com", "https://appleid.apple.com"].join(" ")}${isDev ? " ws: http:" : ""}`,
-  "frame-src https://accounts.google.com https://appleid.apple.com",
+  `connect-src 'self' ${[...backendOrigins(backendUrl), "https://accounts.google.com", "https://appleid.apple.com"].join(" ")}${vercelLive}${isDev ? " ws: http:" : ""}`,
+  `frame-src https://accounts.google.com https://appleid.apple.com${vercelLive}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
+  "form-action 'self' https://appleid.apple.com https://accounts.google.com",
   "frame-ancestors 'none'",
+  ...(isProduction ? ["upgrade-insecure-requests"] : []),
+  `report-uri ${cspReportPath}`,
+  "report-to csp",
 ].join("; ");
 
-// Esto sí se aplica desde ya: no rompe nada y frena el clickjacking (iframes ajenos), <base> y plugins.
-const enforcedCsp = ["frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'"].join("; ");
+// Esto se aplica siempre: no rompe nada y frena el clickjacking (iframes ajenos), <base> y plugins.
+const minimalCsp = ["frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'"].join("; ");
+
+const cspHeaders =
+  cspMode === "enforce"
+    ? [{ key: "Content-Security-Policy", value: fullCsp }]
+    : [
+        { key: "Content-Security-Policy", value: minimalCsp },
+        { key: "Content-Security-Policy-Report-Only", value: fullCsp },
+      ];
 
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: enforcedCsp },
-  { key: "Content-Security-Policy-Report-Only", value: reportOnlyCsp },
+  ...cspHeaders,
+  { key: "Reporting-Endpoints", value: `csp="${cspReportPath}"` },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
