@@ -23,13 +23,13 @@ function backendOrigins(raw: string): string[] {
   }
 }
 
-// Política de contenido completa. Por defecto va en modo "solo reporte": el navegador avisa lo que bloquearía
-// (en la consola y en POST /api/csp-report, que lo deja en los logs de Vercel) pero no bloquea nada.
-// Para aplicarla: CSP_MODE=enforce en Vercel y redeploy (no hace falta tocar código). Para volver atrás, sacar la
-// variable y redeploy. Inventario de terceros (revisado en el código): login de Google (accounts.google.com) y de
+// Política de contenido completa, aplicada (aprobado por Emil el 30/11/2026). Lo que bloquea también se avisa en
+// POST /api/csp-report, que lo deja en los logs de Vercel (buscar "[csp]").
+// Salida de emergencia, sin tocar código: CSP_MODE=report-only en Vercel y redeploy la pasa a "solo reporte" (avisa
+// pero no bloquea). Inventario de terceros (revisado en el código): login de Google (accounts.google.com) y de
 // Apple (appleid.cdn-apple.com / appleid.apple.com), el backend (https + wss) e imágenes/videos por https.
 // El service worker (/sw.js) solo intercepta pedidos del mismo origen, así que no necesita el CDN en connect-src.
-const cspMode = process.env.CSP_MODE === "enforce" ? "enforce" : "report-only";
+const cspMode = process.env.CSP_MODE === "report-only" ? "report-only" : "enforce";
 // La barra de comentarios de Vercel solo existe en los deploys de Preview.
 const vercelLive = process.env.VERCEL_ENV === "preview" ? " https://vercel.live" : "";
 const cspReportPath = "/api/csp-report";
