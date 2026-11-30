@@ -104,273 +104,276 @@ export function BroadcastChannel({
     return "Escribí un mensaje en la comunidad...";
   };
 
+  // Ocupa todo el alto de la tab: los mensajes scrollean adentro y la caja para escribir queda fija abajo.
   return (
-    <>
-      <section
-        data-testid="community-chat"
-        className="flex h-[calc(100dvh-12rem-var(--root-safe-top,env(safe-area-inset-top,0px))-var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] w-full min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border-0 bg-[#111114] shadow-[0_16px_40px_-12px_rgba(0,0,0,0.7)] mb-[calc(5rem+var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:h-[calc(100dvh-13.5rem)] sm:mb-20 sm:rounded-3xl lg:h-[560px] lg:mb-0"
-      >
-        {/* Header */}
-        <div className="shrink-0 flex flex-col gap-2.5 border-b border-white/[0.06] bg-[#0E1118]/80 p-3 sm:p-4 md:px-6 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-0 bg-[#D4FF00]/15 text-[#D4FF00] shadow-sm">
-              <Radio className="h-4 w-4 animate-pulse" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h2 className="tech-label text-xs sm:text-sm text-white truncate">
-                  Canal de Difusión
-                </h2>
-                {chatMode === "broadcast_only" ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-0 bg-yellow-500/15 px-2 py-0.5 tech-label text-[8px] sm:text-[9px] text-yellow-400">
-                    <Volume2 className="h-2.5 w-2.5" /> Solo Difusión
-                  </span>
-                ) : (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-0 bg-emerald-500/15 px-2 py-0.5 tech-label text-[8px] sm:text-[9px] text-emerald-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
-                    Chat Abierto
-                  </span>
-                )}
-              </div>
-              <p className="text-[10px] sm:text-[11px] text-neutral-400 truncate">
-                {chatMode === "broadcast_only"
-                  ? "Canal unidireccional administrado por RRPP"
-                  : "Chat abierto para miembros"}
-              </p>
-            </div>
-          </div>
-
-          {/* RRPP Controls: Mode Switch Toggle */}
-          {isRRPP && (
-            <div className="flex items-center justify-between sm:justify-end gap-2.5 rounded-xl border-0 bg-white/[0.04] px-2.5 py-1 sm:px-3 sm:py-1.5 shrink-0">
-              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-neutral-300">
-                {chatMode === "broadcast_only" ? "Abrir chat a miembros" : "Chat abierto a miembros"}
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={chatMode === "open_chat"}
-                disabled={isUpdatingMode}
-                onClick={() =>
-                  void toggleChatMode(
-                    chatMode === "broadcast_only" ? "open_chat" : "broadcast_only",
-                  )
-                }
-                className={cn(
-                  "relative inline-flex h-5 w-9 sm:h-6 sm:w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
-                  chatMode === "open_chat" ? "bg-[#D4FF00]" : "bg-neutral-700",
-                  isUpdatingMode && "opacity-60",
-                )}
-              >
-                <span className="sr-only">Cambiar modo de canal</span>
-                <span
-                  className={cn(
-                    "pointer-events-none inline-block h-4 w-4 sm:h-5 sm:w-5 transform rounded-full bg-black shadow-lg ring-0 transition duration-200 ease-in-out",
-                    chatMode === "open_chat" ? "translate-x-4 sm:translate-x-5" : "translate-x-0",
-                  )}
-                />
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Messages area */}
-        <div
-          ref={chatAreaRef}
-          className="flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain bg-gradient-to-b from-[#111114] to-[#0B0D10] p-3 space-y-3 sm:p-5"
+    <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
+      <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-4xl flex-1 flex-col px-4 sm:px-6 lg:max-w-none lg:px-0">
+        <section
+          data-testid="community-chat"
+          className="flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden rounded-2xl border-0 bg-[#111114] shadow-[0_16px_40px_-12px_rgba(0,0,0,0.7)] sm:rounded-3xl"
         >
-          {isLoading && messages.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center py-16">
-              <Loader2 className="h-7 w-7 animate-spin text-[#D4FF00]" />
+          {/* Header */}
+          <div className="shrink-0 flex flex-col gap-2.5 border-b border-white/[0.06] bg-[#0E1118]/80 p-3 sm:p-4 md:px-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-0 bg-[#D4FF00]/15 text-[#D4FF00] shadow-sm">
+                <Radio className="h-4 w-4 animate-pulse" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="tech-label text-xs sm:text-sm text-white truncate">
+                    Canal de Difusión
+                  </h2>
+                  {chatMode === "broadcast_only" ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-0 bg-yellow-500/15 px-2 py-0.5 tech-label text-[8px] sm:text-[9px] text-yellow-400">
+                      <Volume2 className="h-2.5 w-2.5" /> Solo Difusión
+                    </span>
+                  ) : (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-0 bg-emerald-500/15 px-2 py-0.5 tech-label text-[8px] sm:text-[9px] text-emerald-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
+                      Chat Abierto
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10px] sm:text-[11px] text-neutral-400 truncate">
+                  {chatMode === "broadcast_only"
+                    ? "Canal unidireccional administrado por RRPP"
+                    : "Chat abierto para miembros"}
+                </p>
+              </div>
             </div>
-          ) : messages.length === 0 ? (
-            <div className="flex flex-1 flex-col items-center justify-center text-center p-6 text-neutral-500 py-14">
-              <MessageSquare className="h-9 w-9 mb-2 text-neutral-600" />
-              <p className="text-xs font-black uppercase tracking-wider text-neutral-400">
-                No hay mensajes en este canal
-              </p>
-              <p className="mt-1 text-[11px] text-neutral-500 max-w-xs">
-                {isRRPP
-                  ? "Inaugurá el canal compartiendo un primer comunicado para tus miembros."
-                  : "El RRPP aún no ha compartido mensajes en este canal."}
-              </p>
-            </div>
-          ) : (
-            messages.map((message) => {
-              const senderRoleUpper = message.senderRole?.toUpperCase();
-              const isMsgRRPP = senderRoleUpper === "RRPP" || senderRoleUpper === "ADMIN";
-              const isMine = user && message.senderId === user.id;
 
-              return (
-                <div
-                  key={message.id}
+            {/* RRPP Controls: Mode Switch Toggle */}
+            {isRRPP && (
+              <div className="flex items-center justify-between sm:justify-end gap-2.5 rounded-xl border-0 bg-white/[0.04] px-2.5 py-1 sm:px-3 sm:py-1.5 shrink-0">
+                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-neutral-300">
+                  {chatMode === "broadcast_only" ? "Abrir chat a miembros" : "Chat abierto a miembros"}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={chatMode === "open_chat"}
+                  disabled={isUpdatingMode}
+                  onClick={() =>
+                    void toggleChatMode(
+                      chatMode === "broadcast_only" ? "open_chat" : "broadcast_only",
+                    )
+                  }
                   className={cn(
-                    "flex w-fit min-w-0 max-w-[92%] items-start gap-2 sm:max-w-[78%] sm:gap-3",
-                    isMine ? "ml-auto flex-row-reverse" : "mr-auto",
+                    "relative inline-flex h-5 w-9 sm:h-6 sm:w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
+                    chatMode === "open_chat" ? "bg-[#D4FF00]" : "bg-neutral-700",
+                    isUpdatingMode && "opacity-60",
                   )}
                 >
-                  <Avatar
-                    src={message.senderAvatar}
-                    fallback={message.senderName || "U"}
-                    username={message.senderUsername}
-                    size="sm"
-                    className="mt-0.5 shrink-0 h-7 w-7 sm:h-8 sm:w-8 ring-1 ring-white/10"
-                  />
-
-                  <div
+                  <span className="sr-only">Cambiar modo de canal</span>
+                  <span
                     className={cn(
-                      "group relative rounded-2xl p-2.5 sm:p-3.5 shadow-md transition-all min-w-0 break-words",
-                      isMsgRRPP
-                        ? "border-0 bg-[#1A1F2B] text-white shadow-sm"
-                        : isMine
-                          ? "border-0 bg-[#1D2230] text-white shadow-sm"
-                          : "border-0 bg-[#16171D] text-neutral-200 shadow-sm",
+                      "pointer-events-none inline-block h-4 w-4 sm:h-5 sm:w-5 transform rounded-full bg-black shadow-lg ring-0 transition duration-200 ease-in-out",
+                      chatMode === "open_chat" ? "translate-x-4 sm:translate-x-5" : "translate-x-0",
+                    )}
+                  />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Messages area */}
+          <div
+            ref={chatAreaRef}
+            className="flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain bg-gradient-to-b from-[#111114] to-[#0B0D10] p-3 space-y-3 sm:p-5"
+          >
+            {isLoading && messages.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center py-16">
+                <Loader2 className="h-7 w-7 animate-spin text-[#D4FF00]" />
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center text-center p-6 text-neutral-500 py-14">
+                <MessageSquare className="h-9 w-9 mb-2 text-neutral-600" />
+                <p className="text-xs font-black uppercase tracking-wider text-neutral-400">
+                  No hay mensajes en este canal
+                </p>
+                <p className="mt-1 text-[11px] text-neutral-500 max-w-xs">
+                  {isRRPP
+                    ? "Inaugurá el canal compartiendo un primer comunicado para tus miembros."
+                    : "El RRPP aún no ha compartido mensajes en este canal."}
+                </p>
+              </div>
+            ) : (
+              messages.map((message) => {
+                const senderRoleUpper = message.senderRole?.toUpperCase();
+                const isMsgRRPP = senderRoleUpper === "RRPP" || senderRoleUpper === "ADMIN";
+                const isMine = user && message.senderId === user.id;
+
+                return (
+                  <div
+                    key={message.id}
+                    className={cn(
+                      "flex w-fit min-w-0 max-w-[92%] items-start gap-2 sm:max-w-[78%] sm:gap-3",
+                      isMine ? "ml-auto flex-row-reverse" : "mr-auto",
                     )}
                   >
-                    {/* Sender Header */}
-                    <div className="mb-1 flex items-center justify-between gap-2.5">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="truncate text-[11px] sm:text-xs font-black uppercase tracking-wider text-white">
-                          {message.senderName}
-                        </span>
-                        {isMsgRRPP && (
-                          <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-[#D4FF00]/20 px-1.5 py-0.2 text-[8px] font-black uppercase text-[#D4FF00]">
-                            <Crown className="h-2.5 w-2.5" /> RRPP
+                    <Avatar
+                      src={message.senderAvatar}
+                      fallback={message.senderName || "U"}
+                      username={message.senderUsername}
+                      size="sm"
+                      className="mt-0.5 shrink-0 h-7 w-7 sm:h-8 sm:w-8 ring-1 ring-white/10"
+                    />
+
+                    <div
+                      className={cn(
+                        "group relative rounded-2xl p-2.5 sm:p-3.5 shadow-md transition-all min-w-0 break-words",
+                        isMsgRRPP
+                          ? "border-0 bg-[#1A1F2B] text-white shadow-sm"
+                          : isMine
+                            ? "border-0 bg-[#1D2230] text-white shadow-sm"
+                            : "border-0 bg-[#16171D] text-neutral-200 shadow-sm",
+                      )}
+                    >
+                      {/* Sender Header */}
+                      <div className="mb-1 flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate text-[11px] sm:text-xs font-black uppercase tracking-wider text-white">
+                            {message.senderName}
                           </span>
-                        )}
+                          {isMsgRRPP && (
+                            <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-[#D4FF00]/20 px-1.5 py-0.2 text-[8px] font-black uppercase text-[#D4FF00]">
+                              <Crown className="h-2.5 w-2.5" /> RRPP
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 tech-mono text-[8px] sm:text-[9px] text-neutral-500">
+                          {new Date(message.timestamp).toLocaleTimeString("es-AR", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: false,
+                          })}
+                        </span>
                       </div>
-                      <span className="shrink-0 tech-mono text-[8px] sm:text-[9px] text-neutral-500">
-                        {new Date(message.timestamp).toLocaleTimeString("es-AR", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                          hour12: false,
-                        })}
-                      </span>
+
+                      {/* Message Content */}
+                      <p className="whitespace-pre-wrap text-xs sm:text-sm leading-relaxed text-neutral-200">
+                        {message.content}
+                      </p>
+
+                      {/* Emoji Reactions for RRPP messages (sin línea divisoria) */}
+                      {isMsgRRPP && message.reactions && message.reactions.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 relative">
+                          {message.reactions.map((reaction) => {
+                            const hasReacted = Boolean(
+                              user && reaction.users.includes(user.id),
+                            );
+
+                            return (
+                              <button
+                                key={reaction.emoji}
+                                type="button"
+                                onClick={() =>
+                                  handleReactionClick(message.id, reaction.emoji)
+                                }
+                                className={cn(
+                                  "group/reaction inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold transition-all select-none active:scale-95 cursor-pointer",
+                                  hasReacted
+                                    ? "border-0 bg-[#D4FF00]/20 text-[#D4FF00] shadow-[0_0_12px_rgba(212,255,0,0.2)]"
+                                    : "border-0 bg-white/5 text-neutral-300 hover:bg-white/10 shadow-sm",
+                                )}
+                                title={
+                                  hasReacted
+                                    ? "Quitar reacción"
+                                    : `Reaccionar con ${reaction.emoji}`
+                                }
+                              >
+                                <span className="text-xs transition-transform group-hover/reaction:scale-110">
+                                  {reaction.emoji}
+                                </span>
+                                <span className="num-display text-[11px]">
+                                  {reaction.count}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Message Content */}
-                    <p className="whitespace-pre-wrap text-xs sm:text-sm leading-relaxed text-neutral-200">
-                      {message.content}
-                    </p>
+                    {/* Botón de reaccionar flotando al lado del mensaje (estilo Instagram) */}
+                    {isMsgRRPP && (
+                      <div className="relative self-center shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPickerOpenMsgId(
+                              pickerOpenMsgId === message.id ? null : message.id,
+                            )
+                          }
+                          className={cn(
+                            "flex h-7 w-7 items-center justify-center rounded-full transition-all active:scale-90 cursor-pointer",
+                            pickerOpenMsgId === message.id
+                              ? "bg-[#D4FF00]/20 text-[#D4FF00] shadow-sm"
+                              : "bg-white/[0.04] text-neutral-500 hover:bg-white/10 hover:text-white",
+                          )}
+                          title="Reaccionar al comunicado del RRPP"
+                          aria-label="Reaccionar"
+                        >
+                          <SmilePlus className="h-3.5 w-3.5" />
+                        </button>
 
-                    {/* Emoji Reactions for RRPP messages (sin línea divisoria) */}
-                    {isMsgRRPP && message.reactions && message.reactions.length > 0 && (
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 relative">
-                        {message.reactions.map((reaction) => {
-                          const hasReacted = Boolean(
-                            user && reaction.users.includes(user.id),
-                          );
-
-                          return (
-                            <button
-                              key={reaction.emoji}
-                              type="button"
-                              onClick={() =>
-                                handleReactionClick(message.id, reaction.emoji)
-                              }
+                        {/* Floating Emoji Picker Popover */}
+                        {pickerOpenMsgId === message.id && (
+                          <>
+                            <div
+                              className="fixed inset-0 z-30"
+                              onClick={() => setPickerOpenMsgId(null)}
+                            />
+                            <div
                               className={cn(
-                                "group/reaction inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold transition-all select-none active:scale-95 cursor-pointer",
-                                hasReacted
-                                  ? "border-0 bg-[#D4FF00]/20 text-[#D4FF00] shadow-[0_0_12px_rgba(212,255,0,0.2)]"
-                                  : "border-0 bg-white/5 text-neutral-300 hover:bg-white/10 shadow-sm",
+                                "absolute bottom-full mb-1.5 z-40 flex items-center gap-1 rounded-full border border-white/10 bg-[#16171D] p-1 shadow-2xl backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150",
+                                isMine ? "left-0" : "right-0 sm:left-1/2 sm:-translate-x-1/2",
                               )}
-                              title={
-                                hasReacted
-                                  ? "Quitar reacción"
-                                  : `Reaccionar con ${reaction.emoji}`
-                              }
                             >
-                              <span className="text-xs transition-transform group-hover/reaction:scale-110">
-                                {reaction.emoji}
-                              </span>
-                              <span className="num-display text-[11px]">
-                                {reaction.count}
-                              </span>
-                            </button>
-                          );
-                        })}
+                              {QUICK_REACTION_EMOJIS.map((emoji) => {
+                                const hasReacted = Boolean(
+                                  user &&
+                                    message.reactions
+                                      ?.find((r) => r.emoji === emoji)
+                                      ?.users.includes(user.id),
+                                );
+
+                                return (
+                                  <button
+                                    key={emoji}
+                                    type="button"
+                                    onClick={() => {
+                                      handleReactionClick(message.id, emoji);
+                                      setPickerOpenMsgId(null);
+                                    }}
+                                    className={cn(
+                                      "flex h-7 w-7 items-center justify-center rounded-full text-sm transition-transform hover:scale-125 active:scale-110 cursor-pointer",
+                                      hasReacted &&
+                                        "bg-[#D4FF00]/20 ring-1 ring-[#D4FF00]/40",
+                                    )}
+                                    title={emoji}
+                                  >
+                                    {emoji}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
+                );
+              })
+            )}
+          </div>
+        </section>
+      </div>
 
-                  {/* Botón de reaccionar flotando al lado del mensaje (estilo Instagram) */}
-                  {isMsgRRPP && (
-                    <div className="relative self-center shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPickerOpenMsgId(
-                            pickerOpenMsgId === message.id ? null : message.id,
-                          )
-                        }
-                        className={cn(
-                          "flex h-7 w-7 items-center justify-center rounded-full transition-all active:scale-90 cursor-pointer",
-                          pickerOpenMsgId === message.id
-                            ? "bg-[#D4FF00]/20 text-[#D4FF00] shadow-sm"
-                            : "bg-white/[0.04] text-neutral-500 hover:bg-white/10 hover:text-white",
-                        )}
-                        title="Reaccionar al comunicado del RRPP"
-                        aria-label="Reaccionar"
-                      >
-                        <SmilePlus className="h-3.5 w-3.5" />
-                      </button>
-
-                      {/* Floating Emoji Picker Popover */}
-                      {pickerOpenMsgId === message.id && (
-                        <>
-                          <div
-                            className="fixed inset-0 z-30"
-                            onClick={() => setPickerOpenMsgId(null)}
-                          />
-                          <div
-                            className={cn(
-                              "absolute bottom-full mb-1.5 z-40 flex items-center gap-1 rounded-full border border-white/10 bg-[#16171D] p-1 shadow-2xl backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150",
-                              isMine ? "left-0" : "right-0 sm:left-1/2 sm:-translate-x-1/2",
-                            )}
-                          >
-                            {QUICK_REACTION_EMOJIS.map((emoji) => {
-                              const hasReacted = Boolean(
-                                user &&
-                                  message.reactions
-                                    ?.find((r) => r.emoji === emoji)
-                                    ?.users.includes(user.id),
-                              );
-
-                              return (
-                                <button
-                                  key={emoji}
-                                  type="button"
-                                  onClick={() => {
-                                    handleReactionClick(message.id, emoji);
-                                    setPickerOpenMsgId(null);
-                                  }}
-                                  className={cn(
-                                    "flex h-7 w-7 items-center justify-center rounded-full text-sm transition-transform hover:scale-125 active:scale-110 cursor-pointer",
-                                    hasReacted &&
-                                      "bg-[#D4FF00]/20 ring-1 ring-[#D4FF00]/40",
-                                  )}
-                                  title={emoji}
-                                >
-                                  {emoji}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
-        </div>
-      </section>
-
-      {/* Fixed Chat Input Footer */}
+      {/* Caja para escribir: al pie de la tab, siempre visible */}
       <footer
         data-testid="community-chat-footer"
-        className="liquid-glass-bar fixed bottom-0 left-1/2 z-30 w-full max-w-md -translate-x-1/2 overflow-hidden shadow-[0_-12px_40px_rgba(0,0,0,0.8)] md:max-w-[1360px] lg:static lg:translate-x-0 lg:max-w-none lg:mt-4 lg:mb-12 lg:rounded-3xl lg:shadow-none"
+        className="liquid-glass-bar relative z-10 mt-3 w-full shrink-0 overflow-hidden shadow-[0_-12px_40px_rgba(0,0,0,0.8)] lg:mb-4 lg:rounded-3xl lg:shadow-none"
       >
         {/* Liquid Glass: Specular top edge highlight */}
         <div className="liquid-glass-specular" />
@@ -422,6 +425,6 @@ export function BroadcastChannel({
           )}
         </div>
       </footer>
-    </>
+    </div>
   );
 }

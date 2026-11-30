@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { matchApi } from "@/services/match";
 import { useAuth } from "@/context/AuthContext";
+import { useRequireKyc } from "@/hooks/useRequireKyc";
 import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight, Clock3, Loader2, Lock, MessageSquare, Plus, Share2, UserPlus } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
@@ -244,6 +245,8 @@ export default function CrewDetailPage() {
   const temp = crew?.type === "temporary" && crew.tempCrew ? crew.tempCrew : null;
   const isTempHost = !!temp && !!user?.id && (temp.hostId === user.id || isHost);
   const [joinTarget, setJoinTarget] = useState<TempCrewSummary | null>(null);
+  // Pedir entrar a una crew temporal pide identidad verificada (sin sesión lleva a /login).
+  const requireKyc = useRequireKyc();
   const [tempToast, setTempToast] = useState<string | null>(null);
   const reloadCrew = useCallback(() => void loadCrewData(), [loadCrewData]);
   const tempRequests = useTempCrewRequests(String(id ?? ""), isTempHost, reloadCrew);
@@ -845,7 +848,7 @@ export default function CrewDetailPage() {
             </button>
           ) : (
             <Button
-              onClick={() => tempSummary && setJoinTarget(tempSummary)}
+              onClick={() => tempSummary && requireKyc(() => setJoinTarget(tempSummary))}
               disabled={!temp.isAdmitting || tempSpots === 0 || !tempSummary}
               className="h-12"
             >

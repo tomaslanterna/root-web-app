@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, Plus } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
-import { useAuth } from "@/context/AuthContext";
+import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useMutation } from "@/hooks/useMutation";
 import { useEventTempCrews } from "@/hooks/useTempCrews";
@@ -23,7 +23,6 @@ export default function EventTempCrewsPage({ params }: { params: Promise<{ id: s
   // La URL trae el UUID o el slug: el detalle se pide con lo que venga, las crews siempre con el id.
   const { id: param } = use(params);
   const router = useRouter();
-  const { user } = useAuth();
   const goBack = useBackNavigation(`/events/${param}`);
   const [event, setEvent] = useState<Event | null>(null);
   const [eventFailed, setEventFailed] = useState(false);
@@ -58,15 +57,9 @@ export default function EventTempCrewsPage({ params }: { params: Promise<{ id: s
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const requireLogin = () => {
-    if (user) return false;
-    router.push("/login");
-    return true;
-  };
-
-  const openCreate = () => {
-    if (!requireLogin()) setIsCreateOpen(true);
-  };
+  // Pedir entrar o armar una crew temporal pide identidad verificada (sin sesión lleva a /login).
+  const requireKyc = useRequireKyc();
+  const openCreate = () => requireKyc(() => setIsCreateOpen(true));
 
   const createButton = viewerCrewId ? (
     <Link href={`/crews/${viewerCrewId}`} className="h-12 px-4 rounded-control bg-surface-2 border border-line-strong text-[15px] font-semibold flex items-center hover:bg-[#23272D] transition-colors">
@@ -130,12 +123,13 @@ export default function EventTempCrewsPage({ params }: { params: Promise<{ id: s
                     key={crew.id}
                     crew={crew}
                     isBusy={cancel.isLoading}
-                    onRequest={(target) => {
-                      if (requireLogin()) return;
-                      // Solo se puede estar en una crew temporal por evento.
-                      if (viewerCrewId && viewerCrewId !== target.id) setIsAlreadyOpen(true);
-                      else setJoining(target);
-                    }}
+                    onRequest={(target) =>
+                      requireKyc(() => {
+                        // Solo se puede estar en una crew temporal por evento.
+                        if (viewerCrewId && viewerCrewId !== target.id) setIsAlreadyOpen(true);
+                        else setJoining(target);
+                      })
+                    }
                     onCancelRequest={(target) => void cancel.mutate(target.id).catch(() => undefined)}
                   />
                 ))}

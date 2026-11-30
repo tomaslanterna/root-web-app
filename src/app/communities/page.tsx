@@ -1,10 +1,11 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import Link from "next/link";
+import type { AxiosError } from "axios";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, UsersRound, X } from "lucide-react";
+import { Loader2, Plus, Users, X } from "lucide-react";
 import { CommunityList } from "@/components/communities/CommunityList";
+import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
 import { Button } from "@/components/ui/Button";
 import { SearchButton } from "@/components/ui/SearchButton";
 import { useAuth } from "@/context/AuthContext";
@@ -13,6 +14,16 @@ import type { CommunityFilters, CreateCommunityInput } from "@/types/communities
 import { TabIndicator } from "@/components/ui/TabIndicator";
 
 const PAGE_SIZE = 12;
+/** Crear comunidades es de los RRPP (y ADMIN): quien la crea queda como dueño y la gestiona. */
+const CREATOR_ROLES = ["RRPP", "ADMIN"];
+
+function createCommunityErrorMessage(error: unknown): string {
+  const response = (error as AxiosError<{ message?: string }> | undefined)?.response;
+  if (response?.status === 422) return "El nombre o la descripción infringen las normas de la comunidad. Cambialos y probá de nuevo.";
+  if (response?.status === 403) return "Solo los RRPP pueden crear comunidades.";
+  if (response?.status === 400) return response.data?.message || "Revisá los datos e intentá de nuevo.";
+  return "No pudimos crear la comunidad. Intentá de nuevo.";
+}
 const emptyCommunity: CreateCommunityInput = {
   name: "",
   category: "electrónica",
@@ -23,14 +34,15 @@ const emptyCommunity: CreateCommunityInput = {
 
 export default function CommunitiesPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const [scope, setScope] = useState<"mine" | "explore">("explore");
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<CreateCommunityInput>(emptyCommunity);
   const { communities, meta, load, isLoading, error } = useCommunityDirectory();
+  const canCreate = CREATOR_ROLES.includes(user?.role?.toUpperCase() ?? "");
 
   useEffect(() => {
-    if (scope === "mine" && !user) return;
+    if (!user) return;
     void load({ scope, limit: PAGE_SIZE, offset: 0 }).catch(() => undefined);
   }, [load, scope, user]);
 
@@ -42,13 +54,7 @@ export default function CommunitiesPage() {
     router.push(`/communities/${community.slug || community.id}?origin=%2Fcommunities`);
   });
 
-  const handleOpenCreate = () => {
-    if (!user) {
-      router.push("/login");
-      return;
-    }
-    setShowCreate(true);
-  };
+  const handleOpenCreate = () => setShowCreate(true);
 
   const loadMore = () => {
     void load({ ...directoryFilters, offset: communities.length }, true).catch(() => undefined);
@@ -58,6 +64,11 @@ export default function CommunitiesPage() {
     event.preventDefault();
     void creator.create(form).catch(() => undefined);
   };
+
+  // Sin sesión: la pestaña se ve en el dock, pero adentro pide cuenta.
+  if (!authLoading && !user) {
+    return <AccountRequiredScreen title="Comunidades" icon={Users} />;
+  }
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
@@ -73,40 +84,37 @@ export default function CommunitiesPage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-5 md:px-8">
-        {/* Banner para crear comunidad idéntico al de /match */}
-        <div className="px-3.5 py-3 rounded-2xl bg-black text-white border-[1.5px] border-white grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
-          <span className="font-display text-base whitespace-nowrap">Armá tu comunidad</span>
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="col-start-2 row-span-2 row-start-1 self-center shrink-0 h-10 px-3 rounded-xl bg-white text-black text-[13px] font-semibold flex items-center gap-1 whitespace-nowrap hover:bg-ink active:scale-[0.97] transition-[background-color,transform] focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 cursor-pointer"
-          >
-            <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear
-          </button>
-          <span className="col-start-1 text-sm font-medium leading-snug text-white">
-            Tu espacio para conectar y compartir
-          </span>
-        </div>
+        {/* Banner para crear comunidad idéntico al de /match (solo RRPP y ADMIN) */}
+        {canCreate && (
+          <div className="px-3.5 py-3 rounded-2xl bg-black text-white border-[1.5px] border-white grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
+            <span className="font-display text-base whitespace-nowrap">Armá tu comunidad</span>
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              aria-label="Crear comunidad"
+              className="col-start-2 row-span-2 row-start-1 self-center shrink-0 h-10 px-3 rounded-xl bg-white text-black text-[13px] font-semibold flex items-center gap-1 whitespace-nowrap hover:bg-ink active:scale-[0.97] transition-[background-color,transform] focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 cursor-pointer"
+            >
+              <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear
+            </button>
+            <span className="col-start-1 text-sm font-medium leading-snug text-white">
+              Tu espacio para conectar y compartir
+            </span>
+          </div>
+        )}
 
         <div className="flex items-end justify-between gap-4 border-b border-line">
           <div role="tablist" aria-label="Comunidades" className="relative flex min-w-0 gap-5">
             <TabIndicator variant="underline" />
             {(["explore", "mine"] as const).map((tab) => (
               <button key={tab} type="button" role="tab" aria-selected={scope === tab} disabled={isLoading} onClick={() => setScope(tab)} className={`relative h-11 whitespace-nowrap text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${scope === tab ? "text-ink" : "text-ink-3 hover:text-ink-2"}`}>
-                {tab === "mine" ? "Las tuyas" : "Descubrir"}
+                {tab === "mine" ? "Mis comunidades" : "Descubrir"}
               </button>
             ))}
           </div>
           {!isLoading && <span className="label-mono mb-3 shrink-0 text-ink-3">{meta.total} {meta.total === 1 ? "comunidad" : "comunidades"}</span>}
         </div>
 
-        {scope === "mine" && !user ? (
-          <section className="flex flex-col items-center gap-3 py-16 text-center">
-            <UsersRound className="size-8 text-accent" aria-hidden="true" />
-            <p className="m-0 text-base font-semibold">Tus comunidades viven acá</p>
-            <Link href="/login" className="flex h-11 items-center rounded-xl bg-accent px-5 text-sm font-semibold text-on-accent">Iniciar sesión</Link>
-          </section>
-        ) : error && communities.length === 0 ? (
+        {error && communities.length === 0 ? (
           <section className="py-16 text-center">
             <p className="m-0 text-base font-semibold">No pudimos cargar las comunidades.</p>
             <Button variant="secondary" size="sm" className="mt-4" onClick={() => void load(directoryFilters).catch(() => undefined)}>Reintentar</Button>
@@ -125,7 +133,7 @@ export default function CommunitiesPage() {
         )}
       </main>
 
-      {showCreate && (
+      {showCreate && canCreate && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4" role="presentation">
           <section role="dialog" aria-modal="true" aria-labelledby="create-community-title" className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-white/10 bg-[#111419] p-5 pb-[calc(1.25rem+var(--root-safe-bottom))] shadow-2xl sm:rounded-[28px] sm:p-6">
             <div className="mb-6 flex items-start justify-between gap-4">
@@ -154,7 +162,7 @@ export default function CommunitiesPage() {
               <label className="block space-y-1.5 text-sm font-semibold">Descripción
                 <textarea required maxLength={500} value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="Contá de qué se trata y qué van a encontrar." className="min-h-28 w-full resize-none rounded-xl border border-line-strong bg-bg px-4 py-3 text-ink outline-none placeholder:text-ink-3 focus:border-accent" />
               </label>
-              {creator.error && <p role="alert" className="text-sm text-danger">No pudimos crear la comunidad. Revisá los datos e intentá de nuevo.</p>}
+              {creator.error && <p role="alert" className="text-sm text-danger">{createCommunityErrorMessage(creator.error)}</p>}
               <Button type="submit" size="full" disabled={creator.isCreating}>{creator.isCreating && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}Crear comunidad</Button>
             </form>
           </section>

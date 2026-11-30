@@ -9,6 +9,15 @@ import type { LiveEvent, LiveStatus } from "@/services/presence";
 import { useAuth } from "@/context/AuthContext";
 import { useDanceSync, parseEventRealDate } from "@/hooks/useDanceSync";
 import { stopLiveActivity } from "@/lib/liveActivity";
+import {
+  loadLastFix,
+  loadVenueMemory,
+  pickFix,
+  saveLastFix,
+  saveVenueMemory,
+  stillAtVenue,
+  type GeoFix,
+} from "@/lib/venuePresence";
 
 interface DanceContextProps {
   liveEvent: LiveEvent | null;
@@ -53,36 +62,38 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       setLiveEvent(null);
       setIsAtVenue(false);
       setAttendanceConfirmed(false);
+      // La memoria de "en el lugar" no se borra acá: al abrir la app `user` puede venir null un instante.
       void stopLiveActivity();
       return;
     }
 
     try {
-      let lat = 0;
-      let lng = 0;
-      let hasLocation = false;
-
+      // Ubicación: la fresca o, si el GPS falla (adentro del boliche, en segundo plano), la última buena reciente.
+      // Ver src/lib/venuePresence.ts.
+      let fresh: GeoFix | null = null;
       try {
         debugLog("DANCE_CONTEXT: Pidiendo permisos / getCurrentPosition...");
         const position = await Geolocation.getCurrentPosition({
           enableHighAccuracy: true,
-          maximumAge: 300000,
+          maximumAge: 60000,
           timeout: 10000,
         });
-        lat = position.coords.latitude;
-        lng = position.coords.longitude;
-        hasLocation = true;
-        debugLog("DANCE_CONTEXT: Ubicación obtenida:", lat, lng);
+        fresh = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy ?? 0,
+          at: Date.now(),
+        };
+        saveLastFix(fresh);
+        debugLog("DANCE_CONTEXT: Ubicación obtenida:", fresh);
       } catch (geoErr) {
-        console.warn(
-          "DANCE_CONTEXT: No se pudo obtener GPS, consultando igual eventos de hoy con RSVP going:",
-          geoErr,
-        );
+        console.warn("DANCE_CONTEXT: No se pudo obtener GPS, se usa la última ubicación buena si es reciente:", geoErr);
       }
+      const picked = pickFix(fresh, loadLastFix(), Date.now());
 
       const res = await api.get<LiveStatus>("/v1/events/live-status", {
-        params: hasLocation
-          ? { lat, lng }
+        params: picked
+          ? { lat: picked.fix.lat, lng: picked.fix.lng }
           : { lat: 0, lng: 0, hasLocation: "false" },
       });
       debugLog("DANCE_CONTEXT: Respuesta live-status:", res.data);
@@ -101,24 +112,39 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           setLiveEvent(null);
           setIsAtVenue(false);
           setAttendanceConfirmed(false);
+          saveVenueMemory(null);
           stopDanceSession();
           void stopLiveActivity();
           return;
         }
 
-        const atVenue = Boolean(
-          res.data.isAtVenue ?? res.data.attendanceConfirmed,
-        );
+        const confirmedNow = Boolean(res.data.isAtVenue ?? res.data.attendanceConfirmed);
+        const now = Date.now();
+        let atVenue = confirmedNow;
+        let existingSteps = res.data.userSteps || 0;
+        const memory = loadVenueMemory();
+        if (confirmedNow) {
+          saveVenueMemory({ eventId: ev.id, at: now, steps: existingSteps });
+        } else if (
+          stillAtVenue({ memory, eventId: ev.id, now, fix: picked?.fix ?? null, fixIsFresh: Boolean(picked?.fresh), event: ev })
+        ) {
+          // El backend no lo confirmó esta vez (GPS malo), pero hace poco sí: se sigue en "EN VIVO".
+          atVenue = true;
+          existingSteps = Math.max(existingSteps, memory?.steps ?? 0);
+          debugLog("DANCE_CONTEXT: Sin confirmación esta vez; se mantiene en el lugar (período de gracia).");
+        } else if (memory?.eventId === ev.id) {
+          saveVenueMemory(null);
+        }
+
         setLiveEvent(ev);
         setIsAtVenue(atVenue);
-        setAttendanceConfirmed(Boolean(res.data?.attendanceConfirmed));
+        setAttendanceConfirmed(Boolean(res.data?.attendanceConfirmed) || atVenue);
 
-        if (atVenue && hasLocation) {
+        if (atVenue) {
           debugLog(
             "DANCE_CONTEXT: ¡Usuario en la ubicación del evento! Activando startDanceSession...",
           );
-          const existingSteps = res.data.userSteps || 0;
-          startDanceSession(ev, existingSteps, { lat, lng });
+          startDanceSession(ev, existingSteps, picked ? { lat: picked.fix.lat, lng: picked.fix.lng } : undefined);
         } else {
           stopDanceSession();
         }
@@ -129,6 +155,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         setLiveEvent(null);
         setIsAtVenue(false);
         setAttendanceConfirmed(false);
+        saveVenueMemory(null);
         stopDanceSession();
         void stopLiveActivity();
       }

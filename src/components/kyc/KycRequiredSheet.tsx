@@ -47,7 +47,7 @@ export function KycRequiredSheet({ isOpen, onClose, returnTo, closeOnVerify = tr
           <ShieldCheck className="size-[22px]" aria-hidden="true" />
         </span>
         <p className="m-0 text-[15px] leading-relaxed text-ink/90">
-          Para subir afters o mandarnos eventos necesitás tener tu identidad verificada.
+          Para subir afters, sumarte o armar una crew temporal y mandarnos eventos necesitás tener tu identidad verificada.
         </p>
       </div>
       <p className="m-0 text-[13px] leading-normal text-ink-3">Tarda unos minutos: una selfie y tu documento. Después volvés acá.</p>

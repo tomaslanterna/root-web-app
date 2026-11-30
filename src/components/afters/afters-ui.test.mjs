@@ -52,7 +52,7 @@ test("sin verificación se abre la hoja; con kyc_required del backend también",
   assert.match(gate, /else if \(decision === "verify"\) setIsOpen\(true\)/);
   assert.match(gate, /if \(!isKycRequiredError\(error\)\) return false;\s*setIsOpen\(true\)/);
   assert.match(sheet, /Verificá tu identidad/);
-  assert.match(sheet, /Para subir afters o mandarnos eventos necesitás tener tu identidad verificada\./);
+  assert.match(sheet, /Para subir afters, sumarte o armar una crew temporal y mandarnos eventos necesitás tener tu identidad verificada\./);
   assert.match(sheet, /Verificar ahora/);
   assert.match(sheet, /Ahora no/);
   assert.match(sheet, /kycHref\(/);
@@ -65,9 +65,9 @@ test("entrar por URL sin verificar muestra la hoja en lugar del formulario", () 
   assert.match(submitPage, /<KycGateScreen[^>]*>\s*<EventSubmissionForm/);
 });
 
-test("eventos: filtro Afters, franja de esta noche y CTA, sin mezclar afters en la grilla", () => {
+test("eventos: filtro Afters y CTA, sin la franja de esta noche ni afters en la grilla", () => {
   assert.match(eventsPage, /aria-pressed=\{showAfters\}/);
-  assert.match(eventsPage, /showTonightStrip && \(\s*<TonightAftersStrip/);
+  assert.doesNotMatch(eventsPage, /TonightAftersStrip|useTonightAfters/);
   assert.match(eventsPage, /\{showAfters \? \(\s*<AftersFilterResults/);
   assert.match(eventsPage, /<SubmitEventCta \/>/);
   const grid = eventsPage.slice(eventsPage.indexOf('key="grid"'), eventsPage.indexOf('key="grid"') + 600);
