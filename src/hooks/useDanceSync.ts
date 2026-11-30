@@ -3,7 +3,7 @@ import { debugLog } from "@/lib/debugLog";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { useLocation } from "./useLocation";
-import { usePedometer } from "./usePedometer";
+import { NativePedometer, usePedometer } from "./usePedometer";
 import { syncDance } from "@/services/presence";
 import type { LiveEvent } from "@/services/presence";
 import { useMutation } from "./useMutation";
@@ -22,6 +22,18 @@ export function parseEventRealDate(raw: string | Date): Date {
     ? withOffset
     : `${withOffset}-03:00`;
   return new Date(finalStr);
+}
+
+/** iOS: última ubicación que tomó el GPS mientras se bailaba. null en web/Android o si no hay una reciente. */
+async function readNativeDanceLocation(): Promise<{ lat: number; lng: number } | null> {
+  if (Capacitor.getPlatform() !== "ios") return null;
+  try {
+    const res = await NativePedometer.getLastLocation();
+    return res.available && typeof res.lat === "number" && typeof res.lng === "number" ? { lat: res.lat, lng: res.lng } : null;
+  } catch {
+    // Binario viejo sin getLastLocation: se usa la ubicación actual.
+    return null;
+  }
 }
 
 const DB_FORCE_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
@@ -68,9 +80,13 @@ export function useDanceSync() {
         debugLog(
           `USE_DANCESYNC: Enviando ${currentSteps} pasos al servidor...`,
         );
-        const pos = await requestLocation();
-        let lat = pos?.coords.latitude ?? lastKnownCoordsRef.current?.lat ?? event.latitude ?? null;
-        let lng = pos?.coords.longitude ?? lastKnownCoordsRef.current?.lng ?? event.longitude ?? null;
+        // Prioridad: la ubicación que tomó iOS mientras bailabas (aunque la pantalla estuviera bloqueada),
+        // porque es donde se hicieron los pasos; después la ubicación actual. Nunca las coordenadas del
+        // evento: eso validaba los pasos de cualquiera esté donde esté.
+        const nativeLocation = await readNativeDanceLocation();
+        const pos = nativeLocation ? null : await requestLocation();
+        const lat = nativeLocation?.lat ?? pos?.coords.latitude ?? lastKnownCoordsRef.current?.lat ?? null;
+        const lng = nativeLocation?.lng ?? pos?.coords.longitude ?? lastKnownCoordsRef.current?.lng ?? null;
 
         if (pos) {
           lastKnownCoordsRef.current = {

@@ -72,10 +72,10 @@
 	<string>Root necesita sincronizar tus pasos.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string
-    >Necesitamos tu ubicación para mostrarte si estás en un evento en vivo y adaptar tu feed.</string>
+    >Root usa tu ubicación para confirmar que estás en la fiesta: así valida tus pasos, tus medallas y tu lugar en el ranking. Mientras bailás la sigue usando con el teléfono bloqueado, y deja de usarla cuando termina el evento.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string
-    >Necesitamos tu ubicación para mostrarte si estás en un evento en vivo y adaptar tu feed.</string>
+    >Root usa tu ubicación para confirmar que estás en la fiesta: así valida tus pasos, tus medallas y tu lugar en el ranking. Mientras bailás la sigue usando con el teléfono bloqueado, y deja de usarla cuando termina el evento.</string>
 	<key>NSMotionUsageDescription</key>
 	<string
     >Necesitamos acceso al acelerómetro para contar tus pasos mientras bailas en la fiesta.</string>

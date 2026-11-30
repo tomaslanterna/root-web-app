@@ -13,7 +13,8 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
         CAPPluginMethod(name: "startLiveUpdates", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopLiveUpdates", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncLiveActivity", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stopLiveActivity", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stopLiveActivity", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getLastLocation", returnType: CAPPluginReturnPromise)
     ]
 
     override public func load() {
@@ -26,6 +27,9 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
     private let pedometer = CMPedometer()
     private var bgLocationManager: CLLocationManager?
     private var nativeWidgetStepTimer: Timer?
+    // Última ubicación que dio el GPS mientras se baila (también con la pantalla bloqueada). Con ella el
+    // backend valida que los pasos se hicieron dentro del evento (geofence), aunque la web los mande después.
+    private var lastLocation: CLLocation?
     private var cachedThumbnailUrl: String?
     private var cachedThumbnailBase64: String?
     /// Pasos que mandó la app (JS) en el último sync y lectura del sensor (CMPedometer desde el inicio del evento)
@@ -170,6 +174,8 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
                 mgr.distanceFilter = 50
                 mgr.allowsBackgroundLocationUpdates = true
                 mgr.pausesLocationUpdatesAutomatically = false
+                // La flecha azul de iOS deja claro que Root usa la ubicación mientras bailás.
+                mgr.showsBackgroundLocationIndicator = true
                 self.bgLocationManager = mgr
             }
             self.bgLocationManager?.startUpdatingLocation()
@@ -193,12 +199,18 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
                         self.pushLiveStepsToLockScreen(steps)
                     }
                     // Notificar también al WebView por si está activo o acaba de volver al foreground
-                    self.notifyListeners("pedometerUpdate", data: [
+                    var payload: [String: Any] = [
                         "steps": steps,
                         "distanceMeters": data.distance?.doubleValue ?? 0,
                         "startDate": self.isoFormatter.string(from: data.startDate),
                         "endDate": self.isoFormatter.string(from: data.endDate)
-                    ])
+                    ]
+                    if let location = self.lastLocation {
+                        payload["lat"] = location.coordinate.latitude
+                        payload["lng"] = location.coordinate.longitude
+                        payload["locationAt"] = self.isoFormatter.string(from: location.timestamp)
+                    }
+                    self.notifyListeners("pedometerUpdate", data: payload)
                 }
             }
         }
@@ -209,6 +221,34 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
             self?.nativeWidgetStepTimer?.invalidate()
             self?.nativeWidgetStepTimer = nil
             self?.bgLocationManager?.stopUpdatingLocation()
+            self?.lastLocation = nil
+        }
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last, location.horizontalAccuracy >= 0 else { return }
+        lastLocation = location
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        CAPLog.print("NativePedometer: error de ubicación: \(error.localizedDescription)")
+    }
+
+    /// Última ubicación tomada mientras se baila. `available: false` si no hay o tiene más de 15 minutos.
+    @objc func getLastLocation(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let location = self.lastLocation,
+                  Date().timeIntervalSince(location.timestamp) <= 15 * 60 else {
+                call.resolve(["available": false])
+                return
+            }
+            call.resolve([
+                "available": true,
+                "lat": location.coordinate.latitude,
+                "lng": location.coordinate.longitude,
+                "accuracyMeters": location.horizontalAccuracy,
+                "timestamp": self.isoFormatter.string(from: location.timestamp)
+            ])
         }
     }
 

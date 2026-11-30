@@ -34,6 +34,8 @@ interface NativePedometerPlugin {
   stopLiveUpdates(): Promise<{ stopped: boolean }>;
   syncLiveActivity(options: SyncLiveActivityOptions): Promise<{ supported: boolean; started?: boolean; updated?: boolean; activityId?: string; reason?: string }>;
   stopLiveActivity(): Promise<{ stopped: boolean }>;
+  /** Solo iOS: última ubicación tomada mientras se baila (también con la pantalla bloqueada). */
+  getLastLocation(): Promise<{ available: boolean; lat?: number; lng?: number; accuracyMeters?: number; timestamp?: string }>;
   addListener(
     eventName: 'pedometerUpdate',
     listenerFunc: (data: { steps: number; distanceMeters: number; startDate: string; endDate: string }) => void,
