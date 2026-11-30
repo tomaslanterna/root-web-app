@@ -56,3 +56,12 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   if (typeof message === "string" && message.trim() && status !== null && status < 500) return message.trim();
   return fallback;
 }
+
+/**
+ * El pedido no llegó o el servidor falló (sin respuesta o 5xx): hay que decir "revisá tu conexión" y ofrecer
+ * reintentar, nunca "no existe". Un 404 u otro 4xx sí es una respuesta del backend.
+ */
+export function isNetworkError(error: unknown): boolean {
+  const status = apiErrorStatus(error);
+  return status === null || status >= 500;
+}

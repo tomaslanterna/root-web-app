@@ -68,7 +68,7 @@ export default function RootLayout({
         <ServiceWorkerRegister />
         <CapacitorSetup />
         <ContentProtection />
-        <GoogleOAuthProvider clientId={process.env.GOOGLE_CLIENT_ID || ""}>
+        <GoogleOAuthProvider clientId={process.env.GOOGLE_CLIENT_ID || ""} locale="es">
           <ThemeProvider>
             <AuthProvider>
               <KycGateProvider>

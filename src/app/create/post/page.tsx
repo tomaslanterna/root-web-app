@@ -7,6 +7,7 @@ import { ChevronLeft, Image as ImageIcon, Sparkles, Loader2, Check, X } from "lu
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Button } from "@/components/ui/Button";
 import { compressImageFile } from "@/lib/imageCompression";
+import { apiErrorMessage } from "@/lib/apiErrors";
 
 function CreatePostContent() {
   const router = useRouter();
@@ -15,6 +16,8 @@ function CreatePostContent() {
 
   const [step, setStep] = useState(1);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Si publicar o la IA fallan se dice acá; antes el botón volvía a su estado sin explicar nada.
+  const [postError, setPostError] = useState<string | null>(null);
   
   // Form Data
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -48,6 +51,7 @@ function CreatePostContent() {
   const handleEnhanceText = async () => {
     if (!content.trim()) return;
     setIsEnhancing(true);
+    setPostError(null);
     try {
       const res = await api.post("/v1/ai/enhance-text", { text: content });
       if (res.data?.enhanced_text) {
@@ -55,12 +59,19 @@ function CreatePostContent() {
       }
     } catch (err) {
       console.error(err);
+      setPostError(apiErrorMessage(err, "No pudimos mejorar el texto ahora. Podés publicarlo igual."));
     } finally {
       setIsEnhancing(false);
     }
   };
 
   const submitPost = async () => {
+    if (isSubmitting) return;
+    if (!(enhancedContent || content).trim()) {
+      setPostError("Escribí algo antes de publicar.");
+      return;
+    }
+    setPostError(null);
     setIsSubmitting(true);
     try {
       let headerImageUrl = "";
@@ -88,6 +99,7 @@ function CreatePostContent() {
       }
     } catch (err) {
       console.error("Error creating post:", err);
+      setPostError(apiErrorMessage(err, "No pudimos publicar. Revisá tu conexión y probá de nuevo."));
       setIsSubmitting(false);
     }
   };
@@ -100,6 +112,8 @@ function CreatePostContent() {
       <header className="sticky top-0 z-40 bg-[#0B0D10]/90 backdrop-blur-md px-4 pb-3 pt-safe-header flex items-center justify-between border-b border-white/5">
         <SwipeBack onBack={goBack} />
         <button 
+          type="button"
+          aria-label="Volver"
           onClick={goBack} 
           className="p-2 -ml-2 text-neutral-400 hover:text-white transition-colors"
         >
@@ -113,10 +127,10 @@ function CreatePostContent() {
             if (step === 1 && imagePreview) setStep(2);
             else if (step === 2) submitPost();
           }}
-          disabled={step === 1 && !imagePreview}
+          disabled={(step === 1 && !imagePreview) || isSubmitting}
           className="text-[#D4FF00] text-xs font-black uppercase tracking-widest disabled:opacity-30 transition-opacity"
         >
-          {step === 1 ? "Siguiente" : "Publicar"}
+          {step === 1 ? "Siguiente" : isSubmitting ? "Publicando…" : "Publicar"}
         </button>
       </header>
 
@@ -156,7 +170,7 @@ function CreatePostContent() {
             {/* Header Preview Miniature */}
             {imagePreview && (
               <div className="w-full h-24 rounded-2xl overflow-hidden relative">
-                <img src={imagePreview} className="w-full h-full object-cover opacity-60" />
+                <img src={imagePreview} alt="" className="w-full h-full object-cover opacity-60" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex items-end p-3">
                   <span className="text-[10px] font-black uppercase tracking-widest text-[#D4FF00]">Preview del header</span>
                 </div>
@@ -164,8 +178,14 @@ function CreatePostContent() {
             )}
 
             <div className="space-y-4 flex-1 flex flex-col">
+              {postError && (
+                <p role="alert" className="m-0 rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-sm font-medium text-red-300">
+                  {postError}
+                </p>
+              )}
               <input 
                 type="text" 
+                aria-label="Título (opcional)"
                 placeholder="TÍTULO (OPCIONAL)"
                 maxLength={60}
                 value={title}
@@ -176,6 +196,7 @@ function CreatePostContent() {
               <div className="relative flex-1 flex flex-col">
                 <textarea
                   ref={textareaRef}
+                  aria-label="Contenido de la publicación"
                   placeholder="Escribe el contenido de tu publicación aquí..."
                   value={enhancedContent !== null ? enhancedContent : content}
                   onChange={(e) => {

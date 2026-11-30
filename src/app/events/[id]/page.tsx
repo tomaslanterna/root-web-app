@@ -21,6 +21,8 @@ import { EventLiveRankingCard } from "@/components/events/EventLiveRankingModal"
 import { EventRRPPsSection } from "@/components/events/EventRRPPsSection";
 import { CommentSection } from "@/components/ui/CommentSection";
 import { EventAttendanceVote } from "@/components/ui/EventAttendanceVote";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { isNetworkError } from "@/lib/apiErrors";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { useMutation } from "@/hooks/useMutation";
@@ -90,6 +92,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
     }
   };
 
+  const [loadFailedOffline, setLoadFailedOffline] = useState(false);
+  // Si el póster no carga (sin red, URL vencida) se deja el fondo liso en vez del ícono roto con el texto alternativo.
+  const [bannerFailed, setBannerFailed] = useState(false);
   const { mutate: fetchEvent } = useMutation<Event, string>(
     async (id) => {
       const response = await eventsApi.getEventById(id);
@@ -102,9 +107,13 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         openedEvents.set(response.id, response);
         if (response.slug) openedEvents.set(response.slug, response);
         setEvent(response);
+        setLoadFailedOffline(false);
         setHasLoaded(true);
       },
-      onError: () => setHasLoaded(true),
+      onError: (error) => {
+        setLoadFailedOffline(isNetworkError(error));
+        setHasLoaded(true);
+      },
     },
   );
 
@@ -198,23 +207,14 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
   if (!event) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-ink">
-        <p className="text-lg font-semibold">No encontramos este evento</p>
-        <p className="max-w-xs text-sm text-ink-2">
-          Es posible que el evento haya concluido o el enlace ya no se encuentre disponible.
-        </p>
-        <div className="flex gap-2">
-          <Link
-            href="/events"
-            className="h-11 px-4 rounded-control bg-surface-2 border border-line-strong text-sm font-semibold flex items-center hover:bg-[#23272D] transition-colors"
-          >
-            Volver a eventos
-          </Link>
-          <Button size="sm" onClick={() => void fetchEvent(eventId)}>
-            Reintentar
-          </Button>
-        </div>
-      </div>
+      <ErrorState
+        kind={loadFailedOffline ? "network" : "not_found"}
+        notFoundTitle="No encontramos este evento"
+        notFoundText="Puede que el evento ya haya terminado o que el link ya no esté disponible."
+        onRetry={() => void fetchEvent(eventId).catch(() => undefined)}
+        backLabel="Volver a eventos"
+        backHref="/events"
+      />
     );
   }
 
@@ -370,7 +370,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         {/* Escritorio: póster completo y radar fijos en el lateral izquierdo. */}
         <aside data-dsk className="hidden lg:flex flex-col gap-4 col-start-1 row-start-1 row-end-[40] self-start sticky top-28">
           <div className="relative aspect-[4/5] rounded-hero overflow-hidden bg-surface-2 border border-line">
-            <Image src={banner} alt={`Póster de ${event.title}`} fill sizes="420px" className="object-cover object-center" />
+            {!bannerFailed && <Image src={banner} alt={`Póster de ${event.title}`} fill sizes="420px" className="object-cover object-center" onError={() => setBannerFailed(true)} />}
           </div>
           {renderRadar("event-radar-desktop", "p-4 rounded-card bg-surface border border-line flex flex-col gap-3.5")}
         </aside>
@@ -381,14 +381,15 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
           aria-label={`Póster de ${event.title}`}
           className="relative h-[470px] md:h-[520px] md:rounded-hero overflow-hidden bg-surface-2 lg:hidden"
         >
-          <Image
+          {!bannerFailed && <Image
             src={banner}
             alt={event.title}
             fill
             priority
             sizes="(max-width: 768px) 100vw, 768px"
             className="object-cover object-center"
-          />
+            onError={() => setBannerFailed(true)}
+          />}
         </div>
 
         {/* Identidad */}

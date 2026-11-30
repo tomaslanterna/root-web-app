@@ -161,7 +161,8 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
         {isLoading ? (
           <ChatListSkeleton />
         ) : visibleChats.length === 0 ? (
-          <p className="mx-4 py-6 text-center text-[15px] text-ink-2">
+          // Si la carga falló ya se ve el aviso con Reintentar: decir "no tenés conversaciones" sería falso.
+          error ? null : <p className="mx-4 py-6 text-center text-[15px] text-ink-2">
             {query ? "No hay conversaciones con ese nombre." : "Todavía no tenés conversaciones."}
           </p>
         ) : (
