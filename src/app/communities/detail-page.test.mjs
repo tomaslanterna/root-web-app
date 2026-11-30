@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const page = fs.readFileSync(new URL("./[id]/page.tsx", import.meta.url), "utf8");
-const header = fs.readFileSync(
-  new URL("../../components/communities/CommunityHeader.tsx", import.meta.url),
+const wall = fs.readFileSync(
+  new URL("../../components/communities/CommunityWall.tsx", import.meta.url),
   "utf8",
 );
+const roleHook = fs.readFileSync(new URL("../../hooks/useCommunities.ts", import.meta.url), "utf8");
 const infoPanel = fs.readFileSync(
   new URL("../../components/communities/CommunityInfoPanel.tsx", import.meta.url),
   "utf8",
@@ -33,12 +34,31 @@ test("community detail keeps only channel and wall as independent tabs", () => {
   assert.doesNotMatch(tabsBlock, /label: "Miembros"/);
 });
 
-test("community header exposes back and info without brand, save, or share actions", () => {
-  assert.match(page, /<CommunityHeader/);
-  assert.match(header, /aria-label="Volver"/);
-  assert.match(header, /aria-haspopup="dialog"/);
-  assert.doesNotMatch(header, /Bookmark|Share2|>root</);
-  assert.doesNotMatch(page, /Hero Cover|community\.category|<h1/);
+test("community detail has no cover header: a strip with back and info, then the tabs", () => {
+  assert.doesNotMatch(page, /<CommunityHeader|CommunityCover|Unirme/);
+  assert.match(page, /<SwipeBack onBack=\{goBack\} \/>/);
+  assert.match(page, /aria-label="Volver"/);
+  assert.match(page, /aria-haspopup="dialog"/);
+  assert.doesNotMatch(page, /Bookmark|Share2|>root</);
+  const strip = page.indexOf("<header");
+  const tabs = page.indexOf('role="tablist"');
+  const content = page.indexOf("<main");
+  assert.ok(strip > -1 && strip < tabs && tabs < content, "strip, tabs, content in that order");
+});
+
+test("only the tab content scrolls and the composers stay pinned at the bottom", () => {
+  assert.match(page, /flex h-\[100dvh\][^"]*flex-col overflow-hidden/);
+  assert.doesNotMatch(page, /sticky/);
+  assert.match(broadcastChannel, /data-testid="community-chat-footer"[\s\S]*?className="[^"]*shrink-0/);
+  assert.doesNotMatch(broadcastChannel, /fixed bottom-0/);
+  assert.match(wall, /ref=\{listRef\} className="min-h-0 flex-1 overflow-y-auto/);
+  assert.match(wall, /data-testid="community-wall-composer"[\s\S]*?className="[^"]*shrink-0/);
+});
+
+test("managing a community depends on the backend permission, not the global RRPP role", () => {
+  const hook = roleHook.slice(roleHook.indexOf("export function useCommunityRole"));
+  assert.match(hook, /community\?\.canPublish/);
+  assert.doesNotMatch(hook.slice(0, hook.indexOf("if (isRRPP)")), /userRole|user\.role/);
 });
 
 test("community information panel owns events, members, and existing actions", () => {
@@ -70,10 +90,6 @@ test("community chat stays inside the responsive app column", () => {
   assert.match(broadcastChannel, /data-testid="community-chat"/);
   assert.match(broadcastChannel, /w-full min-w-0 max-w-full/);
   assert.match(broadcastChannel, /data-testid="community-chat-footer"/);
-  assert.match(broadcastChannel, /left-1\/2/);
-  assert.match(broadcastChannel, /max-w-md/);
-  assert.match(broadcastChannel, /-translate-x-1\/2/);
-  assert.match(broadcastChannel, /md:max-w-\[1360px\]/);
   assert.doesNotMatch(broadcastChannel, /fixed bottom-0 inset-x-0/);
 });
 

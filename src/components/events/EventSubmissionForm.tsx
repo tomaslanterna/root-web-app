@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Clock3, ImagePlus, Send, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock3, ImagePlus, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { EventSubmissionCard } from "@/components/events/EventSubmissionCard";
@@ -257,11 +257,17 @@ export function EventSubmissionForm() {
   return (
     <div className="min-h-[100dvh] bg-bg text-ink pb-[calc(7.5rem+var(--root-safe-bottom))] lg:pb-16">
       <SwipeBack onBack={goBack} />
-      <header className="sticky top-0 z-30 bg-bg/95 backdrop-blur-md px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-2.5 flex items-center justify-center lg:hidden">
-        <button type="button" aria-label="Cerrar" onClick={goBack} className="absolute left-4 bottom-1.5 size-11 rounded-full bg-surface-2 border border-line-strong flex items-center justify-center">
-          <X className="size-5" aria-hidden="true" />
+      {/* Mobile: solo el botón de volver, sin título (no entraba y se cortaba). */}
+      <header className="sticky top-0 z-30 bg-bg/95 backdrop-blur-md px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-2.5 flex items-center lg:hidden">
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label="Volver"
+          className="size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <ChevronLeft className="size-[22px]" aria-hidden="true" />
         </button>
-        <h1 className="font-display text-[18px] m-0 px-12 truncate">Mandanos tu evento</h1>
+        <h1 className="sr-only">Mandanos tu evento</h1>
       </header>
       <div className="hidden lg:flex justify-between items-center gap-3 flex-wrap pt-2 pb-6">
         <div className="flex flex-col gap-1.5">

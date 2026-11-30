@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Plus } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
+import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { cn } from "@/lib/utils";
 import { AdmittingPill, TempCrewLaneCard, TempCrewLaneEnd } from "@/components/match/TempCrewCards";
 import { AlreadyInEventCrewModal, CreateTempCrewSheet, JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
@@ -34,7 +34,6 @@ interface EventTempCrewsSectionProps {
  */
 export function EventTempCrewsSection({ event, crews, total, viewerCrewId, onChanged, className }: EventTempCrewsSectionProps) {
   const router = useRouter();
-  const { user } = useAuth();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [joining, setJoining] = useState<TempCrewSummary | null>(null);
   const [isAlreadyOpen, setIsAlreadyOpen] = useState(false);
@@ -45,28 +44,21 @@ export function EventTempCrewsSection({ event, crews, total, viewerCrewId, onCha
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const openJoin = (crew: TempCrewSummary) => {
-    if (!user) {
-      router.push("/login");
-      return;
-    }
-    // Solo se puede estar en una crew temporal por evento.
-    if (viewerCrewId && viewerCrewId !== crew.id) {
-      setIsAlreadyOpen(true);
-      return;
-    }
-    setJoining(crew);
-  };
+  // Pedir entrar o armar una crew temporal pide identidad verificada (sin sesión lleva a /login).
+  const requireKyc = useRequireKyc();
+  const openJoin = (crew: TempCrewSummary) =>
+    requireKyc(() => {
+      // Solo se puede estar en una crew temporal por evento.
+      if (viewerCrewId && viewerCrewId !== crew.id) {
+        setIsAlreadyOpen(true);
+        return;
+      }
+      setJoining(crew);
+    });
   const listHref = eventPath(event, "crews");
   const lane = crews.slice(0, LANE_MAX);
 
-  const openCreate = () => {
-    if (!user) {
-      router.push("/login");
-      return;
-    }
-    setIsCreateOpen(true);
-  };
+  const openCreate = () => requireKyc(() => setIsCreateOpen(true));
 
   return (
     <section

@@ -1,10 +1,12 @@
 "use client";
 
+import { useRef } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarPlus, Moon, Plus, RefreshCw } from "lucide-react";
+import { CalendarPlus, ChevronRight, Moon, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { AfterCard, AfterRow, AftersLaneEnd } from "@/components/afters/AfterCard";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
+import { useMatchedFontSize } from "@/hooks/useMatchedFontSize";
 import { groupAftersByNight, nightKey, nightLabel } from "@/lib/afters";
 import type { AfterSummary } from "@/types/afters";
 
@@ -103,10 +105,37 @@ export function AftersFilterResults({
   );
 }
 
-/** Al final de la lista de eventos: "¿Organizás una fiesta? Sumala a root". */
-export function SubmitEventCta() {
+/**
+ * "¿Organizás una fiesta? Sumala a root".
+ * - `card`: al final de la lista de eventos.
+ * - `banner`: arriba de los filtros de /events, con el estilo del banner "Armá tu crew" de /match.
+ */
+export function SubmitEventCta({ variant = "card" }: { variant?: "card" | "banner" }) {
   const router = useRouter();
   const requireKyc = useRequireKyc();
+  const openForm = () => requireKyc(() => router.push("/events/submit"));
+  const bannerTitleRef = useRef<HTMLSpanElement>(null);
+  useMatchedFontSize(bannerTitleRef, bannerTitleRef, variant, 11);
+
+  if (variant === "banner") {
+    // Mismo estilo que el banner "Armá tu crew" de /match. Toda la tarjeta abre el formulario.
+    return (
+      <button
+        type="button"
+        onClick={openForm}
+        className="w-full px-3.5 py-3 rounded-2xl bg-black text-white border-[1.5px] border-white grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 text-left active:scale-[0.99] transition-transform focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 cursor-pointer"
+      >
+        {/* Arranca en 16px como "Armá tu crew" y se achica (hasta 11px) si no entra en una línea.
+            Alto de línea fijo: así el banner no cambia de alto al achicarse el texto. */}
+        <span ref={bannerTitleRef} className="font-display text-base leading-5 whitespace-nowrap truncate">
+          ¿Organizás un evento?
+        </span>
+        <ChevronRight className="col-start-2 row-span-2 row-start-1 self-center size-5 shrink-0" aria-hidden="true" />
+        <span className="col-start-1 text-sm font-medium leading-snug text-white">Mandanos su información</span>
+      </button>
+    );
+  }
+
   return (
     <section aria-labelledby="submit-event-cta" className="mt-4 p-4 rounded-card bg-surface border border-line flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between lg:p-5">
       <span className="flex gap-3 items-start">
@@ -118,7 +147,7 @@ export function SubmitEventCta() {
           <span className="text-[13px] text-ink-2">Mandanos el evento y lo revisamos en 24 a 48 h.</span>
         </span>
       </span>
-      <Button variant="secondary" onClick={() => requireKyc(() => router.push("/events/submit"))} className="sm:shrink-0">
+      <Button variant="secondary" onClick={openForm} className="sm:shrink-0">
         Mandanos tu evento
       </Button>
     </section>

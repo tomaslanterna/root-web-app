@@ -34,7 +34,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
  import { BottomSheet } from "@/components/ui/BottomSheet";
  import { useFeaturedEvents } from "@/hooks/useFeaturedEvents";
  import { PullToRefresh } from "@/components/ui/PullToRefresh";
- import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
  import { LiveEventBanner } from "@/components/LiveEventBanner";
  import { parseEventRealDate } from "@/hooks/useDanceSync";
  import { EventCalendarView } from "@/components/events/EventCalendarView";
@@ -45,10 +44,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
  import { useEventsInbox } from "@/context/FeedInboxContext";
  import { useMatchedFontSize } from "@/hooks/useMatchedFontSize";
  import type { Event, EventFilters, EventListResponse } from "@/types/events";
- import { useAftersList, useTonightAfters } from "@/hooks/useAfters";
+ import { useAftersList } from "@/hooks/useAfters";
  import { useRequireKyc } from "@/hooks/useRequireKyc";
- import { isAftersStripTime } from "@/lib/afters";
- import { AftersFilterResults, SubmitEventCta, TonightAftersStrip } from "@/components/afters/AftersFeed";
+ import { AftersFilterResults, SubmitEventCta } from "@/components/afters/AftersFeed";
 
  const pageSize = 10;
  const emptyFilters: EventFilters = {
@@ -274,7 +272,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    const router = useRouter();
    const { user } = useAuth();
    const inbox = useEventsInbox();
-   const [isMenuOpen, setIsMenuOpen] = useState(false);
    const [events, setEvents] = useState<Event[]>(() => snapshotFor(user?.id)?.events ?? []);
    const [draftFilters, setDraftFilters] = useState<EventFilters>({ ...emptyFilters });
    const [appliedFilters, setAppliedFilters] = useState<EventFilters>({ ...emptyFilters });
@@ -288,6 +285,8 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    const [showGoingOnly, setShowGoingOnly] = useState(false);
    // Filtro Afters: muestra solo afters (agrupados por noche), nunca mezclados con la grilla de eventos.
    const [showAfters, setShowAfters] = useState(false);
+   // Banner "¿Organizás una fiesta?": no se muestra en afters ni mientras hay una búsqueda.
+   const showSubmitBanner = !showAfters && !debouncedQuery;
    const [sortBy, setSortBy] = useState<"date" | "popular">("date");
    const [isWhenOpen, setIsWhenOpen] = useState(false);
    const [isGenreOpen, setIsGenreOpen] = useState(false);
@@ -304,24 +303,31 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    const collapseAnchorRef = useRef<HTMLDivElement>(null);
    const collapseSpacerRef = useRef<HTMLDivElement>(null);
    const featuredRowRef = useRef<HTMLDivElement>(null);
+   const submitBannerRef = useRef<HTMLDivElement>(null);
+   const submitBannerInnerRef = useRef<HTMLDivElement>(null);
    const lastFetchedQueryRef = useRef("");
    const { featuredEvents, isLoading: isLoadingFeatured, refresh: refreshFeatured } = useFeaturedEvents();
 
-   // Destacados que se achican con el scroll en 2 fases:
+   // Bloque fijo que se achica con el scroll en 3 fases:
+   // 0) El banner "¿Organizás una fiesta?" (entre destacados y filtros) se pliega y desaparece.
    // 1) El flyer pasa de 4:5 a cuadrado y se desvanece el texto que tiene encima.
    // 2) Ese cuadrado se achica proporcionalmente hasta 56px.
    useEffect(() => {
      let frame = 0;
      // Los rangos dependen solo del ancho de la fila: se miden al montar y al cambiar el tamaño, no en cada frame.
+     let bannerRange = 0;
      let textRange = 0;
      let squareRange = 0;
      let range = 0;
      // Último valor aplicado: si no cambió (p. ej. ya colapsado y se sigue bajando la lista), no se escribe nada.
      let lastCollapse = -1;
      const measure = () => {
+       bannerRange = submitBannerInnerRef.current?.offsetHeight ?? 0;
        const row = featuredRowRef.current;
        if (!row) {
-         textRange = squareRange = range = 0;
+         textRange = squareRange = 0;
+         range = bannerRange;
+         lastCollapse = -1;
          return;
        }
        const style = getComputedStyle(row);
@@ -331,7 +337,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
        const column = (inner - (cols - 1) * gap) / cols;
        textRange = FEATURED_TEXT_HEIGHT;
        squareRange = Math.max(0, column - FEATURED_COMPACT_SIZE);
-       range = Math.max(0, textRange + squareRange);
+       range = Math.max(0, bannerRange + textRange + squareRange);
        lastCollapse = -1;
      };
      const update = () => {
@@ -345,15 +351,24 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
        const collapse = Math.min(range, Math.max(0, passed));
        if (collapse === lastCollapse) return;
        lastCollapse = collapse;
-       const collapseFooter = Math.min(textRange, collapse);
+       const collapseBanner = Math.min(bannerRange, collapse);
+       const rest = collapse - collapseBanner;
+       const collapseFooter = Math.min(textRange, rest);
        const pFooter = textRange > 0 ? collapseFooter / textRange : 0;
-       const collapseSquare = Math.max(0, collapse - textRange);
+       const collapseSquare = Math.max(0, rest - textRange);
        const pCard = squareRange > 0 ? collapseSquare / squareRange : 0;
 
        bar.style.setProperty("--p", range > 0 ? String(collapse / range) : "0");
        bar.style.setProperty("--p-footer", String(pFooter));
        bar.style.setProperty("--p-card", String(pCard));
        spacer.style.height = `${collapse}px`;
+       const banner = submitBannerRef.current;
+       if (banner) {
+         const pBanner = bannerRange > 0 ? collapseBanner / bannerRange : 0;
+         banner.style.height = bannerRange > 0 ? `${bannerRange - collapseBanner}px` : "";
+         banner.style.opacity = String(1 - pBanner);
+         banner.style.visibility = pBanner >= 1 ? "hidden" : "";
+       }
      };
      const schedule = () => {
        if (!frame) frame = requestAnimationFrame(update);
@@ -385,8 +400,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
        observer?.disconnect();
        if (frame) cancelAnimationFrame(frame);
      };
-     // showAfters oculta los destacados: se vuelve a medir para que el espaciador no deje un hueco.
-   }, [featuredEvents.length, showAfters]);
+     // showAfters oculta los destacados y el banner, y una búsqueda oculta el banner: se vuelve a medir para que el
+     // espaciador no deje un hueco.
+   }, [featuredEvents.length, showAfters, showSubmitBanner]);
 
    const [headerHeight, setHeaderHeight] = useState<number>(0);
 
@@ -576,11 +592,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
      return visibleEvents;
    }, [events, sortBy, showGoingOnly]);
 
-   // Afters: la franja de esta noche (18:00 a 12:00) y la lista del filtro. Ubicación NO los filtra: elige
-   // departamentos ("Montevideo") y la zona de un after es un barrio escrito a mano ("Pocitos").
+   // Afters: solo la lista del filtro (la franja de afters de esta noche quedó fuera por ahora).
+   // Ubicación NO los filtra: elige departamentos ("Montevideo") y la zona de un after es un barrio escrito a mano.
    const requireKyc = useRequireKyc();
-   const [isAftersHour] = useState(() => isAftersStripTime());
-   const tonightAfters = useTonightAfters(isAftersHour && !showAfters && !debouncedQuery);
    const aftersList = useAftersList(
      {
        from: appliedFilters.startDate ? localDayToISO(appliedFilters.startDate, false) : undefined,
@@ -596,8 +610,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
          : aftersList.afters,
      [aftersList.afters, showGoingOnly],
    );
-   const showTonightStrip =
-     !showAfters && isAftersHour && !debouncedQuery && tonightAfters.status === "ready" && tonightAfters.afters.length > 0;
    const openAftersFilter = () => {
      setShowAfters(true);
      setIsWhenOpen(false);
@@ -823,17 +835,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
            </h1>
 
            <div className="flex items-center gap-2 shrink-0">
-             <button
-               type="button"
-               aria-label="Subir"
-               onClick={(event) => {
-                 event.stopPropagation();
-                 setIsMenuOpen(true);
-               }}
-               className="shrink-0 size-11 flex items-center justify-center rounded-control bg-surface border border-line text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent transition-colors"
-             >
-               <Plus className="size-5" aria-hidden="true" />
-             </button>
              <SearchButton />
              <button
                type="button"
@@ -1108,6 +1109,16 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
                    ))}
                  </div>
                </section>
+             )}
+
+             {/* Entrada para mandar un evento: arriba de los filtros (que afectan solo a la lista de abajo).
+                 Es la primera parte del bloque fijo que se pliega con el scroll. */}
+             {showSubmitBanner && (
+               <div ref={submitBannerRef} className="overflow-hidden">
+                 <div ref={submitBannerInnerRef} className="pb-2.5">
+                   <SubmitEventCta variant="banner" />
+                 </div>
+               </div>
              )}
 
              {/* Filtros del listado: voy!, ¿Cuándo?, Ubicación */}
@@ -1525,11 +1536,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 
            {/* Espaciador dinámico que recupera la altura colapsada */}
            <div ref={collapseSpacerRef} aria-hidden="true" className="!my-0 !p-0" />
-
-           {/* Afters de esta noche: solo de 18:00 a 12:00 y si hay; nunca dentro de la grilla de eventos. */}
-           {showTonightStrip && (
-             <TonightAftersStrip afters={tonightAfters.afters} total={tonightAfters.total} onSeeAll={openAftersFilter} />
-           )}
 
            {/* Filtros del listado: voy!, ¿Cuándo?, Ubicación y vista */}
            {/* Título de sección y selector de layout */}
@@ -2028,7 +2034,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
          )}
        </BottomSheet>
 
-       <QuickActionMenu isOpen={isMenuOpen} onClose={() => setIsMenuOpen(false)} />
      </div>
    );
  }

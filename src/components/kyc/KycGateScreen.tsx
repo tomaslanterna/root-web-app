@@ -30,7 +30,7 @@ export function KycGateScreen({ children, fallback = "/events" }: { children: Re
         <ShieldCheck className="size-7" aria-hidden="true" />
       </span>
       <p className="m-0 text-lg font-semibold">Necesitás tu identidad verificada</p>
-      <p className="m-0 max-w-xs text-sm text-ink-2">Para subir afters o mandarnos eventos tenés que verificar tu identidad.</p>
+      <p className="m-0 max-w-xs text-sm text-ink-2">Para subir afters, sumarte o armar una crew temporal y mandarnos eventos tenés que verificar tu identidad.</p>
       <KycRequiredSheet isOpen onClose={goBack} closeOnVerify={false} />
     </div>
   );
