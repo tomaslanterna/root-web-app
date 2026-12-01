@@ -1,11 +1,10 @@
 import UIKit
 import Capacitor
 import CoreMotion
-import CoreLocation
 import ActivityKit
 
 @objc(NativePedometerPlugin)
-public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
+public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NativePedometerPlugin"
     public let jsName = "NativePedometer"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -24,7 +23,6 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
     }
 
     private let pedometer = CMPedometer()
-    private var bgLocationManager: CLLocationManager?
     private var nativeWidgetStepTimer: Timer?
     private var cachedThumbnailUrl: String?
     private var cachedThumbnailBase64: String?
@@ -162,19 +160,9 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
 
-            // Mantener viva la ejecución en background con pantalla bloqueada mientras está en el evento
-            if self.bgLocationManager == nil {
-                let mgr = CLLocationManager()
-                mgr.delegate = self
-                mgr.desiredAccuracy = kCLLocationAccuracyHundredMeters
-                mgr.distanceFilter = 50
-                mgr.allowsBackgroundLocationUpdates = true
-                mgr.pausesLocationUpdatesAutomatically = false
-                self.bgLocationManager = mgr
-            }
-            self.bgLocationManager?.startUpdatingLocation()
-
-            // Timer nativo en Swift que consulta CMPedometer cada 4s y actualiza el Widget en la pantalla de bloqueo
+            // Timer nativo que consulta CMPedometer cada 4s y actualiza la Live Activity mientras la app corre.
+            // Sin ubicación en background (Apple, guideline 2.5.4): con el teléfono bloqueado iOS suspende la app,
+            // el timer se frena y los pasos se ponen al día al volver a abrirla (CMPedometer los sigue contando).
             self.nativeWidgetStepTimer?.invalidate()
             self.nativeWidgetStepTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
                 guard let self = self,
@@ -208,7 +196,6 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
         DispatchQueue.main.async { [weak self] in
             self?.nativeWidgetStepTimer?.invalidate()
             self?.nativeWidgetStepTimer = nil
-            self?.bgLocationManager?.stopUpdatingLocation()
         }
     }
 

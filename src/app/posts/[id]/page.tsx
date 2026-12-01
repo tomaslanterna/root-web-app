@@ -296,13 +296,14 @@ export default function PostDetailPage({
           {/* Imagen de la publicación (con soporte de doble tap para dar Me Gusta) */}
           {post.headerImageUrl && (
             <div
-              className="relative aspect-square w-full bg-black flex items-center justify-center select-none overflow-hidden cursor-pointer"
+              className="relative w-full bg-black flex items-center justify-center select-none overflow-hidden cursor-pointer"
               onClick={handleDoubleTap}
             >
+              {/* Respeta el formato elegido al recortar (1:1, 4:5 o 9:16), con tope de alto para que entren las acciones. */}
               <img
                 src={post.headerImageUrl}
                 alt={post.title || "Foto de publicación"}
-                className="h-full w-full object-cover"
+                className="block w-full h-auto max-h-[80dvh] object-contain"
               />
 
               {/* Animación corazón neón al dar doble tap */}
