@@ -12,12 +12,14 @@ const STEP = 0.5;
  * until both fit. They always end up with exactly the same size.
  *
  * `signature` must change whenever the titles' text or visibility changes, so
- * they are measured again.
+ * they are measured again. For a single title, pass the same ref twice.
+ * `minSize` is the smallest size allowed (below it the ellipsis takes over).
  */
 export function useMatchedFontSize(
   first: RefObject<HTMLElement | null>,
   second: RefObject<HTMLElement | null>,
   signature: string,
+  minSize = MIN_SIZE,
 ) {
   useEffect(() => {
     const measure = () => {
@@ -40,7 +42,7 @@ export function useMatchedFontSize(
         return titles.every((el) => el.scrollWidth <= el.clientWidth + 0.5);
       };
 
-      const size = largestFittingSize(base, MIN_SIZE, STEP, fitsAt);
+      const size = largestFittingSize(base, minSize, STEP, fitsAt);
       titles.forEach((el) => {
         el.style.fontSize = size === base ? "" : `${size}px`;
       });
@@ -56,5 +58,5 @@ export function useMatchedFontSize(
     void document.fonts?.ready.then(measure);
 
     return () => observer.disconnect();
-  }, [first, second, signature]);
+  }, [first, second, signature, minSize]);
 }

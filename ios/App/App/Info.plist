@@ -68,9 +68,6 @@
 	<string>Root necesita leer tus pasos para sumar puntos en la fiesta.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Root necesita sincronizar tus pasos.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string
-    >Necesitamos tu ubicación para mostrarte si estás en un evento en vivo y adaptar tu feed.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string
     >Necesitamos tu ubicación para mostrarte si estás en un evento en vivo y adaptar tu feed.</string>
@@ -85,8 +82,6 @@
 	<false />
 	<key>UIBackgroundModes</key>
 	<array>
-		<string>location</string>
-		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>
 	<key>NSCameraUsageDescription</key>

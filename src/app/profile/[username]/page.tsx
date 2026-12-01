@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Award, Ban, Check, ChevronLeft, ChevronRight, Flag, Grid3X3, Loader2, Lock, MoreHorizontal, Plus, Settings, Share2, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { MOCK_POSTS } from "@/lib/mocks";
-import { CreatePhotoModal } from "@/components/profile/CreatePhotoModal";
+import { CreatePostFlow } from "@/components/profile/create-post/CreatePostFlow";
 import { ProfileSkeleton } from "@/components/profile/ProfileSkeleton";
 import { cn, copyTextToClipboard, isValidImageUrl } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -598,15 +598,17 @@ export default function UserProfilePage() {
             className="hidden"
             onChange={handleFileChange}
           />
-          <CreatePhotoModal
+          {/* Paso 1: el + abre el selector de fotos. Pasos 2 y 3: recorte + pie de foto y vista previa. */}
+          <CreatePostFlow
             isOpen={isCreatePostOpen}
-            initialFile={selectedFile}
+            file={selectedFile}
             onClose={() => {
               setIsCreatePostOpen(false);
               setSelectedFile(null);
             }}
             onPostCreated={handlePostCreated}
             onPickAnother={handleStartUpload}
+            profilePosts={userPosts}
           />
         </>
       )}

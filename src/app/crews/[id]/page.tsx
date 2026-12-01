@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { matchApi } from "@/services/match";
 import { useAuth } from "@/context/AuthContext";
+import { useRequireKyc } from "@/hooks/useRequireKyc";
 import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight, Clock3, Loader2, Lock, MessageSquare, Plus, Share2, UserPlus } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
@@ -26,6 +27,7 @@ import { AdmittingPill, EventMiniCard, TempCrewRequestCard, TemporalTag, freeSpo
 import { JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
 import { copyTextToClipboard } from "@/lib/utils";
 import type { TempCrewDetailExtras, TempCrewSummary } from "@/types/tempCrews";
+import { eventPath } from "@/lib/eventPath";
 
 interface LeaderboardEntry {
   userId: string;
@@ -243,6 +245,8 @@ export default function CrewDetailPage() {
   const temp = crew?.type === "temporary" && crew.tempCrew ? crew.tempCrew : null;
   const isTempHost = !!temp && !!user?.id && (temp.hostId === user.id || isHost);
   const [joinTarget, setJoinTarget] = useState<TempCrewSummary | null>(null);
+  // Pedir entrar a una crew temporal pide identidad verificada (sin sesión lleva a /login).
+  const requireKyc = useRequireKyc();
   const [tempToast, setTempToast] = useState<string | null>(null);
   const reloadCrew = useCallback(() => void loadCrewData(), [loadCrewData]);
   const tempRequests = useTempCrewRequests(String(id ?? ""), isTempHost, reloadCrew);
@@ -422,7 +426,7 @@ export default function CrewDetailPage() {
 
         {temp && (
           <>
-            <EventMiniCard event={temp.event} href={`/events/${temp.event.id}`} className="mt-4" />
+            <EventMiniCard event={temp.event} href={eventPath(temp.event)} className="mt-4" />
             {temp.plan && <p className="mt-3 mb-0 text-sm leading-normal text-ink-2 break-words">{temp.plan}</p>}
             {isMember && (
               <Link
@@ -763,7 +767,7 @@ export default function CrewDetailPage() {
                     return (
                       <Link
                         key={ev.id}
-                        href={`/events/${ev.id}`}
+                        href={eventPath(ev)}
                         className="flex items-center gap-3 p-3 rounded-card bg-surface border border-line hover:bg-surface-2 transition-colors"
                       >
                         <span
@@ -844,7 +848,7 @@ export default function CrewDetailPage() {
             </button>
           ) : (
             <Button
-              onClick={() => tempSummary && setJoinTarget(tempSummary)}
+              onClick={() => tempSummary && requireKyc(() => setJoinTarget(tempSummary))}
               disabled={!temp.isAdmitting || tempSpots === 0 || !tempSummary}
               className="h-12"
             >

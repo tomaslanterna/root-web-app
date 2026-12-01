@@ -109,6 +109,7 @@ export function BottomNav() {
     pathname.startsWith("/events/") ||
     pathname.startsWith("/communities/") ||
     pathname.startsWith("/crews/") ||
+    pathname.startsWith("/afters/") ||
     pathname.startsWith("/dance-ranker") ||
     pathname.startsWith("/chat/") ||
     searchParams.get("from") === "search";
@@ -129,21 +130,15 @@ export function BottomNav() {
   const isCompact = !isVisible;
 
   // Items para la cápsula flotante de escritorio
+  // Crews y Comunidades se ven siempre: sin sesión abren una pantalla que pide cuenta (AccountRequiredScreen).
   const desktopCenterItems = [
     { label: "Eventos", href: "/events", icon: Calendar },
-    ...(user
-      ? [
-          { label: "Crews", href: "/match", icon: DiscoBallIcon },
-          { label: "Comunidades", href: "/communities", icon: Users },
-        ]
-      : []),
+    { label: "Crews", href: "/match", icon: DiscoBallIcon },
+    { label: "Comunidades", href: "/communities", icon: Users },
   ];
 
-  // Items para el dock móvil (abajo)
-  // Sin sesión solo se ven Eventos e Ingresar.
-  const visibleMobileItems = NAV_ITEMS.filter(
-    (item) => user || item.label === "Eventos" || item.label === "Perfil",
-  ).map((item) => {
+  // Items para el dock móvil (abajo). Sin sesión, Perfil pasa a ser Ingresar.
+  const visibleMobileItems = NAV_ITEMS.map((item) => {
     if (item.label === "Perfil") {
       if (user?.username) {
         return { ...item, href: `/profile/${user.username}` };

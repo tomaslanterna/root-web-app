@@ -249,13 +249,10 @@ export function useCommunityRole(
     };
   }
 
-  const userRole = user.role?.toUpperCase();
+  // Gestiona la comunidad quien el backend habilita (dueño, sus managers o un ADMIN). Ser RRPP en otra comunidad
+  // no alcanza: un RRPP solo gestiona las suyas.
   const isRRPP = Boolean(
-    community?.canPublish ||
-      userRole === "RRPP" ||
-      userRole === "ADMIN" ||
-      (community?.prOwnerId && community.prOwnerId === user.id) ||
-      (community?.contact?.id && community.contact.id === user.id),
+    community?.canPublish || (community?.prOwnerId && community.prOwnerId === user.id),
   );
 
   if (isRRPP) {
