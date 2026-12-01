@@ -41,6 +41,15 @@ export default function KycFlow() {
   // El stream se guarda aparte: al desmontar, React ya soltó videoRef y no habría cómo apagar la cámara.
   const streamRef = useRef<MediaStream | null>(null);
 
+  // Cualquier falla (crear la sesión, subir fotos, procesar) termina en la pantalla de resultado con "Intentar
+  // nuevamente", con la cámara apagada.
+  const failVerification = (message: string) => {
+    stopCamera();
+    setSessionId(null);
+    setResult({ status: 'REJECTED', message });
+    setStep('RESULT');
+  };
+
   // --- Mutations ---
   const { mutate: createSession } = useMutation(
     async () => {
@@ -49,10 +58,8 @@ export default function KycFlow() {
     },
     {
       onSuccess: (data) => setSessionId(data.sessionId),
-      onError: (err) => {
-        console.error("Session creation failed, falling back to mock", err);
-        setSessionId("mock_session_" + Date.now());
-      }
+      // Antes, si fallaba, seguía con una sesión inventada ("mock_session_...") y las fotos fallaban después sin aviso.
+      onError: () => failVerification('No pudimos iniciar la verificación. Revisá tu conexión y probá de nuevo.'),
     }
   );
 
@@ -90,12 +97,8 @@ export default function KycFlow() {
         }
         setStep('RESULT');
       },
-      onError: () => {
-        setTimeout(() => {
-          setResult({ status: 'APPROVED', message: 'Identidad verificada con éxito (Modo Prueba)' });
-          setStep('RESULT');
-        }, 2000);
-      }
+      // Antes un error del servidor mostraba "Identidad verificada con éxito (Modo Prueba)": un éxito falso.
+      onError: () => failVerification('No pudimos procesar tu verificación. Probá de nuevo en unos minutos.'),
     }
   );
 
@@ -255,8 +258,8 @@ export default function KycFlow() {
         setCurrentBlob(null);
         setStep('DOC_FRONT');
         startCamera('environment');
-      } catch (err) {
-        console.error("Failed to upload face:", err);
+      } catch {
+        failVerification('No pudimos subir tu selfie. Revisá tu conexión y probá de nuevo.');
       }
     }
   };
@@ -276,8 +279,8 @@ export default function KycFlow() {
           setStep('PROCESSING');
           submitSession(sessionId);
         }
-      } catch (err) {
-        console.error("Failed to upload document:", err);
+      } catch {
+        failVerification('No pudimos subir la foto del documento. Revisá tu conexión y probá de nuevo.');
       }
     }
   };
