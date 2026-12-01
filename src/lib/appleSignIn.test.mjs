@@ -62,7 +62,7 @@ test("without a Services ID the web hides the Apple button", () => {
 });
 
 test("login and register show Continue with Apple above Google", () => {
-  for (const [page, googleTag] of [["../app/login/page.tsx", "<GoogleAuthWrapper"], ["../app/register/page.tsx", "<GoogleLogin"]]) {
+  for (const [page, googleTag] of [["../app/login/page.tsx", "<GoogleAuthButton"], ["../app/register/page.tsx", "<GoogleAuthButton"]]) {
     const source = read(page);
     const apple = source.indexOf("<AppleSignInButton");
     const google = source.lastIndexOf(googleTag);
