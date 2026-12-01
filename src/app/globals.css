@@ -744,3 +744,11 @@ html.root-swipe-back::view-transition-group(*) {
 .header-title-fit {
   font-size: min(32px, 6.8vw);
 }
+
+/* Buscadores: la cruz nativa del navegador se suma a la nuestra y quedaban dos (reporte del tester, A8). */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}

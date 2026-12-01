@@ -27,6 +27,7 @@ import { ConfirmModal } from "@/components/ui/Modal";
 import { useBlockActions } from "@/hooks/useBlocks";
 import { PostDetailSkeleton } from "@/components/ui/PostDetailSkeleton";
 import { cn, copyTextToClipboard } from "@/lib/utils";
+import { loginHref } from "@/lib/loginDestination";
 
 export default function PostDetailPage({
   params,
@@ -65,7 +66,7 @@ export default function PostDetailPage({
   const handleLike = async () => {
     if (!post?.id || isLiking) return;
     if (!user) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
 
@@ -137,7 +138,7 @@ export default function PostDetailPage({
 
   const requireLogin = (action: () => void) => () => {
     if (!user) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
     action();
@@ -373,7 +374,7 @@ export default function PostDetailPage({
               <div className="text-xs sm:text-sm leading-relaxed text-neutral-300 pt-0.5">
                 <span className="font-black uppercase tracking-wider text-white mr-2">
                   {post.authorName || "Usuario"}
-                </span>
+                </span>{" "}
                 <span className="whitespace-pre-wrap">{post.content}</span>
               </div>
             )}

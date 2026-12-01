@@ -12,6 +12,7 @@ import { RootLoader } from "@/components/ui/RootLoader";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import type { FollowListKind, FollowListUser } from "@/types/follows";
 import { TabIndicator } from "@/components/ui/TabIndicator";
+import { loginHref } from "@/lib/loginDestination";
 
 interface FollowListScreenProps {
   username: string;
@@ -139,7 +140,7 @@ export function FollowListScreen({ username, initialKind }: FollowListScreenProp
                   isLoggedIn={Boolean(currentUser)}
                   isPending={Boolean(pending[user.username])}
                   onToggle={() => void toggleFollow(user)}
-                  onLogin={() => router.push("/login")}
+                  onLogin={() => router.push(loginHref())}
                 />
               ))}
             </ul>

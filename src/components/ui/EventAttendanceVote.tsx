@@ -10,6 +10,7 @@ import { useMutation } from "@/hooks/useMutation";
 import { eventsApi } from "@/services/events";
 import { cn } from "@/lib/utils";
 import type { EventRSVPStatus, RSVPResponse } from "@/types/events";
+import { loginHref } from "@/lib/loginDestination";
 
 interface EventAttendanceVoteProps {
   eventId: string;
@@ -144,7 +145,7 @@ export function EventAttendanceVote({
       {showLogin && !user && (
         <button
           type="button"
-          onClick={() => router.push("/login")}
+          onClick={() => router.push(loginHref())}
           className="flex w-full h-11 items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent/10 text-sm font-semibold text-accent hover:bg-accent/20 transition-colors"
         >
           <LogIn className="size-4" aria-hidden="true" /> Iniciá sesión para votar

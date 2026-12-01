@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import type { EventAttendee, PaginatedResponse } from "@/types/events";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { loginHref } from "@/lib/loginDestination";
 
 interface FollowedAttendeesModalProps {
   eventId: string;
@@ -104,7 +105,7 @@ export function FollowedAttendeesModal({
               <p className="text-xs font-semibold text-neutral-300">
                 Iniciá sesión para ver cuáles de las personas que seguís van.
               </p>
-              <Button onClick={() => router.push("/login")} size="sm">
+              <Button onClick={() => router.push(loginHref())} size="sm">
                 Iniciar sesión
               </Button>
             </div>

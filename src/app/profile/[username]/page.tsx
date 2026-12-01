@@ -26,6 +26,7 @@ import { ReportSheet } from "@/components/ui/ReportSheet";
 import { ConfirmModal } from "@/components/ui/Modal";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { isNetworkError } from "@/lib/apiErrors";
+import { loginHref } from "@/lib/loginDestination";
 
 interface ProfileUser extends AuthUser { followers?: string[]; following?: string[] }
 
@@ -215,7 +216,7 @@ export default function UserProfilePage() {
 
   const toggleFollow = () => {
     if (!currentUser) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
     // Siguiendo o Solicitado: el mismo botón deja de seguir o cancela la solicitud.
@@ -259,7 +260,7 @@ export default function UserProfilePage() {
 
   const requireLogin = (action: () => void) => () => {
     if (!currentUser) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
     action();
