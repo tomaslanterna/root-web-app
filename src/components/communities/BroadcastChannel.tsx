@@ -11,6 +11,7 @@ import {
   Volume2,
   Loader2,
   SmilePlus,
+  Flag,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useCommunityChat } from "@/hooks/useCommunities";
@@ -18,6 +19,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { loginHref } from "@/lib/loginDestination";
+import { ReportSheet } from "@/components/ui/ReportSheet";
 
 const QUICK_REACTION_EMOJIS = ["🔥", "❤️", "⚡", "🙌", "🎧", "🚀", "👏", "🖤"];
 
@@ -49,6 +51,8 @@ export function BroadcastChannel({
 
   const [inputText, setInputText] = useState("");
   const [pickerOpenMsgId, setPickerOpenMsgId] = useState<string | null>(null);
+  // Denunciar un mensaje del canal (en modo chat abierto escribe cualquier miembro): va a POST /v1/reports.
+  const [reportMsgId, setReportMsgId] = useState<string | null>(null);
   const chatAreaRef = useRef<HTMLDivElement>(null);
   const isInitialScrollRef = useRef(true);
 
@@ -242,12 +246,24 @@ export function BroadcastChannel({
                             </span>
                           )}
                         </div>
-                        <span className="shrink-0 tech-mono text-[8px] sm:text-[9px] text-neutral-500">
-                          {new Date(message.timestamp).toLocaleTimeString("es-AR", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            hour12: false,
-                          })}
+                        <span className="flex shrink-0 items-center gap-1">
+                          <span className="tech-mono text-[8px] sm:text-[9px] text-neutral-500">
+                            {new Date(message.timestamp).toLocaleTimeString("es-AR", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              hour12: false,
+                            })}
+                          </span>
+                          {!isMine && (
+                            <button
+                              type="button"
+                              aria-label={`Denunciar mensaje de ${message.senderName || "este usuario"}`}
+                              onClick={() => (user ? setReportMsgId(message.id) : router.push(loginHref()))}
+                              className="flex size-7 items-center justify-center rounded-full text-neutral-500 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-accent"
+                            >
+                              <Flag className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          )}
                         </span>
                       </div>
 
@@ -426,6 +442,13 @@ export function BroadcastChannel({
           )}
         </div>
       </footer>
+
+      <ReportSheet
+        isOpen={reportMsgId !== null}
+        onClose={() => setReportMsgId(null)}
+        target={{ targetType: "message", targetId: reportMsgId ?? "" }}
+        title="Denunciar mensaje"
+      />
     </div>
   );
 }
