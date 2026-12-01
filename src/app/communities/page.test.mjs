@@ -8,7 +8,7 @@ test("community directory removes discovery filters and keeps the two useful sco
   assert.doesNotMatch(source, /aria-label="Filtros"/);
   assert.doesNotMatch(source, /<select[^>]+country/);
   assert.match(source, /"explore", "mine"/);
-  assert.match(source, /"Las tuyas" : "Descubrir"/);
+  assert.match(source, /"Mis comunidades" : "Descubrir"/);
 });
 
 test("RRPP and admins receive the create-community flow", () => {

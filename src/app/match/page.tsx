@@ -12,7 +12,9 @@ import { DanceStatsWidget } from "@/components/profile/DanceStatsWidget";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-import { LoginRequired } from "@/components/ui/LoginRequired";
+import { useRequireKyc } from "@/hooks/useRequireKyc";
+import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
+import { DiscoBallIcon } from "@/components/ui/DancerIcon";
 import { MatchSkeleton } from "@/components/match/MatchSkeleton";
 import { useRouter } from "next/navigation";
 import { TabIndicator } from "@/components/ui/TabIndicator";
@@ -20,6 +22,7 @@ import { useDiscoverTempCrews, useMyTempCrews } from "@/hooks/useTempCrews";
 import { EventMiniCard, TempCrewCard, TemporalTag, formatTempCrewEventDate } from "@/components/match/TempCrewCards";
 import { JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
 import type { TempCrewSummary } from "@/types/tempCrews";
+import { eventPath } from "@/lib/eventPath";
 
 /** Crews temporales agrupadas por evento, en el orden en que llegan. */
 function groupByEvent(crews: TempCrewSummary[]) {
@@ -54,6 +57,8 @@ export default function MatchPage() {
   const myTempCrews = useMyTempCrews(!!user);
   const discoverTempCrews = useDiscoverTempCrews(!!user);
   const [tempJoinTarget, setTempJoinTarget] = useState<TempCrewSummary | null>(null);
+  // Pedir entrar a una crew temporal pide identidad verificada.
+  const requireKyc = useRequireKyc();
   const [tempToast, setTempToast] = useState<string | null>(null);
   React.useEffect(() => {
     if (!tempToast) return;
@@ -94,7 +99,7 @@ export default function MatchPage() {
   }
 
   if (!user) {
-    return <LoginRequired />;
+    return <AccountRequiredScreen title="Crews" icon={DiscoBallIcon} />;
   }
 
   if (crewsLoading || (isLoadingSquads && squads.length === 0)) {
@@ -374,17 +379,17 @@ export default function MatchPage() {
                         ...group.event,
                         location: `${group.event.location} · ${group.crews.length} ${group.crews.length === 1 ? "crew" : "crews"}`,
                       }}
-                      href={`/events/${group.event.id}/crews`}
+                      href={eventPath(group.event, "crews")}
                       className="bg-surface"
                     />
                     <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-2 lg:gap-3">
                       {group.crews.slice(0, 2).map((crew) => (
-                        <TempCrewCard key={crew.id} crew={crew} onRequest={setTempJoinTarget} />
+                        <TempCrewCard key={crew.id} crew={crew} onRequest={(target) => requireKyc(() => setTempJoinTarget(target))} />
                       ))}
                     </div>
                     {group.crews.length > 2 && (
                       <Link
-                        href={`/events/${group.event.id}/crews`}
+                        href={eventPath(group.event, "crews")}
                         className="h-11 rounded-control bg-surface-2 border border-line-strong text-sm font-semibold flex items-center justify-center hover:bg-[#23272D] transition-colors"
                       >
                         Ver las {group.crews.length} crews de este evento

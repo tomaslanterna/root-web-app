@@ -14,9 +14,13 @@ import type {
   CommunityChatSettings,
   CommunityMember,
   CreateCommunityInput,
+  WallCommentsResponse,
+  WallPost,
+  WallPostsResponse,
+  WallReaction,
 } from "@/types/communities";
 import type { Post } from "@/types/posts";
-import type { Event } from "@/types/events";
+import type { Event, EventComment } from "@/types/events";
 
 export async function getCommunities(
   filters: CommunityFilters,
@@ -246,4 +250,42 @@ export async function updateCommunityPromotedEvents(
 export async function getPlatformEventsCatalog(): Promise<Event[]> {
   const { data } = await api.get<{ data: Event[] } | Event[]>("/v1/events");
   return Array.isArray(data) ? data : data?.data ?? [];
+}
+
+// ==========================================
+// MURO
+// ==========================================
+
+const wallPath = (communityId: string, postId?: string) =>
+  `${communityPath(communityId)}/wall${postId ? `/${encodeURIComponent(postId)}` : ""}`;
+
+export async function getCommunityWall(communityId: string, limit = 10, offset = 0): Promise<WallPostsResponse> {
+  const { data } = await api.get<WallPostsResponse>(wallPath(communityId), { params: { limit, offset } });
+  return data;
+}
+
+/** Solo texto: el muro no acepta imágenes. */
+export async function createCommunityWallPost(communityId: string, content: string): Promise<WallPost> {
+  const { data } = await api.post<WallPost>(wallPath(communityId), { content });
+  return data;
+}
+
+export async function toggleWallPostLike(communityId: string, postId: string): Promise<{ liked: boolean; likesCount: number }> {
+  const { data } = await api.post<{ liked: boolean; likesCount: number }>(`${wallPath(communityId, postId)}/like`);
+  return data;
+}
+
+export async function toggleWallPostReaction(communityId: string, postId: string, emoji: string): Promise<WallReaction[]> {
+  const { data } = await api.post<{ reactions: WallReaction[] }>(`${wallPath(communityId, postId)}/reactions`, { emoji });
+  return data.reactions;
+}
+
+export async function getWallPostComments(communityId: string, postId: string, limit = 100, offset = 0): Promise<WallCommentsResponse> {
+  const { data } = await api.get<WallCommentsResponse>(`${wallPath(communityId, postId)}/comments`, { params: { limit, offset } });
+  return data;
+}
+
+export async function createWallPostComment(communityId: string, postId: string, content: string): Promise<EventComment> {
+  const { data } = await api.post<EventComment>(`${wallPath(communityId, postId)}/comments`, { content });
+  return data;
 }

@@ -74,6 +74,19 @@ const uuidPattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i
 
 const isUuid = (value: unknown): value is string => typeof value === "string" && uuidPattern.test(value);
 
+/** Solicitudes de crews temporales: abre la crew (quien la creó ve ahí la lista de solicitudes). */
+function crewPath(payload: Record<string, unknown>): string | null {
+  return isUuid(payload.crew_id) ? `/crews/${payload.crew_id}` : null;
+}
+
+/** Afters: abre el detalle (el host ve ahí las solicitudes). El push nunca trae la dirección. */
+function afterPath(payload: Record<string, unknown>): string | null {
+  // data.url viene armado por el backend; solo se acepta si es exactamente /afters/<uuid>.
+  if (typeof payload.url === "string" && /^\/afters\/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(payload.url)) return payload.url;
+  const id = typeof payload.after_id === "string" ? payload.after_id : payload.id;
+  return isUuid(id) ? `/afters/${id}` : null;
+}
+
 /**
  * Pantalla que abre una notificación (push o centro de notificaciones).
  * Solo navega si la notificación es para el usuario actual y los ids son UUID válidos.
@@ -93,7 +106,15 @@ export function notificationPath(data: unknown, userId: string): string | null {
     case "crew.join_request.accepted":
     case "crew.join_request.rejected":
       // Crews temporales: abre la crew (quien la creó ve ahí la lista de solicitudes).
-      return isUuid(payload.crew_id) ? `/crews/${payload.crew_id}` : null;
+      return crewPath(payload);
+    case "after.join_request":
+    case "after.join_request.accepted":
+    case "after.join_request.rejected":
+    case "after.notice":
+      return afterPath(payload);
+    case "event_submission.published":
+    case "event_submission.rejected":
+      return "/events/submissions";
     case "social.follow":
       return typeof payload.username === "string" && /^[a-z0-9._-]{2,40}$/i.test(payload.username)
         ? `/profile/${encodeURIComponent(payload.username)}?from=notifications`

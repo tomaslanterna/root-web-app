@@ -7,6 +7,7 @@ import { Clock, Music, ChevronRight } from "lucide-react";
 import { useDanceContext } from "@/context/DanceContext";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import { stopLiveActivity, supportsLiveActivity, syncLiveActivity } from "@/lib/liveActivity";
+import { eventPath } from "@/lib/eventPath";
 
 function formatStartHour(rawDate: string | Date): string {
   const parsed = parseEventRealDate(rawDate);
@@ -105,45 +106,18 @@ export function LiveEventBanner({
         ? "dancing"
         : "started_away";
 
-  // Ventana de 5 horas para la Live Activity en Pantalla de Bloqueo
-  const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
-  const msUntilStartForLockScreen = eventStartMsForEffect - nowMs;
-  const isWithinFiveHours = msUntilStartForLockScreen <= FIVE_HOURS_MS;
-
-  // Sincronizar con la pantalla de bloqueo: Live Activity en iOS, notificación en curso en Android
+  // Pantalla de bloqueo / Dynamic Island (Live Activity en iOS, notificación en curso en Android): SOLO mientras
+  // estás en la fiesta, con los pasos. La de "antes de ir" (cuenta regresiva) y la de "ya arrancó y no fuiste" se
+  // sacaron: esos estados se ven solo en el banner de la app.
   useEffect(() => {
     if (forcedMode) return; // No sobreescribir la Live Activity real con datos mock
     if (!liveEvent) return;
     if (!supportsLiveActivity()) return;
 
-    // Si aún no arrancó el evento pero faltan más de 5 horas, la Live Activity en
-    // pantalla de bloqueo y Dynamic Island no debe mostrarse (se finaliza si estaba activa).
-    // En la app se sigue mostrando desde el comienzo del día sin restricción.
-    if (modeForEffect === "before_start" && !isWithinFiveHours) {
+    if (modeForEffect !== "dancing") {
       void stopLiveActivity();
       return;
     }
-
-    const headerTitleSync =
-      modeForEffect === "before_start"
-        ? "TU EVENTO DE HOY"
-        : modeForEffect === "dancing"
-          ? "EN VIVO"
-          : "EL EVENTO YA ARRANCÓ";
-
-    const subtitleSync =
-      modeForEffect === "before_start"
-        ? "¡Es hoy! Preparate para esta noche"
-        : modeForEffect === "started_away"
-          ? "¡No te lo pierdas!"
-          : "";
-
-    const footerSync =
-      modeForEffect === "dancing"
-        ? "Ver estadísticas de baile"
-        : modeForEffect === "before_start"
-          ? "Ver entradas y detalles"
-          : "Ver ubicación del evento";
 
     void syncLiveActivity({
       eventId: liveEvent.id,
@@ -151,11 +125,11 @@ export function LiveEventBanner({
       startHourLabel: formatStartHour(liveEvent.date),
       venueLabel: liveEvent.location?.trim() || liveEvent.title,
       bannerUrl: liveEvent.bannerUrl,
-      mode: modeForEffect,
-      headerTitle: headerTitleSync,
+      mode: "dancing",
+      headerTitle: "EN VIVO",
       stepsCount: totalSessionSteps,
-      subtitle: subtitleSync,
-      footerLabel: footerSync,
+      subtitle: "",
+      footerLabel: "Ver estadísticas de baile",
       eventStartEpochMs: eventStartMsForEffect,
     }, { eventEndEpochMs: eventEndMsForEffect })
       .then((res) => {
@@ -167,7 +141,6 @@ export function LiveEventBanner({
   }, [
     liveEvent,
     modeForEffect,
-    isWithinFiveHours,
     totalSessionSteps,
     eventStartMsForEffect,
     eventEndMsForEffect,
@@ -210,7 +183,7 @@ export function LiveEventBanner({
         ? "dancing"
         : "started_away";
 
-  const targetHref = mode === "dancing" ? "/dance-ranker" : `/events/${liveEvent.id}`;
+  const targetHref = mode === "dancing" ? "/dance-ranker" : eventPath(liveEvent);
   const imageUrl =
     liveEvent.bannerUrl ||
     (liveEvent as { cinematicBannerUrl?: string }).cinematicBannerUrl ||

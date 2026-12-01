@@ -3,14 +3,14 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { ChevronLeft, Info } from "lucide-react";
 import { CommunityDetailSkeleton } from "@/components/communities/CommunityDetailSkeleton";
 import { BroadcastChannel } from "@/components/communities/BroadcastChannel";
-import { CommunityHeader } from "@/components/communities/CommunityHeader";
 import { CommunityInfoPanel } from "@/components/communities/CommunityInfoPanel";
 import { CommunityWall } from "@/components/communities/CommunityWall";
 import { CommunityLockedContent } from "@/components/communities/CommunityLockedContent";
 import { Button } from "@/components/ui/Button";
+import { SwipeBack } from "@/components/ui/SwipeBack";
 import { useAuth } from "@/context/AuthContext";
 import {
   useCommunityDetail,
@@ -24,6 +24,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 interface CommunityDetailPageProps {
   params: Promise<{ id: string }>;
 }
+
+const stripButton =
+  "flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-accent";
 
 const TABS: { id: CommunityTab; label: string }[] = [
   { id: "wall", label: "Muro" },
@@ -109,96 +112,87 @@ export default function CommunityDetailPage({ params }: CommunityDetailPageProps
     );
   }
 
+  const goBack = () => router.push(origin || "/communities");
+
+  // La pantalla no scrollea: arriba la franja (volver + info) y las tabs; lo que scrollea es el contenido de cada
+  // tab, y la caja para escribir queda fija abajo.
   return (
-    <div
-      className={cn(
-        "min-h-[100dvh] w-full overflow-x-hidden bg-bg text-ink",
-        activeTab === "channel" && !isGuest
-          ? ""
-          : "pb-6 sm:pb-10",
-      )}
-    >
-      <CommunityHeader
-        community={community}
-        onBack={() => router.push(origin || "/communities")}
-        onOpenInfo={() => setIsInfoOpen(true)}
-        isInfoOpen={isInfoOpen}
-        onJoin={changeMembership}
-        isJoining={isChangingMembership}
-      />
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-bg text-ink md:h-[calc(100dvh-6rem)]">
+      <header className="shrink-0 pt-[var(--root-safe-top)] md:pt-0">
+        <div className="mx-auto flex h-14 w-full max-w-4xl items-center gap-2 px-2 sm:px-4 lg:max-w-none lg:px-0">
+          <SwipeBack onBack={goBack} />
+          <button type="button" onClick={goBack} aria-label="Volver" className={stripButton}>
+            <ChevronLeft className="size-[22px]" aria-hidden="true" />
+          </button>
+          <h1 className="m-0 min-w-0 flex-1 truncate text-center text-base font-semibold">{community.name}</h1>
+          <button
+            type="button"
+            onClick={() => setIsInfoOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={isInfoOpen}
+            aria-label={`Ver información de ${community.name}`}
+            className={stripButton}
+          >
+            <Info className="size-5" aria-hidden="true" />
+          </button>
+        </div>
+      </header>
 
-      <div className="sticky top-[calc(var(--root-safe-top)+4.25rem)] md:top-20 z-20 bg-bg/95 backdrop-blur-md">
-        <nav aria-label="Navegación de la comunidad" className="mx-auto w-full max-w-4xl px-4 py-3 sm:px-6 lg:max-w-none lg:px-0">
-          <div role="tablist" className="relative flex p-[2px] rounded-lg bg-surface border border-line">
-            <TabIndicator variant="pill" />
-            {TABS.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={isActive}
-                  aria-controls={`community-tab-${tab.id}`}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "relative z-[1] h-7 flex-1 rounded-[6px] text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                    isActive ? "text-bg" : "text-ink-2 hover:text-ink",
-                  )}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      </div>
+      <nav aria-label="Navegación de la comunidad" className="mx-auto w-full max-w-4xl shrink-0 px-4 pb-3 sm:px-6 lg:max-w-none lg:px-0">
+        <div role="tablist" className="relative flex p-[2px] rounded-lg bg-surface border border-line">
+          <TabIndicator variant="pill" />
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={isActive}
+                aria-controls={`community-tab-${tab.id}`}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "relative z-[1] h-7 flex-1 rounded-[6px] text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                  isActive ? "text-bg" : "text-ink-2 hover:text-ink",
+                )}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
-      {/* Main Tab Content Area */}
-      <main className="mx-auto w-full max-w-4xl px-4 pt-1 sm:px-6 lg:max-w-none lg:px-0">
-        {activeTab === "channel" && (
-          <div id="community-tab-channel" role="tabpanel" aria-label="Canal">
-            {isGuest ? (
-              <CommunityLockedContent
-                sectionName="el Canal de Difusión"
-                membersCount={community.membersCount}
-                onJoin={changeMembership}
-                isJoining={isChangingMembership}
-                onViewMembers={() => setIsInfoOpen(true)}
-                isLoggedIn={Boolean(user)}
-              />
-            ) : (
-              <BroadcastChannel
-                communityId={community.id}
-                communityName={community.name}
-                isRRPP={isRRPP}
-                isMember={isMember}
-              />
-            )}
-          </div>
+      <main className="flex min-h-0 w-full flex-1 flex-col">
+        {TABS.map((tab) =>
+          activeTab === tab.id ? (
+            <div key={tab.id} id={`community-tab-${tab.id}`} role="tabpanel" aria-label={tab.label} className="flex min-h-0 flex-1 flex-col">
+              {isGuest ? (
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                  <div className="mx-auto w-full max-w-4xl px-4 pb-[calc(1.5rem+var(--root-safe-bottom))] sm:px-6 lg:max-w-none lg:px-0">
+                    <CommunityLockedContent
+                      sectionName={tab.id === "channel" ? "el Canal de Difusión" : "el Muro de Publicaciones"}
+                      membersCount={community.membersCount}
+                      onJoin={changeMembership}
+                      isJoining={isChangingMembership}
+                      onViewMembers={() => setIsInfoOpen(true)}
+                      isLoggedIn={Boolean(user)}
+                    />
+                  </div>
+                </div>
+              ) : tab.id === "channel" ? (
+                <BroadcastChannel
+                  communityId={community.id}
+                  communityName={community.name}
+                  isRRPP={isRRPP}
+                  isMember={isMember}
+                />
+              ) : (
+                <CommunityWall communityId={community.id} isRRPP={isRRPP} isMember={isMember} />
+              )}
+            </div>
+          ) : null,
         )}
-
-        {activeTab === "wall" && (
-          <div id="community-tab-wall" role="tabpanel" aria-label="Muro">
-            {isGuest ? (
-              <CommunityLockedContent
-                sectionName="el Muro de Publicaciones"
-                membersCount={community.membersCount}
-                onJoin={changeMembership}
-                isJoining={isChangingMembership}
-                onViewMembers={() => setIsInfoOpen(true)}
-                isLoggedIn={Boolean(user)}
-              />
-            ) : (
-              <CommunityWall
-                communityId={community.id}
-                isRRPP={isRRPP}
-                isMember={isMember}
-              />
-            )}
-          </div>
-        )}
-
       </main>
 
       <CommunityInfoPanel
