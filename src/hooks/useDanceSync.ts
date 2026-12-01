@@ -7,6 +7,7 @@ import { usePedometer } from "./usePedometer";
 import { syncDance } from "@/services/presence";
 import type { LiveEvent } from "@/services/presence";
 import { useMutation } from "./useMutation";
+import { isClearlyOutside } from "@/lib/venuePresence";
 
 /**
  * Convierte la fecha del evento guardada en la DB a su instante real en -03:00.
@@ -21,25 +22,6 @@ export function parseEventRealDate(raw: string | Date): Date {
     ? withOffset
     : `${withOffset}-03:00`;
   return new Date(finalStr);
-}
-
-function haversineMeters(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number,
-): number {
-  const R = 6371000;
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
 const DB_FORCE_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
@@ -60,7 +42,7 @@ export function useDanceSync() {
   const syncInterval = useRef<NodeJS.Timeout | null>(null);
   const dbForceSyncInterval = useRef<NodeJS.Timeout | null>(null);
   const isSyncingRef = useRef(false);
-  const lastKnownCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
+  const lastKnownCoordsRef = useRef<{ lat: number; lng: number; accuracy?: number } | null>(null);
   const initializedEventsRef = useRef<Set<string>>(new Set());
 
   const stepsRef = useRef(steps);
@@ -98,6 +80,7 @@ export function useDanceSync() {
           lastKnownCoordsRef.current = {
             lat: pos.coords.latitude,
             lng: pos.coords.longitude,
+            accuracy: pos.coords.accuracy ?? 0,
           };
         }
 
@@ -253,27 +236,11 @@ export function useDanceSync() {
           );
           const isDuringEvent = now >= eventStartMargin && now <= eventEnd;
 
-          // Verificar si el usuario sigue dentro del rango del evento cuando hay coordenadas disponibles
-          let isInsideRange = true;
-          if (
-            lastKnownCoordsRef.current &&
-            event.latitude != null &&
-            event.longitude != null
-          ) {
-            const radius =
-              event.geofenceRadiusMeters && event.geofenceRadiusMeters > 0
-                ? event.geofenceRadiusMeters
-                : 300;
-            const dist = haversineMeters(
-              lastKnownCoordsRef.current.lat,
-              lastKnownCoordsRef.current.lng,
-              event.latitude,
-              event.longitude,
-            );
-            if (dist > radius) {
-              isInsideRange = false;
-            }
-          }
+          // Se corta solo si la última ubicación lo pone claramente afuera (radio + margen, descontando la precisión):
+          // adentro de un boliche el GPS salta seguido y una lectura mala no tiene que frenar el conteo.
+          // Ver src/lib/venuePresence.ts.
+          const lastCoords = lastKnownCoordsRef.current;
+          const isInsideRange = !(lastCoords && isClearlyOutside({ ...lastCoords, accuracy: lastCoords.accuracy ?? 0 }, event));
 
           if (isDuringEvent && isInsideRange) {
             if (!isTrackingRef.current) {

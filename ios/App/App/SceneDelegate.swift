@@ -1,11 +1,10 @@
 import UIKit
 import Capacitor
 import CoreMotion
-import CoreLocation
 import ActivityKit
 
 @objc(NativePedometerPlugin)
-public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
+public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NativePedometerPlugin"
     public let jsName = "NativePedometer"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -24,10 +23,16 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
     }
 
     private let pedometer = CMPedometer()
-    private var bgLocationManager: CLLocationManager?
     private var nativeWidgetStepTimer: Timer?
     private var cachedThumbnailUrl: String?
     private var cachedThumbnailBase64: String?
+    /// Pasos que mandó la app (JS) en el último sync y lectura del sensor (CMPedometer desde el inicio del evento)
+    /// en ese momento. En la pantalla de bloqueo se muestra `pasos de la app + lo que avanzó el sensor desde ahí`:
+    /// así sigue subiendo con la app en segundo plano aunque el total de la app venga de otra fuente (HealthKit,
+    /// Apple Watch, el backend) y sea mayor que lo que cuenta el sensor del teléfono. Antes se mostraba
+    /// `max(app, sensor)` y en ese caso el número quedaba congelado hasta volver a abrir la app.
+    private var lockScreenAppSteps: Int = 0
+    private var lockScreenSensorAnchor: Int?
     private var latestLiveActivityState: (
         eventId: String,
         mode: String,
@@ -100,12 +105,21 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
 
     @available(iOS 16.2, *)
     private func pushLiveStepsToLockScreen(_ newSensorSteps: Int) {
+        // Los callbacks de CMPedometer llegan en otra cola: el estado se toca siempre en main.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.pushLiveStepsToLockScreen(newSensorSteps) }
+            return
+        }
         guard var current = latestLiveActivityState, current.mode == "dancing" else { return }
-        let updatedSteps = max(current.stepsCount, newSensorSteps)
+        guard let anchor = lockScreenSensorAnchor, newSensorSteps >= anchor else {
+            // Primera lectura después de un sync de la app (o el sensor se reinició): queda como referencia.
+            lockScreenSensorAnchor = newSensorSteps
+            return
+        }
+        let updatedSteps = max(current.stepsCount, lockScreenAppSteps + (newSensorSteps - anchor))
         guard updatedSteps != current.stepsCount else { return }
         current.stepsCount = updatedSteps
         latestLiveActivityState = current
-
         let contentState = RootLiveEventAttributes.ContentState(
             mode: current.mode,
             headerTitle: current.headerTitle,
@@ -122,23 +136,33 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
         }
     }
 
+    /// Toma la lectura actual del sensor como referencia para los pasos que acaba de mandar la app.
+    private func anchorLockScreenSteps(appSteps: Int, eventStart: Date) {
+        // Los métodos del plugin corren fuera de main: el estado se toca siempre en main.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.anchorLockScreenSteps(appSteps: appSteps, eventStart: eventStart) }
+            return
+        }
+        lockScreenAppSteps = appSteps
+        lockScreenSensorAnchor = nil
+        let now = Date()
+        guard CMPedometer.isStepCountingAvailable(), now > eventStart else { return }
+        pedometer.queryPedometerData(from: eventStart, to: now) { [weak self] data, error in
+            guard error == nil, let steps = data?.numberOfSteps.intValue else { return }
+            DispatchQueue.main.async {
+                guard let self = self, self.lockScreenSensorAnchor == nil else { return }
+                self.lockScreenSensorAnchor = steps
+            }
+        }
+    }
+
     private func startBackgroundStepLoopForWidget(eventStartDate: Date) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
 
-            // Mantener viva la ejecución en background con pantalla bloqueada mientras está en el evento
-            if self.bgLocationManager == nil {
-                let mgr = CLLocationManager()
-                mgr.delegate = self
-                mgr.desiredAccuracy = kCLLocationAccuracyHundredMeters
-                mgr.distanceFilter = 50
-                mgr.allowsBackgroundLocationUpdates = true
-                mgr.pausesLocationUpdatesAutomatically = false
-                self.bgLocationManager = mgr
-            }
-            self.bgLocationManager?.startUpdatingLocation()
-
-            // Timer nativo en Swift que consulta CMPedometer cada 4s y actualiza el Widget en la pantalla de bloqueo
+            // Timer nativo que consulta CMPedometer cada 4s y actualiza la Live Activity mientras la app corre.
+            // Sin ubicación en background (Apple, guideline 2.5.4): con el teléfono bloqueado iOS suspende la app,
+            // el timer se frena y los pasos se ponen al día al volver a abrirla (CMPedometer los sigue contando).
             self.nativeWidgetStepTimer?.invalidate()
             self.nativeWidgetStepTimer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
                 guard let self = self,
@@ -172,7 +196,6 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
         DispatchQueue.main.async { [weak self] in
             self?.nativeWidgetStepTimer?.invalidate()
             self?.nativeWidgetStepTimer = nil
-            self?.bgLocationManager?.stopUpdatingLocation()
         }
     }
 
@@ -304,6 +327,7 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
 
         if mode == "dancing" {
             let startDate = Date(timeIntervalSince1970: eventStartEpochMs / 1000.0)
+            anchorLockScreenSteps(appSteps: safeSteps, eventStart: startDate)
             startBackgroundStepLoopForWidget(eventStartDate: startDate)
         } else {
             stopBackgroundStepLoopForWidget()
@@ -371,6 +395,7 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManag
 
     @objc func stopLiveActivity(_ call: CAPPluginCall) {
         latestLiveActivityState = nil
+        lockScreenSensorAnchor = nil
         stopBackgroundStepLoopForWidget()
         guard #available(iOS 16.2, *) else {
             call.resolve(["stopped": true])

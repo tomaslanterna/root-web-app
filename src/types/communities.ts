@@ -1,4 +1,5 @@
 import type { Post } from "@/types/posts";
+import type { EventComment } from "@/types/events";
 
 export interface Community {
   id: string;
@@ -133,3 +134,50 @@ export interface CommunityRoleState {
 }
 
 export type CommunityTab = "channel" | "wall";
+
+// ==========================================
+// MURO (publicaciones de texto de los miembros + anuncios del RRPP)
+// ==========================================
+
+export interface WallReaction {
+  emoji: string;
+  count: number;
+  /** Si quien mira puso esta reacción. */
+  reacted: boolean;
+}
+
+export interface WallPost {
+  id: string;
+  communityId: string;
+  /** "announcement": la publicó el equipo (RRPP) y notifica a los miembros. "post": la publicó un miembro. */
+  kind: "announcement" | "post";
+  authorId: string;
+  authorName: string;
+  authorUsername: string;
+  authorAvatar?: string;
+  authorRole: "RRPP" | "MEMBER";
+  isVerified: boolean;
+  title?: string;
+  content: string;
+  longContent?: string;
+  headerImageUrl?: string;
+  eventId?: string;
+  isPinned: boolean;
+  timestamp: string;
+  likesCount: number;
+  isLiked: boolean;
+  commentsCount: number;
+  reactions: WallReaction[];
+}
+
+export interface WallPostsResponse {
+  data: WallPost[];
+  meta: PaginationMeta;
+  /** Último anuncio de la página, para marcar la comunidad como leída. */
+  readThroughPostId?: string;
+}
+
+export interface WallCommentsResponse {
+  data: EventComment[];
+  meta: PaginationMeta;
+}
