@@ -6,6 +6,7 @@ import { searchApi } from "@/services/search";
 import { useMutation } from "@/hooks/useMutation";
 import { useAuth } from "@/context/AuthContext";
 import { useChatRealtime } from "@/context/ChatRealtimeContext";
+import { TRANSFERS_ENABLED } from "@/lib/features";
 
 /**
  * Última lista de chats cargada, por usuario. Al volver a abrir la bandeja o una conversación se muestra al instante
@@ -66,7 +67,7 @@ export function useChatInfo(id: string) {
   });
   const { mutate: load } = useMutation(async (chatId: string) => {
     const data = await chatApi.getChat(chatId);
-    if (data.type === "TRANSFER") {
+    if (data.type === "TRANSFER" && TRANSFERS_ENABLED) {
       const transfer = await chatApi.findTransfer(chatId);
       if (transfer) window.location.href = `/transfers/${transfer}`;
     }
