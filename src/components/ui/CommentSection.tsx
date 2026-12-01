@@ -14,6 +14,7 @@ import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { MessageComposer } from "@/components/ui/MessageComposer";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { loginHref } from "@/lib/loginDestination";
 
 interface CommentSectionProps {
   targetId: string;
@@ -72,7 +73,7 @@ export function CommentSection({
 
   const requireLogin = (action: () => void) => () => {
     if (!user) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
     action();
@@ -101,7 +102,7 @@ export function CommentSection({
     event?.preventDefault();
     const trimmed = content.trim();
     if (!user) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
     if (trimmed && trimmed.length <= 1000 && !isPostingComment) {
@@ -177,7 +178,7 @@ export function CommentSection({
           <div className="mb-10">
             <button
               type="button"
-              onClick={() => router.push("/login")}
+              onClick={() => router.push(loginHref())}
               className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#D4FF00]/25 bg-[#D4FF00]/10 px-4 py-3 text-[11px] font-black uppercase tracking-wider text-[#D4FF00] transition-colors hover:bg-[#D4FF00]/20"
             >
               <LogIn className="h-4 w-4" /> Iniciá sesión para comentar
@@ -336,7 +337,7 @@ export function CommentSection({
           ) : (
             <button
               type="button"
-              onClick={() => router.push("/login")}
+              onClick={() => router.push(loginHref())}
               className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#D4FF00]/25 bg-[#D4FF00]/10 px-4 py-3 text-[11px] font-black uppercase tracking-wider text-[#D4FF00] transition-colors hover:bg-[#D4FF00]/20"
             >
               <LogIn className="h-4 w-4" /> Iniciá sesión para comentar

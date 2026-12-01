@@ -300,7 +300,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   );
 
   const roundButton =
-    "size-11 rounded-full bg-bg/80 text-ink flex items-center justify-center transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent";
+    "size-11 rounded-full bg-bg/85 backdrop-blur-md border border-white/10 shadow-lg text-ink flex items-center justify-center transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent";
 
   return (
     <div className="min-h-screen bg-bg text-ink pb-16 md:pb-20">

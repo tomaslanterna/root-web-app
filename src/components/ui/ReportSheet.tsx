@@ -9,6 +9,7 @@ import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import type { ReportReason, ReportTarget } from "@/types/moderation";
+import { loginHref } from "@/lib/loginDestination";
 
 export const REPORT_REASONS: { value: ReportReason; label: string; hint: string }[] = [
   { value: "spam", label: "Spam o publicidad engañosa", hint: "Promociones, estafas o mensajes repetidos" },
@@ -81,7 +82,7 @@ export function ReportSheet({ isOpen, onClose, target, title }: ReportSheetProps
       {!user ? (
         <div className="py-6 flex flex-col items-center gap-4 text-center">
           <p className="m-0 text-sm text-ink-2">Iniciá sesión para denunciar.</p>
-          <Link href="/login" className="h-11 px-5 rounded-control bg-accent text-on-accent text-sm font-semibold flex items-center">
+          <Link href={loginHref()} className="h-11 px-5 rounded-control bg-accent text-on-accent text-sm font-semibold flex items-center">
             Iniciar sesión
           </Link>
         </div>

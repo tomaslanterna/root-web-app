@@ -20,6 +20,7 @@ import { useCommunityContact } from "@/hooks/useCommunityModeration";
 import type { CommunityTab } from "@/types/communities";
 import { cn } from "@/lib/utils";
 import { TabIndicator } from "@/components/ui/TabIndicator";
+import { loginHref } from "@/lib/loginDestination";
 
 interface CommunityDetailPageProps {
   params: Promise<{ id: string }>;
@@ -28,9 +29,11 @@ interface CommunityDetailPageProps {
 const stripButton =
   "flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-accent";
 
+// Canal primero: es la pestaña que se abre por defecto (anuncios del equipo; ahí llevan las notificaciones). Antes
+// "Muro" estaba primera pero se abría "Canal" y parecía un error.
 const TABS: { id: CommunityTab; label: string }[] = [
-  { id: "wall", label: "Muro" },
   { id: "channel", label: "Canal" },
+  { id: "wall", label: "Muro" },
 ];
 
 export default function CommunityDetailPage({ params }: CommunityDetailPageProps) {
@@ -73,7 +76,7 @@ export default function CommunityDetailPage({ params }: CommunityDetailPageProps
 
   const changeMembership = () => {
     if (!user) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
     if (!community) return;
@@ -214,7 +217,7 @@ export default function CommunityDetailPage({ params }: CommunityDetailPageProps
         onToggleMuted={() => void setMuted(!community.muted).catch(() => undefined)}
         onContact={() => {
           if (!user) {
-            router.push("/login");
+            router.push(loginHref());
             return;
           }
           if (!community.contact || community.contact.id === user.id) return;

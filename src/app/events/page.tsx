@@ -821,13 +821,14 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
          if (link && !hasActiveChips && viewMode === "grid") pendingScrollY = window.scrollY;
        }}
      >
-       {/* Header: marca, búsqueda y mensajes */}
+       {/* Header: marca, búsqueda y mensajes. Desde md (iPad) ya está la barra de arriba de BottomNav, que trae lo
+           mismo: este se esconde para no mostrar dos logos y dos lupas. */}
        <header
          ref={headerRef}
          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-         className="sticky top-0 z-40 w-full bg-bg/95 backdrop-blur-md border-b border-line lg:-mt-24 lg:h-24 lg:border-b-0"
+         className="sticky top-0 z-40 w-full bg-bg/95 backdrop-blur-md border-b border-line md:-mt-24 md:h-24 md:border-b-0"
        >
-         <div className="w-full max-w-7xl mx-auto px-4 md:px-6 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3 lg:hidden">
+         <div className="w-full max-w-7xl mx-auto px-4 md:px-6 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 flex items-center justify-between gap-3 md:hidden">
            <h1 className="m-0 shrink-0 flex">
              <RootLogo size={30} />
            </h1>

@@ -15,6 +15,7 @@ import { useCommunityChat } from "@/hooks/useCommunities";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils";
 import { MessageComposer } from "@/components/ui/MessageComposer";
+import { loginHref } from "@/lib/loginDestination";
 
 const QUICK_REACTION_EMOJIS = ["🔥", "❤️", "⚡", "🙌", "🎧", "🚀", "👏", "🖤"];
 
@@ -86,7 +87,7 @@ export function BroadcastChannel({
 
   const handleReactionClick = (messageId: string, emoji: string) => {
     if (!user) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
     void reactToMessage(messageId, emoji);
