@@ -15,8 +15,8 @@ import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Button } from "@/components/ui/Button";
 import { Capacitor } from "@capacitor/core";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
-const SUPPORT_EMAIL = "soporte@emnetwork.root";
 
 const CATEGORIES = [
   { id: "account", label: "Problemas con mi cuenta o acceso" },
