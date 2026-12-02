@@ -346,7 +346,7 @@ export default function KycFlow() {
               <div className="space-y-2">
                 <h2 className="font-display text-[26px] m-0">Verificá tu identidad</h2>
                 <p className="m-0 text-sm text-ink-2">
-                  Para la compraventa segura de entradas, necesitamos validar tu identidad con tu documento uruguayo.
+                  La necesitás para subir afters, mandarnos eventos y entrar a crews verificadas. Te vamos a pedir una foto de tu documento y una selfie; tarda un par de minutos.
                 </p>
               </div>
               <Button type="button" size="full" onClick={handleStart}>
@@ -410,12 +410,12 @@ export default function KycFlow() {
               ) : scanStatus === STATUS_ASKING_PERMISSION ? (
                 <div className="flex flex-col items-center gap-3 px-4 text-center">
                   <Loader2 className="size-12 text-accent animate-spin" aria-hidden="true" />
-                  <p className="m-0 text-sm text-ink-2">Aceptá los permisos de cámara en tu navegador para continuar.</p>
+                  <p className="m-0 text-sm text-ink-2">Aceptá el permiso de cámara para continuar.</p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center gap-4 px-4 text-center">
                   <ScanFace className="size-12 text-ink-3" aria-hidden="true" />
-                  <p className="m-0 text-sm text-ink-2">El navegador bloqueó la cámara. Verificá los permisos.</p>
+                  <p className="m-0 text-sm text-ink-2">No tenemos permiso para usar la cámara. Activalo en Ajustes y probá de nuevo.</p>
                   <Button type="button" size="sm" onClick={() => startCamera('user')}>
                     Reintentar
                   </Button>

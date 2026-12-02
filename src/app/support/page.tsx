@@ -9,14 +9,14 @@ import {
   Copy,
   AlertCircle,
   Sparkles,
+  Mail,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Button } from "@/components/ui/Button";
 import { Capacitor } from "@capacitor/core";
-
-const SUPPORT_EMAIL = "soporte@emnetwork.root";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
 const CATEGORIES = [
   { id: "account", label: "Problemas con mi cuenta o acceso" },
@@ -124,6 +124,47 @@ export default function SupportPage() {
 
       {/* Contenido Principal */}
       <div className="w-full max-w-2xl mx-auto px-4 pt-4 space-y-4">
+        {/* Correo de soporte, siempre visible (Apple pide un contacto de soporte a mano) */}
+        <section
+          aria-labelledby="support-contact-title"
+          className="rounded-card border border-line bg-surface p-5 space-y-3"
+        >
+          <div className="flex items-start gap-3">
+            <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+              <Mail className="size-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <h2 id="support-contact-title" className="text-base font-bold text-ink m-0">
+                Escribinos
+              </h2>
+              <p className="text-xs text-ink-2 m-0 mt-0.5">
+                Por cualquier consulta, problema con tu cuenta o denuncia, nuestro correo de soporte es:
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="flex-1 min-w-0 h-11 px-3.5 rounded-control bg-surface-2 border border-line flex items-center text-sm font-semibold text-ink hover:border-accent transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span className="truncate">{SUPPORT_EMAIL}</span>
+            </a>
+            <button
+              type="button"
+              onClick={handleCopyEmail}
+              aria-label={copied ? "Correo copiado" : "Copiar correo de soporte"}
+              className="size-11 shrink-0 rounded-control bg-surface-2 border border-line flex items-center justify-center hover:border-accent transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+            >
+              {copied ? (
+                <Check className="size-4 text-accent" aria-hidden="true" />
+              ) : (
+                <Copy className="size-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+          <span className="sr-only" aria-live="polite">{copied ? "Correo copiado" : ""}</span>
+        </section>
+
         {/* Mensaje de confirmación si ya se abrió el mail */}
         {submitted && (
           <div className="rounded-card border border-accent/30 bg-accent/10 p-4 space-y-2 text-xs">

@@ -70,7 +70,7 @@ export function useCommunityDirectory() {
         setCommunities((current) =>
           variables.append ? [...current, ...response.data] : response.data,
         );
-        setMeta(response.meta);
+        setMeta(response.meta ?? { ...EMPTY_META, total: response.data?.length ?? 0 });
       },
     },
   );
@@ -185,7 +185,7 @@ export function useCommunityAnnouncements(identifier: string) {
         setAnnouncements((current) =>
           variables.append ? [...current, ...response.data] : response.data,
         );
-        setMeta(response.meta);
+        setMeta(response.meta ?? { ...EMPTY_META, limit: 10, total: response.data?.length ?? 0 });
         setReadThroughPostId(response.readThroughPostId);
       },
     },

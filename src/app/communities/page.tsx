@@ -113,7 +113,7 @@ export default function CommunitiesPage() {
               </button>
             ))}
           </div>
-          {!isLoading && <span className="label-mono mb-3 shrink-0 text-ink-3">{meta.total} {meta.total === 1 ? "comunidad" : "comunidades"}</span>}
+          {!isLoading && !error && <span className="label-mono mb-3 shrink-0 text-ink-3">{meta.total} {meta.total === 1 ? "comunidad" : "comunidades"}</span>}
         </div>
 
         {error && communities.length === 0 ? (

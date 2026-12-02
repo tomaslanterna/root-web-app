@@ -120,6 +120,14 @@ main[data-pop-enter] { animation: pop-enter 280ms cubic-bezier(0.22, 0.61, 0.36,
     line-height: 0.95;
   }
 
+  /* Con truncate/line-clamp el overflow oculto cortaba los acentos de las mayúsculas ("PROXIMOS" en vez de
+     "PRÓXIMOS"): se reserva el alto del acento sin mover la línea de base. */
+  .font-display.truncate,
+  .font-display[class*="line-clamp"] {
+    padding-top: 0.14em;
+    margin-top: -0.14em;
+  }
+
   /* Logotipo: Archivo expandida en su peso máximo, más cerrada que los títulos. */
   .root-logo-type {
     font-family: var(--font-archivo), var(--font-geist-sans), sans-serif;

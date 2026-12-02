@@ -8,7 +8,6 @@ import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
 import { Award, Ban, Check, ChevronLeft, ChevronRight, Flag, Grid3X3, Loader2, Lock, MoreHorizontal, Plus, Settings, Share2, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
-import { MOCK_POSTS } from "@/lib/mocks";
 import { CreatePostFlow } from "@/components/profile/create-post/CreatePostFlow";
 import { ProfileSkeleton } from "@/components/profile/ProfileSkeleton";
 import { cn, copyTextToClipboard, isValidImageUrl } from "@/lib/utils";
@@ -25,6 +24,8 @@ import { useBlockActions } from "@/hooks/useBlocks";
 import { ActionSheet } from "@/components/ui/ActionSheet";
 import { ReportSheet } from "@/components/ui/ReportSheet";
 import { ConfirmModal } from "@/components/ui/Modal";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { isNetworkError } from "@/lib/apiErrors";
 
 interface ProfileUser extends AuthUser { followers?: string[]; following?: string[] }
 
@@ -107,6 +108,7 @@ export default function UserProfilePage() {
     const fetchProfileData = async () => {
       try {
         setIsLoadingProfile(true);
+        setError(null);
         const data = await usersApi.getUserProfile(username);
         setProfileUser(data.user);
         setFollowStatus(data.followStatus ?? (data.isFollowing ? "following" : "none"));
@@ -161,26 +163,13 @@ export default function UserProfilePage() {
           }
         }
 
-        const initialMockPosts = MOCK_POSTS.filter(
-          (p) =>
-            p.authorId === data.user.id ||
-            p.authorName?.toLowerCase() === username.toLowerCase(),
-        );
-
-        const combinedPosts = [
-          ...backendUserPosts,
-          ...storedPosts,
-          ...initialMockPosts.filter(
-            (m) =>
-              !backendUserPosts.some((b) => b.id === m.id) &&
-              !storedPosts.some((s) => s.id === m.id),
-          ),
-        ];
+        const combinedPosts = [...backendUserPosts, ...storedPosts];
 
         setUserPosts(combinedPosts);
       } catch (err) {
         console.error("Error fetching profile", err);
-        setError("Usuario no encontrado");
+        // Sin conexión no es "no existe": se ofrece reintentar.
+        setError(isNetworkError(err) ? "network" : "not_found");
       } finally {
         setIsLoadingProfile(false);
       }
@@ -291,11 +280,16 @@ export default function UserProfilePage() {
   }
 
   if (error || !profileUser) {
+    const looksMine = !!currentUser?.username && currentUser.username.toLowerCase() === username.toLowerCase();
     return (
-      <div className="flex flex-col items-center justify-center gap-3 min-h-[100dvh] bg-bg text-ink p-6 text-center">
-        <h2 className="m-0 text-lg font-semibold">{error || "Perfil no encontrado"}</h2>
-        <Button variant="secondary" onClick={goBack}>Volver</Button>
-      </div>
+      <ErrorState
+        kind={error === "network" ? "network" : "not_found"}
+        notFoundTitle="No encontramos este perfil"
+        notFoundText="Puede que la cuenta ya no exista o que el link esté mal copiado."
+        onRetry={() => setReloadKey((key) => key + 1)}
+        // En la pestaña Perfil (el propio) no hay a dónde volver: la barra de abajo ya da la salida.
+        onBack={looksMine && !fromSearch && !fromCommunities ? undefined : goBack}
+      />
     );
   }
 
