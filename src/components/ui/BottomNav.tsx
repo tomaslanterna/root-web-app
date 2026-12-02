@@ -160,92 +160,95 @@ export function BottomNav() {
   return (
     <>
       {/* 1. Cápsula de escritorio arriba (se esconde al scrollear hacia abajo): el mismo vidrio que la barra de abajo
-          (root-nav.css), con la píldora de selección deslizándose entre las pestañas. */}
-      <header
-        className={cn(
-          "hidden md:flex fixed top-4 inset-x-0 z-[60] justify-center pointer-events-none px-4 sm:px-6 transition-all duration-300 ease-out",
-          isVisible || pathname === "/events"
-            ? "translate-y-0 opacity-100"
-            : "-translate-y-24 opacity-0 pointer-events-none",
-        )}
-      >
-        <div className="root-topnav pointer-events-auto">
-          <Link href="/events" title="root" aria-label="root, inicio" className="root-topnav__logo">
-            <RootLogo size={24} />
-          </Link>
-
-          <nav
-            aria-label="Navegación principal"
-            className="root-topnav__tabs"
-            data-moving={isDesktopPillMoving ? "" : undefined}
-            data-idle={desktopActiveIndex < 0 ? "" : undefined}
-            style={{ "--i": desktopPillIndex } as CSSProperties}
-          >
-            <div className="root-nav__pill" aria-hidden="true" />
-            {desktopCenterItems.map((item, index) => {
-              const isActive = index === desktopActiveIndex;
-              const Glyph = isActive ? item.IconFill : item.Icon;
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  className="root-topnav__item"
-                >
-                  <Glyph aria-hidden="true" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-
-          {/* Lado derecho: mensajes, búsqueda y perfil / acceso */}
-          <div className="root-topnav__actions">
-            {user && (
-              <Link
-                href="/chat"
-                aria-label="Mensajes"
-                title="Mensajes"
-                aria-current={pathname.startsWith("/chat") ? "page" : undefined}
-                className="root-topnav__btn"
-              >
-                <MessageSquare aria-hidden="true" />
-              </Link>
-            )}
-            <Link href="/search" aria-label="Buscar" title="Buscar" className="root-topnav__btn">
-              <Search aria-hidden="true" />
+          (root-nav.css), con la píldora de selección deslizándose entre las pestañas.
+          En /login no va: repite el logo y el botón "Ingresar" de la propia pantalla (en mobile la barra de abajo sí queda). */}
+      {pathname !== "/login" && (
+        <header
+          className={cn(
+            "hidden md:flex fixed top-4 inset-x-0 z-[60] justify-center pointer-events-none px-4 sm:px-6 transition-all duration-300 ease-out",
+            isVisible || pathname === "/events"
+              ? "translate-y-0 opacity-100"
+              : "-translate-y-24 opacity-0 pointer-events-none",
+          )}
+        >
+          <div className="root-topnav pointer-events-auto">
+            <Link href="/events" title="root" aria-label="root, inicio" className="root-topnav__logo">
+              <RootLogo size={24} />
             </Link>
-            {user ? (
-              <Link
-                href={`/profile/${user.username || ""}`}
-                title="Mi perfil"
-                aria-current={isProfileActive ? "page" : undefined}
-                className="root-topnav__chip"
-              >
-                {user.avatarUrl ? (
-                  <Avatar
-                    src={user.avatarUrl}
-                    fallback={user.username || "Usuario"}
-                    className="root-topnav__avatar object-cover"
-                  />
-                ) : (
-                  <span className="root-topnav__avatar root-topnav__avatar--letter" aria-hidden="true">
-                    {user.username ? user.username.charAt(0).toUpperCase() : <User className="size-3" />}
-                  </span>
-                )}
-                <span className="root-topnav__chip-label">{user.username ? `@${user.username}` : "Perfil"}</span>
+
+            <nav
+              aria-label="Navegación principal"
+              className="root-topnav__tabs"
+              data-moving={isDesktopPillMoving ? "" : undefined}
+              data-idle={desktopActiveIndex < 0 ? "" : undefined}
+              style={{ "--i": desktopPillIndex } as CSSProperties}
+            >
+              <div className="root-nav__pill" aria-hidden="true" />
+              {desktopCenterItems.map((item, index) => {
+                const isActive = index === desktopActiveIndex;
+                const Glyph = isActive ? item.IconFill : item.Icon;
+
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    className="root-topnav__item"
+                  >
+                    <Glyph aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+
+            {/* Lado derecho: mensajes, búsqueda y perfil / acceso */}
+            <div className="root-topnav__actions">
+              {user && (
+                <Link
+                  href="/chat"
+                  aria-label="Mensajes"
+                  title="Mensajes"
+                  aria-current={pathname.startsWith("/chat") ? "page" : undefined}
+                  className="root-topnav__btn"
+                >
+                  <MessageSquare aria-hidden="true" />
+                </Link>
+              )}
+              <Link href="/search" aria-label="Buscar" title="Buscar" className="root-topnav__btn">
+                <Search aria-hidden="true" />
               </Link>
-            ) : (
-              <Link href="/login" className="root-topnav__login">
-                <PersonCircleIcon aria-hidden="true" />
-                <span>Ingresar</span>
-              </Link>
-            )}
+              {user ? (
+                <Link
+                  href={`/profile/${user.username || ""}`}
+                  title="Mi perfil"
+                  aria-current={isProfileActive ? "page" : undefined}
+                  className="root-topnav__chip"
+                >
+                  {user.avatarUrl ? (
+                    <Avatar
+                      src={user.avatarUrl}
+                      fallback={user.username || "Usuario"}
+                      className="root-topnav__avatar object-cover"
+                    />
+                  ) : (
+                    <span className="root-topnav__avatar root-topnav__avatar--letter" aria-hidden="true">
+                      {user.username ? user.username.charAt(0).toUpperCase() : <User className="size-3" />}
+                    </span>
+                  )}
+                  <span className="root-topnav__chip-label">{user.username ? `@${user.username}` : "Perfil"}</span>
+                </Link>
+              ) : (
+                <Link href="/login" className="root-topnav__login">
+                  <PersonCircleIcon aria-hidden="true" />
+                  <span>Ingresar</span>
+                </Link>
+              )}
+            </div>
+            <div className="root-nav__rim" aria-hidden="true" />
           </div>
-          <div className="root-nav__rim" aria-hidden="true" />
-        </div>
-      </header>
+        </header>
+      )}
 
       {/* 2. Barra inferior mobile: cápsula de vidrio (root-nav.css). Iconos de línea; la activa va rellena, en lima y
           con la píldora de selección detrás. */}
