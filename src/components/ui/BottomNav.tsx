@@ -166,7 +166,9 @@ export function BottomNav() {
   if (activeMobileIndex !== shownActiveIndex) {
     setShownActiveIndex(activeMobileIndex);
     if (activeMobileIndex >= 0) {
-      if (activeMobileIndex !== pillIndex) setIsPillMoving(true);
+      // Solo se estira al pasar de una pestaña a otra: al cargar la sesión (Ingresar → Perfil) o al volver desde una
+      // pantalla sin pestaña la píldora aparece sin estirarse.
+      if (shownActiveIndex >= 0 && activeMobileIndex !== pillIndex) setIsPillMoving(true);
       setPillIndex(activeMobileIndex);
     }
   }

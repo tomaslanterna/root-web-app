@@ -233,3 +233,24 @@
     filter: none;
   }
 }
+
+/* Root: durante el swipe entre pantallas la barra se dibuja como una capa aparte de la transición, y esa captura no
+   ve lo que hay detrás: el desenfoque quedaba como una caja oscura. Mientras dura, el vidrio lo hace la capa de la
+   transición (que sí tiene detrás las pantallas que se deslizan) y la barra solo pone el tinte y el brillo. */
+::view-transition-group(root-bottom-nav) {
+  border-radius: var(--root-radius-pill);
+  -webkit-backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
+    brightness(var(--root-glass-brightness));
+  backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
+    brightness(var(--root-glass-brightness));
+}
+:root:active-view-transition .root-nav {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  ::view-transition-group(root-bottom-nav) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
