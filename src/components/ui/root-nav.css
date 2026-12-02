@@ -96,7 +96,7 @@
 .root-nav {
   --root-nav-compact-w: calc(4 * 58px + 2 * var(--root-nav-pad));
   transition: translate 200ms ease-out, opacity 200ms ease-out,
-    left 380ms var(--root-spring), right 380ms var(--root-spring), height 280ms ease-out;
+    left 600ms var(--root-spring), right 600ms var(--root-spring), height 450ms ease-out;
 }
 .root-nav[data-compact] {
   left: calc(50% - var(--root-nav-compact-w) / 2);
@@ -105,7 +105,7 @@
 }
 .root-nav__item span {
   max-height: var(--root-label-line);
-  transition: opacity 160ms ease, max-height 280ms ease-out;
+  transition: opacity 260ms ease, max-height 450ms ease-out;
 }
 .root-nav[data-compact] .root-nav__item {
   height: 44px;
