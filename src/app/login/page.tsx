@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { Loader2, LifeBuoy } from "lucide-react";
+import { Loader2, LifeBuoy, ChevronLeft } from "lucide-react";
 import { GoogleLogin, CredentialResponse } from "@react-oauth/google";
 import { useLogin } from "@/hooks/useLogin";
 import Image from "next/image";
@@ -136,8 +136,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex flex-col md:flex-row md:gap-10 lg:gap-16 max-md:min-h-[100dvh] md:h-[calc(100dvh-7.5rem)] md:min-h-[540px] md:mb-6 bg-bg text-ink relative overflow-hidden">
-      {/* Columna de imagen: solo desktop. Entra entera en el alto de la pantalla (debajo de la barra flotante). */}
+    <div className="flex flex-col md:flex-row md:gap-10 lg:gap-16 max-md:min-h-[100dvh] md:-mt-[4.5rem] md:h-[calc(100dvh-3rem)] md:min-h-[540px] md:mb-6 bg-bg text-ink relative overflow-hidden">
+      {/* Columna de imagen: solo desktop. Entra entera en el alto de la pantalla (en /login no hay barra flotante arriba:
+          el layout reserva 6rem para ella y acá se recuperan con -mt). */}
       <div className="hidden md:block md:w-1/2 relative bg-black rounded-card overflow-hidden">
         <Image
           fill
@@ -162,6 +163,14 @@ export default function LoginPage() {
       <div className="flex-1 md:w-1/2 flex flex-col md:overflow-y-auto px-6 md:px-2 pt-[calc(5.5rem+var(--root-safe-top))] md:pt-0 pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-0 animate-fade-in">
         <div className="w-full max-w-md mx-auto md:my-auto md:py-2">
           <div className="flex flex-col gap-3.5">
+            {/* Sin la barra de arriba en desktop, una salida para seguir viendo eventos sin cuenta */}
+            <Link
+              href="/events"
+              className="hidden md:inline-flex w-fit items-center gap-1 -ml-1 mb-2 text-sm text-ink-3 hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-accent rounded"
+            >
+              <ChevronLeft className="size-4" aria-hidden="true" />
+              Ver eventos sin cuenta
+            </Link>
             <h1 className="m-0">
               <RootLogo size={56} />
             </h1>
@@ -267,7 +276,7 @@ export default function LoginPage() {
           <footer className="mt-8 pt-5 md:mt-4 md:pt-3 border-t border-line">
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
-              className="group flex items-center gap-3 rounded-control px-1 py-1 focus-visible:outline-2 focus-visible:outline-accent"
+              className="group mx-auto w-fit flex items-center gap-3 rounded-control px-1 py-1 focus-visible:outline-2 focus-visible:outline-accent"
             >
               <span className="size-9 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center text-ink-3 group-hover:text-accent transition-colors">
                 <LifeBuoy className="size-[18px]" aria-hidden="true" />

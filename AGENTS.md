@@ -41,7 +41,7 @@ The application is built with **Next.js** (App Router) and **TypeScript**.
 - **Registration:** Normal registration and profile completion now require selecting a "Country" (`ISO alpha-2`).
 - **Navigation (BottomNav):** 
   - Hidden completely on `/register`, `/search` and when navigating to a profile from search (`?from=search`).
-  - Visible on `/login`.
+  - Visible on `/login` on mobile. On desktop the floating top capsule is hidden on `/login` (the page has its own logo and a "Ver eventos sin cuenta" link; it recovers the layout's `md:pt-24` with `md:-mt-[4.5rem]`).
   - Unauthenticated users see every tab ("Eventos", "Crews", "Comunidades" and "Ingresar" in place of "Perfil"). "Crews" (`/match`) and "Comunidades" render `AccountRequiredScreen` (full screen, no scroll) asking to log in or create an account. "Ingresar" goes to `/login`.
 - **Settings:** Added a `/settings` page accessible via gear icon on the user's profile, containing a functional logout button.
 - **URLs de eventos con slug:** los links a un evento se arman con `eventPath(event, "afters" | "crews" | "live")` de `src/lib/eventPath.ts` (`/events/<slug>`, o el id si no vino `slug`). Nunca `/events/${event.id}` a mano. `GET /v1/events/:id` acepta el UUID o el slug, pero el resto de la API solo el id: en `/events/[id]` y sus subpáginas el parámetro puede ser un slug, así que las llamadas van con `event.id` o con `useEventId(param)`. Si se entra con el UUID (notificaciones, links viejos), `useCanonicalEventUrl` cambia la URL por la del slug con `history.replaceState(null, …)`; con `null`, porque si se pasa el state de Next el router no se entera.
