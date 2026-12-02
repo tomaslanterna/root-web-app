@@ -1,8 +1,8 @@
 "use client";
 
 import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
-import { Ban, Check, CheckCheck, ChevronLeft, Send, Clock3, Flag, MoreHorizontal, Pin, UserRound } from "lucide-react";
+import { MessageComposer } from "@/components/ui/MessageComposer";
+import { Ban, Check, CheckCheck, ChevronLeft, Clock3, Flag, MoreHorizontal, Pin, UserRound } from "lucide-react";
 import { TemporalTag, formatTempCrewEventDate } from "@/components/match/TempCrewCards";
 import Link from "next/link";
 import React, { useState, useEffect, useRef } from "react";
@@ -119,8 +119,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
     }
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSend = async () => {
     if (!message.trim() || !currentUser) return;
     try {
       const content = message;
@@ -342,29 +341,21 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       </div>
 
       {/* Input Area */}
-      <div className="shrink-0 p-4 bg-[#0B0D10] border-t border-white/10">
+      <div className="shrink-0 px-3 pt-3 pb-[calc(0.75rem+var(--root-safe-bottom))] bg-bg border-t border-line">
         {composerBlocked ? (
           <p role="status" className="m-0 py-3 text-center text-sm text-neutral-400">
             No podés enviar mensajes a esta cuenta.
           </p>
         ) : (
-        <form onSubmit={handleSend} className="flex gap-2">
-          <input
-            type="text"
-            maxLength={4000}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Escribe un mensaje..."
-            className="flex-1 bg-[#14171F] border border-white/10 rounded-full px-4 py-3 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:border-[#D4FF00]/50 transition-colors"
-          />
-          <Button
-            type="submit"
-            disabled={!message.trim()}
-            className="w-12 h-12 rounded-full bg-[#D4FF00] text-black hover:bg-[#b3d600] shrink-0 disabled:opacity-50 disabled:bg-neutral-800 disabled:text-neutral-500 flex items-center justify-center p-0"
-          >
-            <Send className="w-5 h-5 -ml-0.5" />
-          </Button>
-        </form>
+        <MessageComposer
+          value={message}
+          onChange={setMessage}
+          onSubmit={() => void handleSend()}
+          placeholder="Escribí un mensaje…"
+          label="Escribir mensaje"
+          sendLabel="Enviar mensaje"
+          maxLength={4000}
+        />
         )}
       </div>
 

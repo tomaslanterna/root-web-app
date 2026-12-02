@@ -2,7 +2,7 @@
 
 import { FormEvent, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Flag, Loader2, LogIn, MessageCircle, MoreHorizontal, Send } from "lucide-react";
+import { Ban, Flag, Loader2, LogIn, MessageCircle, MoreHorizontal } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useComments } from "@/hooks/useComments";
 import { useBlockActions } from "@/hooks/useBlocks";
@@ -12,7 +12,7 @@ import { ConfirmModal } from "./Modal";
 import type { EventComment } from "@/types/events";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
-import { cn } from "@/lib/utils";
+import { MessageComposer } from "@/components/ui/MessageComposer";
 
 interface CommentSectionProps {
   targetId: string;
@@ -90,14 +90,14 @@ export function CommentSection({
     }
   };
 
-  const handleContentChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setContent(e.target.value);
+  const handleContentChange = (value: string) => {
+    setContent(value);
     if (policyError) setPolicyError(null);
     if (generalError) setGeneralError(null);
   };
 
-  const submitComment = (event: FormEvent) => {
-    event.preventDefault();
+  const submitComment = (event?: FormEvent) => {
+    event?.preventDefault();
     const trimmed = content.trim();
     if (!user) {
       router.push("/login");
@@ -160,45 +160,18 @@ export function CommentSection({
       {/* Input box (Inline si fixedInput es false) */}
       {!fixedInput && (
         user ? (
-          <form onSubmit={submitComment} className="mb-10">
-            <div className="flex gap-3">
-              <Avatar src={user.avatarUrl} fallback={user.name || "Tú"} size="sm" className="ring-1 ring-white/10 shrink-0 mt-1" />
-              <div className="min-w-0 flex-1">
-                <div
-                  className={cn(
-                    "bg-[#14171F] rounded-2xl p-1 pr-1.5 flex items-center shadow-inner transition-all",
-                    policyError
-                      ? "border border-rose-500 ring-2 ring-rose-500/40 bg-rose-500/[0.04]"
-                      : "border border-white/10 focus-within:border-white/30"
-                  )}
-                >
-                  <input 
-                    type="text" 
-                    maxLength={1000}
-                    aria-label="Escribir comentario"
-                    placeholder="Deja tu opinión..." 
-                    value={content}
-                    onChange={handleContentChange}
-                    className="min-w-0 flex-1 bg-transparent border-none text-sm text-white px-3 focus:outline-none placeholder:text-neutral-500 font-medium"
-                  />
-                  <button 
-                    type="submit"
-                    disabled={!content.trim() || isPostingComment}
-                    aria-label="Enviar comentario"
-                    className="h-8 w-8 sm:h-9 sm:w-9 rounded-xl bg-[#D4FF00] text-neutral-950 flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed hover:bg-[#bce400] active:scale-95 transition-all cursor-pointer shrink-0 ml-1 shadow-md shadow-[#D4FF00]/15"
-                  >
-                    {isPostingComment ? <Loader2 className="w-3.5 h-3.5 animate-spin text-neutral-950" /> : <Send className="w-3.5 h-3.5 text-neutral-950" />}
-                  </button>
-                </div>
-
-                {policyError && (
-                  <p className="mt-2 text-xs font-semibold text-rose-500 pl-1 animate-in fade-in slide-in-from-top-1 duration-200">
-                    {policyError}
-                  </p>
-                )}
-              </div>
-            </div>
-          </form>
+          <MessageComposer
+            className="mb-10"
+            value={content}
+            onChange={handleContentChange}
+            onSubmit={() => submitComment()}
+            placeholder="Dejá tu opinión…"
+            label="Escribir comentario"
+            sendLabel="Enviar comentario"
+            sending={isPostingComment}
+            maxLength={1000}
+            error={policyError}
+          />
         ) : (
           <div className="mb-10">
             <button
@@ -339,55 +312,23 @@ export function CommentSection({
       <footer className="fixed bottom-0 inset-x-0 z-40 liquid-glass-bar shadow-[0_-12px_40px_rgba(0,0,0,0.8)] overflow-hidden">
         <div className="liquid-glass-specular" />
         <div className="relative z-10 mx-auto w-full max-w-xl px-3.5 pt-2.5 pb-[calc(0.75rem+var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:px-6 sm:py-3.5">
-          {policyError && (
-            <p className="mb-2 text-xs font-semibold text-rose-500 pl-1 animate-in fade-in slide-in-from-top-1 duration-200">
-              {policyError}
-            </p>
-          )}
           {generalError && (
             <p className="mb-2 text-xs font-semibold text-rose-400 pl-1">
               {generalError}
             </p>
           )}
           {user ? (
-            <form onSubmit={submitComment} className="relative flex items-center gap-2.5">
-              <Avatar
-                src={user.avatarUrl}
-                fallback={user.name || "Tú"}
-                size="sm"
-                className="shrink-0 h-9 w-9 ring-1 ring-white/10"
-              />
-              <div className="relative flex-1 min-w-0">
-                <input
-                  type="text"
-                  maxLength={1000}
-                  aria-label="Escribir comentario"
-                  placeholder="Deja tu opinión..."
-                  value={content}
-                  onChange={handleContentChange}
-                  disabled={isPostingComment}
-                  className={cn(
-                    "h-11 w-full rounded-2xl border-0 px-4 text-xs sm:text-sm font-medium text-white outline-none transition-colors shadow-sm",
-                    policyError
-                      ? "border border-rose-500 ring-2 ring-rose-500/40 bg-rose-500/[0.04]"
-                      : "bg-black/50 placeholder:text-neutral-500 focus:ring-1 focus:ring-[#D4FF00]/50 backdrop-blur-md"
-                  )}
-                />
-              </div>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={!content.trim() || isPostingComment}
-                aria-label="Enviar comentario"
-                className="h-11 px-3.5 sm:px-4 rounded-2xl shrink-0 flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {isPostingComment ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-neutral-950" />
-                ) : (
-                  <Send className="h-4 w-4 text-neutral-950" />
-                )}
-              </Button>
-            </form>
+            <MessageComposer
+              value={content}
+              onChange={handleContentChange}
+              onSubmit={() => submitComment()}
+              placeholder="Dejá tu opinión…"
+              label="Escribir comentario"
+              sendLabel="Enviar comentario"
+              sending={isPostingComment}
+              maxLength={1000}
+              error={policyError}
+            />
           ) : (
             <button
               type="button"

@@ -47,13 +47,14 @@ test("la hoja no se puede descartar: solo aceptar o cerrar sesión", () => {
   for (const path of ["/events", "/events/123", "/profile/ana", "/termsx"]) assert.ok(!skip.test(path), path);
 });
 
-test("BottomSheet no dismissible: sin X, sin cierre por fondo, Escape, atrás ni arrastre", () => {
+test("BottomSheet no dismissible: sin cierre por fondo, Escape, atrás ni arrastre (y ninguna hoja tiene X)", () => {
   const sheet = read("./ui/BottomSheet.tsx");
   assert.match(sheet, /const requestClose = dismissible \? onClose : noop;/);
   assert.match(sheet, /useNativeBackHandler\(isOpen, requestClose\)/);
   assert.match(sheet, /onClick=\{requestClose\}/);
-  assert.match(sheet, /\{dismissible && \(\s*<button/);
-  assert.match(sheet, /if \(dismissible && \(finalCalculatedHeight/);
+  assert.doesNotMatch(sheet, /aria-label="Cerrar"/);
+  // Al soltar, una hoja no descartable vuelve a la altura comprimida en vez de cerrarse.
+  assert.match(sheet, /dismissible \? 0 : compactHeight/);
 });
 
 test("la hoja está montada en el layout y la de géneros espera a los términos", () => {

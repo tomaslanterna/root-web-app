@@ -8,7 +8,6 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
 
@@ -28,7 +27,8 @@ export interface BottomSheetProps {
   ariaLabel?: string;
   hideHeader?: boolean;
   /**
-   * false: no se puede cerrar tocando afuera, arrastrando hacia abajo, con Escape, con el botón atrás ni con una X.
+   * false: no se puede cerrar tocando afuera, arrastrando hacia abajo, con Escape ni con el botón atrás.
+   * No hay X: se cierra con la barrita, deslizando hacia abajo o tocando afuera.
    * Para decisiones obligatorias (por ejemplo, aceptar los Términos). onClose no se llama nunca.
    */
   dismissible?: boolean;
@@ -201,9 +201,7 @@ export function BottomSheet({
     } catch {}
 
     const deltaY = startYRef.current - e.clientY;
-    const deltaDown = e.clientY - startYRef.current;
     const duration = Math.max(Date.now() - startTimeRef.current, 1);
-    const velocity = deltaDown / duration; // px por ms
 
     const maxHeight = getMaxHeight();
     const finalCalculatedHeight = startHeightRef.current + deltaY;
@@ -213,13 +211,26 @@ export function BottomSheet({
         "height 0.28s cubic-bezier(0.2, 0.9, 0.3, 1), transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1)";
     }
 
-    // Condición de descarte: si se achicó por debajo de 75% del mínimo o hubo swipe rápido hacia abajo
-    if (dismissible && (finalCalculatedHeight < minHeight * 0.75 || (deltaDown > 60 && velocity > 0.45))) {
+    // Solo hay dos alturas: comprimida (la inicial) y extendida (la máxima). Al soltar va a la más cercana,
+    // o a la siguiente en la dirección del gesto si fue rápido. Por debajo de la comprimida se cierra.
+    const compactHeight = getDefaultHeight();
+    const expanded = startHeightRef.current >= maxHeight - 40;
+    const fast = Math.abs(deltaY) > 40 && Math.abs(deltaY) / duration > 0.45;
+    let settledHeight: number;
+    if (fast) {
+      if (deltaY > 0) settledHeight = maxHeight;
+      else if (expanded) settledHeight = compactHeight;
+      else settledHeight = dismissible ? 0 : compactHeight;
+    } else if (finalCalculatedHeight < compactHeight * 0.75) {
+      settledHeight = dismissible ? 0 : compactHeight;
+    } else {
+      settledHeight = finalCalculatedHeight > (compactHeight + maxHeight) / 2 ? maxHeight : compactHeight;
+    }
+
+    if (settledHeight === 0) {
       onClose();
       return;
     }
-
-    const settledHeight = Math.max(minHeight, Math.min(maxHeight, finalCalculatedHeight));
     setCurrentHeight(settledHeight);
     if (sheetRef.current) {
       sheetRef.current.style.height = `${settledHeight}px`;
@@ -329,16 +340,6 @@ export function BottomSheet({
 
             <div className="flex items-center gap-2 shrink-0">
               {headerRight}
-              {dismissible && (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Cerrar"
-                  className="size-8 sm:size-9 rounded-full bg-surface-2 border border-line text-ink-2 hover:bg-white/10 hover:text-ink transition-colors flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              )}
             </div>
           </div>
         )}

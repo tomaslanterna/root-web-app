@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
+import { useSheetDragToClose } from "@/hooks/useSheetDragToClose";
 import { useMatch } from "@/context/MatchContext";
 import { VIBE_GENRES, EnergyLevel, AgeRange } from "@/lib/mocks";
-import { X, Sparkles, MapPin, Music, ShieldCheck, Check } from "lucide-react";
+import { Sparkles, MapPin, Music, ShieldCheck, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function VibePreferencesDrawer() {
   const { vibeProfile, updateVibeProfile, isPreferencesOpen, setIsPreferencesOpen } = useMatch();
+  const sheet = useSheetDragToClose(() => setIsPreferencesOpen(false));
 
   const [genres, setGenres] = useState<string[]>(vibeProfile.favoriteGenres);
   const [energyLevel, setEnergyLevel] = useState<EnergyLevel>(vibeProfile.energyLevel);
@@ -42,23 +44,19 @@ export function VibePreferencesDrawer() {
         onClick={() => setIsPreferencesOpen(false)}
       />
 
-      <div className="relative w-full max-w-md bg-[#14171F] border-t border-x border-white/15 rounded-t-3xl p-5 space-y-6 max-h-[85vh] overflow-y-auto shadow-2xl z-10 hide-scrollbar pb-10">
-        {/* Header Handle */}
-        <div className="w-12 h-1 bg-white/20 rounded-full mx-auto" />
+      <div style={sheet.sheetStyle} className="relative w-full max-w-md bg-[#14171F] border-t border-x border-white/15 rounded-t-3xl px-5 pt-2 space-y-6 max-h-[85vh] overflow-y-auto shadow-2xl z-10 hide-scrollbar pb-10">
+        {/* Barrita y encabezado: deslizar hacia abajo cierra la hoja. */}
+        <div {...sheet.handleProps} className="-mx-5 px-5 pt-1 pb-1 flex flex-col gap-4 touch-none">
+        <div className="w-10 h-[5px] bg-white/20 rounded-full mx-auto" />
 
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between min-h-9">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#D4FF00]" />
             <h2 className="text-base font-black uppercase tracking-wider text-white">
               Tu Perfil de Vibra & Crew
             </h2>
           </div>
-          <button
-            onClick={() => setIsPreferencesOpen(false)}
-            className="p-1.5 rounded-full bg-white/10 text-neutral-300 hover:text-white hover:bg-white/20 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        </div>
         </div>
 
         {/* 1. Subgéneros Musicales */}

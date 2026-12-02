@@ -12,6 +12,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCommunityDirectory, useCreateCommunity } from "@/hooks/useCommunities";
 import type { CommunityFilters, CreateCommunityInput } from "@/types/communities";
 import { TabIndicator } from "@/components/ui/TabIndicator";
+import { useSheetDragToClose } from "@/hooks/useSheetDragToClose";
 
 const PAGE_SIZE = 12;
 /** Crear comunidades es de los RRPP (y ADMIN): quien la crea queda como dueño y la gestiona. */
@@ -37,6 +38,7 @@ export default function CommunitiesPage() {
   const { user, isLoading: authLoading } = useAuth();
   const [scope, setScope] = useState<"mine" | "explore">("explore");
   const [showCreate, setShowCreate] = useState(false);
+  const createSheet = useSheetDragToClose(() => setShowCreate(false));
   const [form, setForm] = useState<CreateCommunityInput>(emptyCommunity);
   const { communities, meta, load, isLoading, error } = useCommunityDirectory();
   const canCreate = CREATOR_ROLES.includes(user?.role?.toUpperCase() ?? "");
@@ -135,14 +137,19 @@ export default function CommunitiesPage() {
 
       {showCreate && canCreate && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/75 backdrop-blur-sm sm:items-center sm:p-4" role="presentation">
-          <section role="dialog" aria-modal="true" aria-labelledby="create-community-title" className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-white/10 bg-[#111419] p-5 pb-[calc(1.25rem+var(--root-safe-bottom))] shadow-2xl sm:rounded-[28px] sm:p-6">
-            <div className="mb-6 flex items-start justify-between gap-4">
+          <div className="absolute inset-0" aria-hidden="true" onClick={() => setShowCreate(false)} />
+          <section role="dialog" aria-modal="true" aria-labelledby="create-community-title" style={createSheet.sheetStyle} className="relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[28px] border border-white/10 bg-[#111419] px-5 pt-2 pb-[calc(1.25rem+var(--root-safe-bottom))] shadow-2xl sm:rounded-[28px] sm:p-6">
+            {/* Barrita y título: deslizar hacia abajo cierra la hoja (en desktop es un diálogo con X). */}
+            <div {...createSheet.handleProps} className="-mx-5 px-5 pb-6 pt-1 flex flex-col gap-3 touch-none sm:contents">
+            <span aria-hidden="true" className="self-center w-10 h-[5px] rounded-full bg-white/20 sm:hidden" />
+            <div className="flex items-start justify-between gap-4 sm:mb-6">
               <div>
                 <span className="label-mono text-accent">Nueva escena</span>
                 <h2 id="create-community-title" className="mt-1 text-2xl font-bold tracking-tight">Crear comunidad</h2>
                 <p className="mt-1 text-sm text-ink-2">Vas a quedar como RRPP y primer integrante.</p>
               </div>
-              <button type="button" onClick={() => setShowCreate(false)} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white/5 text-ink-2 hover:text-ink" aria-label="Cerrar"><X className="size-5" aria-hidden="true" /></button>
+              <button type="button" onClick={() => setShowCreate(false)} className="hidden sm:flex size-11 shrink-0 items-center justify-center rounded-full bg-white/5 text-ink-2 hover:text-ink" aria-label="Cerrar"><X className="size-5" aria-hidden="true" /></button>
+            </div>
             </div>
 
             <form onSubmit={submitCommunity} className="space-y-4">
