@@ -95,8 +95,9 @@
    los íconos; al subir (o volver arriba) recupera el tamaño del diseño. La píldora acompaña porque mide en %. */
 .root-nav {
   --root-nav-compact-w: calc(4 * 58px + 2 * var(--root-nav-pad));
+  /* Achicar/agrandar un poco más lento que el resto (pedido de Emil, 2026-12-02): ~1,5× los tiempos anteriores. */
   transition: translate 200ms ease-out, opacity 200ms ease-out,
-    left 380ms var(--root-spring), right 380ms var(--root-spring), height 280ms ease-out;
+    left 560ms var(--root-spring), right 560ms var(--root-spring), height 420ms ease-out;
 }
 .root-nav[data-compact] {
   left: calc(50% - var(--root-nav-compact-w) / 2);
@@ -105,7 +106,7 @@
 }
 .root-nav__item span {
   max-height: var(--root-label-line);
-  transition: opacity 160ms ease, max-height 280ms ease-out;
+  transition: opacity 240ms ease, max-height 420ms ease-out;
 }
 .root-nav[data-compact] .root-nav__item {
   height: 44px;
