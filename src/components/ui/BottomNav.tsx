@@ -4,14 +4,11 @@ import { useState, useEffect, useRef, useSyncExternalStore, type CSSProperties }
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  Calendar,
   MessageSquare,
   Search,
-  Users,
   User,
 } from "lucide-react";
 import { RootLogo } from "@/components/ui/RootLogo";
-import { DiscoBallIcon } from "@/components/ui/DancerIcon";
 import {
   CalendarFillIcon,
   CalendarIcon,
@@ -27,6 +24,7 @@ import { useAuth } from "@/context/AuthContext";
 import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { setNavDirection } from "@/lib/navDirection";
+import { useSlidingPill } from "@/hooks/useSlidingPill";
 import "./root-nav.css";
 
 const subscribeMounted = () => () => {};
@@ -39,9 +37,6 @@ const NAV_ITEMS = [
   { label: "Crews", href: "/match", Icon: PeopleIcon, IconFill: PeopleFillIcon },
   { label: "Perfil", href: "/profile", Icon: PersonCircleIcon, IconFill: PersonCircleFillIcon },
 ];
-
-// Lo que dura el estiramiento de la píldora al despegar (el CSS lo anima en --root-dur-stretch).
-const PILL_STRETCH_MS = 150;
 
 export function BottomNav() {
   const router = useRouter();
@@ -69,7 +64,7 @@ export function BottomNav() {
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
 
-      // Al inicio de la página (< 30px) la cápsula de desktop siempre se ve
+      // Al inicio de la página (< 30px) la cápsula de desktop se ve y la barra de abajo tiene su tamaño completo
       if (currentScrollY <= 30) {
         setIsVisible(true);
         lastScrollY.current = currentScrollY;
@@ -78,7 +73,7 @@ export function BottomNav() {
 
       const delta = currentScrollY - lastScrollY.current;
 
-      // Hacia abajo: se oculta el header flotante de desktop
+      // Hacia abajo: se oculta el header flotante de desktop y la barra de abajo se achica
       if (delta > 8) {
         setIsVisible(false);
       }
@@ -134,11 +129,8 @@ export function BottomNav() {
 
   // Items para la cápsula flotante de escritorio
   // Crews y Comunidades se ven siempre: sin sesión abren una pantalla que pide cuenta (AccountRequiredScreen).
-  const desktopCenterItems = [
-    { label: "Eventos", href: "/events", icon: Calendar },
-    { label: "Crews", href: "/match", icon: DiscoBallIcon },
-    { label: "Comunidades", href: "/communities", icon: Users },
-  ];
+  // Mismo orden e íconos que la barra de abajo.
+  const desktopCenterItems = NAV_ITEMS.filter((item) => item.label !== "Perfil");
 
   // Items de la barra inferior mobile. Sin sesión, Perfil pasa a ser Ingresar.
   const visibleMobileItems = NAV_ITEMS.map((item) => {
@@ -157,35 +149,19 @@ export function BottomNav() {
       isItemActive(item.href) || (item.href.startsWith("/profile") && isProfileActive),
   );
 
-  // La píldora de selección se desliza a la pestaña activa (--i en root-nav.css) y se estira al despegar. Se mira el
-  // cambio de pestaña y no el toque, así también se mueve con el gesto lateral, el botón atrás y los links internos.
-  // En pantallas que no son de ninguna pestaña la píldora se esconde y queda donde estaba.
-  const [pillIndex, setPillIndex] = useState(Math.max(0, activeMobileIndex));
-  const [shownActiveIndex, setShownActiveIndex] = useState(activeMobileIndex);
-  const [isPillMoving, setIsPillMoving] = useState(false);
-  if (activeMobileIndex !== shownActiveIndex) {
-    setShownActiveIndex(activeMobileIndex);
-    if (activeMobileIndex >= 0) {
-      // Solo se estira al pasar de una pestaña a otra: al cargar la sesión (Ingresar → Perfil) o al volver desde una
-      // pantalla sin pestaña la píldora aparece sin estirarse.
-      if (shownActiveIndex >= 0 && activeMobileIndex !== pillIndex) setIsPillMoving(true);
-      setPillIndex(activeMobileIndex);
-    }
-  }
+  const desktopActiveIndex = desktopCenterItems.findIndex((item) => isItemActive(item.href));
 
-  useEffect(() => {
-    if (!isPillMoving) return;
-    const timer = setTimeout(() => setIsPillMoving(false), PILL_STRETCH_MS);
-    return () => clearTimeout(timer);
-  }, [isPillMoving]);
+  // Píldoras de selección (root-nav.css): una para la barra de abajo y otra para la cápsula de escritorio.
+  const { pillIndex, isMoving: isPillMoving } = useSlidingPill(activeMobileIndex);
+  const { pillIndex: desktopPillIndex, isMoving: isDesktopPillMoving } = useSlidingPill(desktopActiveIndex);
 
   if (!mounted || isAuthOrOnboarding) return null;
 
   return (
     <>
-      {/* 1. Desktop Top Floating Capsule (Estilo Glassmorphism Apple / Linear con Auto-Hide) */}
+      {/* 1. Cápsula de escritorio arriba (se esconde al scrollear hacia abajo): el mismo vidrio que la barra de abajo
+          (root-nav.css), con la píldora de selección deslizándose entre las pestañas. */}
       <header
-        style={{ viewTransitionName: "root-top-nav" }}
         className={cn(
           "hidden md:flex fixed top-4 inset-x-0 z-[60] justify-center pointer-events-none px-4 sm:px-6 transition-all duration-300 ease-out",
           isVisible || pathname === "/events"
@@ -193,136 +169,81 @@ export function BottomNav() {
             : "-translate-y-24 opacity-0 pointer-events-none",
         )}
       >
-        <div className="pointer-events-auto relative flex items-center justify-between w-full max-w-4xl h-14 rounded-full bg-gradient-to-b from-white/[0.09] via-neutral-950/75 to-[#0B0D10]/85 backdrop-blur-2xl backdrop-saturate-150 border border-white/[0.14] shadow-[0_20px_50px_rgba(0,0,0,0.7),inset_0_1px_1px_0_rgba(255,255,255,0.22),inset_0_-1px_1px_0_rgba(0,0,0,0.5)] px-5 select-none transition-all duration-300 overflow-hidden">
-          {/* Liquid Glass: Specular top edge highlight */}
-          <div className="pointer-events-none absolute inset-x-8 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/40 to-transparent opacity-80" />
-          {/* Liquid Glass: Ambient soft refraction */}
-          <div className="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 w-96 h-20 bg-white/[0.03] blur-2xl rounded-full" />
+        <div className="root-topnav pointer-events-auto">
+          <Link href="/events" title="root" aria-label="root, inicio" className="root-topnav__logo">
+            <RootLogo size={24} />
+          </Link>
 
-          {/* Lado Izquierdo: Brand Logo de Root */}
-          <div className="flex items-center gap-3 relative z-10">
-            <Link
-              href="/events"
-              title="root"
-              aria-label="root home"
-              className="flex items-center gap-2.5 group"
-            >
-              <RootLogo size={24} className="text-white group-hover:opacity-90 transition-opacity" />
-            </Link>
-          </div>
-
-          {/* Centro: Enlaces de Navegación Refinados (Liquid Glass Capsule) */}
           <nav
             aria-label="Navegación principal"
-            className="flex items-center gap-1.5 relative z-10"
+            className="root-topnav__tabs"
+            data-moving={isDesktopPillMoving ? "" : undefined}
+            data-idle={desktopActiveIndex < 0 ? "" : undefined}
+            style={{ "--i": desktopPillIndex } as CSSProperties}
           >
-            {desktopCenterItems.map((item) => {
-              const isActive = isItemActive(item.href);
-              const Icon = item.icon;
+            <div className="root-nav__pill" aria-hidden="true" />
+            {desktopCenterItems.map((item, index) => {
+              const isActive = index === desktopActiveIndex;
+              const Glyph = isActive ? item.IconFill : item.Icon;
 
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  aria-label={item.label}
                   aria-current={isActive ? "page" : undefined}
-                  className={cn(
-                    "relative flex items-center gap-2 px-4 py-1.5 rounded-full text-xs transition-all duration-200",
-                    isActive
-                      ? "text-white font-extrabold bg-gradient-to-b from-white/[0.14] to-white/[0.04] shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.2),0_2px_8px_rgba(0,0,0,0.4)] border border-white/[0.12]"
-                      : "text-neutral-400 hover:text-white hover:bg-white/[0.05] font-medium",
-                  )}
+                  className="root-topnav__item"
                 >
-                  {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#D4FF00] shadow-[0_0_8px_#D4FF00]" />
-                  )}
-                  <Icon
-                    className={cn(
-                      "w-3.5 h-3.5 transition-colors",
-                      isActive
-                        ? "stroke-[2.2] text-[#D4FF00]"
-                        : "stroke-[1.8] text-neutral-400",
-                    )}
-                  />
-                  <span className="tracking-wide">{item.label}</span>
+                  <Glyph aria-hidden="true" />
+                  <span>{item.label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          {/* Lado derecho: búsqueda y perfil / acceso */}
-          <div className="flex items-center gap-2">
+          {/* Lado derecho: mensajes, búsqueda y perfil / acceso */}
+          <div className="root-topnav__actions">
             {user && (
               <Link
                 href="/chat"
                 aria-label="Mensajes"
                 title="Mensajes"
-                className={cn(
-                  "size-9 rounded-full border text-neutral-300 flex items-center justify-center transition-colors hover:text-white hover:border-white/25 hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-accent",
-                  pathname.startsWith("/chat") ? "border-[#D4FF00]/50 bg-white/[0.08] text-white" : "border-white/10 bg-white/[0.04]",
-                )}
+                aria-current={pathname.startsWith("/chat") ? "page" : undefined}
+                className="root-topnav__btn"
               >
-                <MessageSquare className="size-4" aria-hidden="true" />
+                <MessageSquare aria-hidden="true" />
               </Link>
             )}
-            <Link
-              href="/search"
-              aria-label="Buscar"
-              title="Buscar"
-              className="size-9 rounded-full border border-white/10 bg-white/[0.04] text-neutral-300 flex items-center justify-center transition-colors hover:text-white hover:border-white/25 hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <Search className="size-4" aria-hidden="true" />
+            <Link href="/search" aria-label="Buscar" title="Buscar" className="root-topnav__btn">
+              <Search aria-hidden="true" />
             </Link>
             {user ? (
               <Link
                 href={`/profile/${user.username || ""}`}
-                title="Mi Perfil"
-                className={cn(
-                  "flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border transition-all duration-200 active:scale-95",
-                  isProfileActive
-                    ? "bg-gradient-to-b from-white/[0.15] to-white/[0.05] border-[#D4FF00]/50 text-white shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.2)]"
-                    : "bg-white/[0.04] border-white/10 text-neutral-300 hover:text-white hover:border-white/25 hover:bg-white/[0.08]",
-                )}
+                title="Mi perfil"
+                aria-current={isProfileActive ? "page" : undefined}
+                className="root-topnav__chip"
               >
                 {user.avatarUrl ? (
                   <Avatar
                     src={user.avatarUrl}
                     fallback={user.username || "Usuario"}
-                    className="w-5 h-5 rounded-full object-cover border border-white/20"
+                    className="root-topnav__avatar object-cover"
                   />
                 ) : (
-                  <div
-                    className={cn(
-                      "w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black",
-                      isProfileActive
-                        ? "bg-[#D4FF00] text-neutral-950"
-                        : "bg-neutral-800 text-neutral-300",
-                    )}
-                  >
-                    {user.username ? (
-                      user.username.charAt(0).toUpperCase()
-                    ) : (
-                      <User className="w-3 h-3" />
-                    )}
-                  </div>
+                  <span className="root-topnav__avatar root-topnav__avatar--letter" aria-hidden="true">
+                    {user.username ? user.username.charAt(0).toUpperCase() : <User className="size-3" />}
+                  </span>
                 )}
-                <span className="text-xs font-semibold truncate max-w-[110px]">
-                  {user.username ? `@${user.username}` : "Perfil"}
-                </span>
-                {isProfileActive && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#D4FF00] shadow-[0_0_6px_#D4FF00]" />
-                )}
+                <span className="root-topnav__chip-label">{user.username ? `@${user.username}` : "Perfil"}</span>
               </Link>
             ) : (
-              <Link
-                href="/login"
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#D4FF00] hover:brightness-105 text-neutral-950 transition-all text-xs font-black uppercase tracking-wider shadow-[0_6px_20px_rgba(212,255,0,0.16)] active:scale-95"
-              >
-                <User className="w-3 h-3 stroke-[2.5]" />
+              <Link href="/login" className="root-topnav__login">
+                <PersonCircleIcon aria-hidden="true" />
                 <span>Ingresar</span>
               </Link>
             )}
           </div>
+          <div className="root-nav__rim" aria-hidden="true" />
         </div>
       </header>
 
@@ -333,6 +254,8 @@ export function BottomNav() {
         inert={hideOnMobile}
         aria-hidden={hideOnMobile || undefined}
         data-hidden={hideOnMobile ? "" : undefined}
+        // Como Instagram: al scrollear hacia abajo se achica (solo íconos, centrada); al subir vuelve a su tamaño.
+        data-compact={!isVisible ? "" : undefined}
         data-moving={isPillMoving ? "" : undefined}
         data-idle={activeMobileIndex < 0 ? "" : undefined}
         className="root-nav"

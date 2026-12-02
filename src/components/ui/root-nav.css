@@ -79,10 +79,9 @@
   isolation: isolate;
 
   /* Root: por encima del contenido; capa propia en la transición de pantalla (queda quieta mientras la pantalla se
-     desliza, ver globals.css); se esconde hacia abajo en las pantallas internas. */
+     desliza, ver globals.css). */
   z-index: 60;
   view-transition-name: root-bottom-nav;
-  transition: translate 200ms ease-out, opacity 200ms ease-out;
 }
 
 /* Root: pantallas internas (detalle de evento, chat, etc.): la barra baja y se va. */
@@ -90,6 +89,35 @@
   translate: 0 8rem;
   opacity: 0;
   pointer-events: none;
+}
+
+/* Root: como Instagram, al scrollear hacia abajo la barra se achica: 56px de alto, centrada, con slots de 58px y solo
+   los íconos; al subir (o volver arriba) recupera el tamaño del diseño. La píldora acompaña porque mide en %. */
+.root-nav {
+  --root-nav-compact-w: calc(4 * 58px + 2 * var(--root-nav-pad));
+  transition: translate 200ms ease-out, opacity 200ms ease-out,
+    left 380ms var(--root-spring), right 380ms var(--root-spring), height 280ms ease-out;
+}
+.root-nav[data-compact] {
+  left: calc(50% - var(--root-nav-compact-w) / 2);
+  right: calc(50% - var(--root-nav-compact-w) / 2);
+  height: 56px;
+}
+.root-nav__item span {
+  max-height: var(--root-label-line);
+  transition: opacity 160ms ease, max-height 280ms ease-out;
+}
+.root-nav[data-compact] .root-nav__item {
+  height: 44px;
+  gap: 0;
+}
+.root-nav[data-compact] .root-nav__item span {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+}
+.root-nav[data-compact] .root-nav__pill::before {
+  inset: 6px 3px;
 }
 
 /* Root: en desktop navega la cápsula de arriba. */
@@ -202,8 +230,9 @@
     scale: 1;
     transition: none;
   }
-  /* Root: al esconderse en pantallas internas solo se desvanece. */
-  .root-nav {
+  /* Root: al esconderse en pantallas internas solo se desvanece; al achicarse cambia de tamaño sin animación. */
+  .root-nav,
+  .root-nav__item span {
     transition: opacity 200ms ease-out;
   }
   .root-nav[data-hidden] {
@@ -250,6 +279,254 @@
 }
 @media (prefers-reduced-transparency: reduce) {
   ::view-transition-group(root-bottom-nav) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ── Escritorio: cápsula de arriba con el mismo material ───────────────────────────────────────────────────────
+   Mismo vidrio, borde de luz, píldora, colores y movimiento que la barra de abajo; cambian solo la forma (barra
+   ancha de 56px con logo, pestañas en fila y acciones) y el tamaño de íconos y etiquetas, pensado para mouse. */
+.root-topnav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  max-width: 56rem;
+  height: 56px;
+  padding: 0 8px 0 20px;
+  border-radius: var(--root-radius-pill);
+  background: var(--root-glass-gloss), var(--root-glass-tint);
+  -webkit-backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
+    brightness(var(--root-glass-brightness));
+  backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
+    brightness(var(--root-glass-brightness));
+  box-shadow: var(--root-glass-edges), var(--root-glass-shadow);
+  isolation: isolate;
+  user-select: none;
+  view-transition-name: root-top-nav;
+}
+
+.root-topnav__logo {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 4px;
+  color: #fff;
+  border-radius: var(--root-radius-pill);
+  transition: opacity var(--root-dur-color) ease;
+}
+.root-topnav__logo:hover {
+  opacity: 0.85;
+}
+
+/* Pestañas: 3 slots iguales; la píldora ocupa uno y se desliza con el mismo spring. */
+.root-topnav__tabs {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 136px);
+  height: 44px;
+}
+.root-topnav__tabs .root-nav__pill {
+  left: 0;
+  width: calc(100% / 3);
+}
+.root-topnav__tabs .root-nav__pill::before {
+  inset: 0 var(--root-pill-inset-x);
+}
+.root-topnav__tabs[data-moving] .root-nav__pill {
+  scale: 1.14 0.92;
+  transition: translate var(--root-dur-pill) var(--root-spring),
+    scale var(--root-dur-stretch) ease-out;
+}
+.root-topnav__tabs[data-idle] .root-nav__pill {
+  opacity: 0;
+}
+
+.root-topnav__item {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  color: var(--root-label-idle);
+  font: 500 13px / 16px var(--root-font);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-decoration: none;
+  text-shadow: var(--root-label-halo);
+  border-radius: var(--root-radius-pill);
+  transition: color var(--root-dur-color) ease;
+}
+.root-topnav__item svg {
+  width: 20px;
+  height: 20px;
+  filter: var(--root-vibrancy-halo);
+}
+.root-topnav__item:hover {
+  color: #fff;
+}
+.root-topnav__item[aria-current="page"] {
+  color: var(--root-lime);
+  font-weight: 600;
+}
+
+/* Acciones: botones redondos con el mismo vidrio blanco de la píldora. */
+.root-topnav__actions {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.root-topnav__btn,
+.root-topnav__chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  color: var(--root-label-idle);
+  background: var(--root-pill-bg);
+  box-shadow: var(--root-pill-edges);
+  border-radius: var(--root-radius-pill);
+  text-decoration: none;
+  transition: color var(--root-dur-color) ease, background-color var(--root-dur-color) ease;
+}
+.root-topnav__btn {
+  width: 40px;
+}
+.root-topnav__btn svg {
+  width: 18px;
+  height: 18px;
+}
+.root-topnav__chip {
+  gap: 8px;
+  padding: 0 14px 0 6px;
+  font: 600 12px / 16px var(--root-font);
+}
+.root-topnav__btn:hover,
+.root-topnav__chip:hover {
+  color: #fff;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.root-topnav__btn[aria-current="page"],
+.root-topnav__chip[aria-current="page"] {
+  color: var(--root-lime);
+}
+.root-topnav__avatar {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 999px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.root-topnav__chip[aria-current="page"] .root-topnav__avatar {
+  box-shadow: 0 0 0 1.5px var(--root-lime);
+}
+.root-topnav__avatar--letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #2a2b31;
+  color: #fff;
+  font: 800 11px / 1 var(--root-font);
+}
+.root-topnav__chip-label {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.root-topnav__login {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px 0 12px;
+  border-radius: var(--root-radius-pill);
+  background: var(--root-lime);
+  color: var(--root-glyph-cutout);
+  font: 700 13px / 16px var(--root-font);
+  text-decoration: none;
+  transition: filter var(--root-dur-color) ease;
+}
+.root-topnav__login:hover {
+  filter: brightness(1.05);
+}
+.root-topnav__login svg {
+  width: 18px;
+  height: 18px;
+}
+
+.root-topnav__logo:focus-visible,
+.root-topnav__item:focus-visible,
+.root-topnav__btn:focus-visible,
+.root-topnav__chip:focus-visible,
+.root-topnav__login:focus-visible {
+  outline: 2px solid var(--root-lime);
+  outline-offset: 2px;
+}
+.root-topnav__item:focus-visible {
+  outline-offset: -4px;
+}
+
+/* Transición entre pantallas: igual que la barra de abajo, el vidrio lo pone la capa de la transición. */
+::view-transition-group(root-top-nav) {
+  border-radius: var(--root-radius-pill);
+  -webkit-backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
+    brightness(var(--root-glass-brightness));
+  backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
+    brightness(var(--root-glass-brightness));
+}
+:root:active-view-transition .root-topnav {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .root-topnav {
+    background: var(--root-solid-bg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root-topnav__tabs .root-nav__pill,
+  .root-topnav__tabs[data-moving] .root-nav__pill {
+    scale: 1;
+    transition: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .root-topnav {
+    background: var(--root-solid-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), var(--root-glass-shadow);
+  }
+  .root-topnav .root-nav__rim {
+    display: none;
+  }
+  .root-topnav__tabs .root-nav__pill::before,
+  .root-topnav__btn,
+  .root-topnav__chip {
+    background: var(--root-pill-solid-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  .root-topnav__item {
+    text-shadow: none;
+  }
+  .root-topnav__item svg {
+    filter: none;
+  }
+  ::view-transition-group(root-top-nav) {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

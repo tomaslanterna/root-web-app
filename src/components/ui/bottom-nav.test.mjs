@@ -36,3 +36,20 @@ test("reduced motion and reduced transparency are handled", () => {
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.root-nav__pill,\s*\.root-nav\[data-moving\] \.root-nav__pill \{\s*scale: 1;\s*transition: none;/);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{\s*\.root-nav \{\s*background: var\(--root-solid-bg\);/);
 });
+
+test("the desktop capsule uses the same glass, order and sliding pill", () => {
+  assert.match(nav, /const desktopCenterItems = NAV_ITEMS\.filter\(\(item\) => item\.label !== "Perfil"\);/);
+  assert.match(nav, /className="root-topnav pointer-events-auto"/);
+  assert.match(nav, /"--i": desktopPillIndex/);
+  assert.match(nav, /className="root-topnav__item"/);
+  assert.match(css, /\.root-topnav \{[\s\S]*?background: var\(--root-glass-gloss\), var\(--root-glass-tint\);/);
+  assert.match(css, /\.root-topnav__tabs\[data-moving\] \.root-nav__pill \{\s*scale: 1\.14 0\.92;/);
+});
+
+test("like Instagram, the mobile bar shrinks while scrolling down and grows back when scrolling up", () => {
+  assert.match(nav, /if \(delta > 8\) \{\s*setIsVisible\(false\);/);
+  assert.match(nav, /else if \(delta < -8\) \{\s*setIsVisible\(true\);/);
+  assert.match(nav, /data-compact=\{!isVisible \? "" : undefined\}/);
+  assert.match(css, /\.root-nav\[data-compact\] \{\s*left: calc\(50% - var\(--root-nav-compact-w\) \/ 2\);/);
+  assert.match(css, /\.root-nav\[data-compact\] \.root-nav__item span \{\s*max-height: 0;\s*opacity: 0;/);
+});
