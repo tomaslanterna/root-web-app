@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { Loader2 } from "lucide-react";
+import { Loader2, LifeBuoy } from "lucide-react";
 import { GoogleLogin, CredentialResponse } from "@react-oauth/google";
 import { useLogin } from "@/hooks/useLogin";
 import Image from "next/image";
@@ -136,9 +136,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex flex-col md:flex-row min-h-[100dvh] bg-bg text-ink relative overflow-hidden">
-      {/* Columna de imagen: solo desktop */}
-      <div className="hidden md:block md:w-1/2 relative bg-black">
+    <div className="flex flex-col md:flex-row md:gap-10 lg:gap-16 max-md:min-h-[100dvh] md:h-[calc(100dvh-7.5rem)] md:min-h-[540px] md:mb-6 bg-bg text-ink relative overflow-hidden">
+      {/* Columna de imagen: solo desktop. Entra entera en el alto de la pantalla (debajo de la barra flotante). */}
+      <div className="hidden md:block md:w-1/2 relative bg-black rounded-card overflow-hidden">
         <Image
           fill
           unoptimized
@@ -147,8 +147,8 @@ export default function LoginPage() {
           className="w-full h-full object-cover opacity-60"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-transparent to-bg" />
-        <div className="absolute bottom-12 left-12 right-12 z-20">
-          <h2 className="font-display text-5xl text-ink mb-3">
+        <div className="absolute bottom-10 left-10 right-10 z-20">
+          <h2 className="font-display text-4xl lg:text-5xl text-ink mb-3">
             La escena <span className="text-accent">electrónica</span> en tus manos
           </h2>
           <p className="text-ink-2 text-base max-w-md">
@@ -158,117 +158,129 @@ export default function LoginPage() {
       </div>
 
       {/* Formulario */}
-      <div className="flex-1 md:w-1/2 flex flex-col justify-center px-6 md:px-12 pt-[calc(5.5rem+var(--root-safe-top))] md:pt-0 pb-[var(--root-mobile-nav-clearance)] md:pb-0 animate-fade-in max-w-md mx-auto w-full">
-        <div className="flex flex-col gap-3.5">
-          <h1 className="m-0">
-            <RootLogo size={56} />
-          </h1>
-          <p className="text-base leading-normal text-ink-2">
-            La red de la música electrónica. Encontrá la fiesta, armá tu crew, salí.
-          </p>
-        </div>
-
-        {showDeletedNotice && (
-          <p role="status" className="mt-6 mb-0 p-3.5 rounded-control border border-line-strong bg-surface text-sm text-ink">
-            Tu cuenta fue eliminada.
-          </p>
-        )}
-
-        <div className="mt-8 flex flex-col gap-3 [&>div]:w-full [&>div>div]:!w-full [&>div>div]:!flex [&>div>div]:!justify-center [&>div>div>iframe]:!max-w-full">
-          <AppleSignInButton onError={setError} />
-          <GoogleAuthWrapper
-            onSuccess={googleAuthMutate}
-            onError={handleGoogleError}
-            handleGoogleSuccess={handleGoogleSuccess}
-          />
-        </div>
-
-        <div className="my-6 flex items-center gap-3">
-          <span className="flex-1 h-px bg-white/10" />
-          <span className="label-mono text-ink-3">o con tu email</span>
-          <span className="flex-1 h-px bg-white/10" />
-        </div>
-
-        <form onSubmit={handleLogin} className="flex flex-col gap-4" noValidate>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="login-email" className="text-sm font-semibold">
-              Email
-            </label>
-            <input
-              id="login-email"
-              name="email"
-              autoComplete="username"
-              required
-              type="email"
-              placeholder="vos@ejemplo.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="h-[52px] px-3.5 rounded-control bg-surface border border-line-strong text-base text-ink placeholder:text-ink-3 focus:outline-none focus:border-accent focus:border-[1.5px] transition-colors"
-            />
+      {/* En desktop la columna scrollea sola si la ventana es baja; my-auto centra sin cortar arriba ni abajo. */}
+      <div className="flex-1 md:w-1/2 flex flex-col md:overflow-y-auto px-6 md:px-2 pt-[calc(5.5rem+var(--root-safe-top))] md:pt-0 pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-0 animate-fade-in">
+        <div className="w-full max-w-md mx-auto md:my-auto md:py-2">
+          <div className="flex flex-col gap-3.5">
+            <h1 className="m-0">
+              <RootLogo size={56} />
+            </h1>
+            {/* En desktop esta frase ya la dice la imagen de al lado; se oculta para que todo entre sin scroll. */}
+            <p className="md:hidden text-base leading-normal text-ink-2">
+              La red de la música electrónica. Encontrá la fiesta, armá tu crew, salí.
+            </p>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <div className="flex justify-between items-baseline">
-              <label htmlFor="login-password" className="text-sm font-semibold">
-                Contraseña
-              </label>
-              <Link
-                href="/forgot-password"
-                className="text-sm font-medium text-accent hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-accent rounded"
-              >
-                ¿La olvidaste?
-              </Link>
-            </div>
-            <PasswordInput
-              id="login-password"
-              name="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={event => setPassword(event.target.value)}
-            />
-          </div>
-
-          {error && (
-            <p role="alert" className="text-danger text-sm animate-fade-in">
-              {error}
+          {showDeletedNotice && (
+            <p role="status" className="mt-6 mb-0 p-3.5 rounded-control border border-line-strong bg-surface text-sm text-ink">
+              Tu cuenta fue eliminada.
             </p>
           )}
 
-          <Button
-            type="submit"
-            variant="primary"
-            size="full"
-            disabled={isLoading}
-            className="mt-2 h-[52px] text-base"
-          >
-            {isLoading ? (
-              <Loader2 size={20} className="animate-spin" aria-label="Ingresando" />
-            ) : (
-              "Iniciar sesión"
+          <div className="mt-8 md:mt-5 flex flex-col gap-3 [&>div]:w-full [&>div>div]:!w-full [&>div>div]:!flex [&>div>div]:!justify-center [&>div>div>iframe]:!max-w-full">
+            <AppleSignInButton onError={setError} />
+            <GoogleAuthWrapper
+              onSuccess={googleAuthMutate}
+              onError={handleGoogleError}
+              handleGoogleSuccess={handleGoogleSuccess}
+            />
+          </div>
+
+          <div className="my-6 md:my-4 flex items-center gap-3">
+            <span className="flex-1 h-px bg-white/10" />
+            <span className="label-mono text-ink-3">o con tu email</span>
+            <span className="flex-1 h-px bg-white/10" />
+          </div>
+
+          <form onSubmit={handleLogin} className="flex flex-col gap-4 md:gap-3" noValidate>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="login-email" className="text-sm font-semibold">
+                Email
+              </label>
+              <input
+                id="login-email"
+                name="email"
+                autoComplete="username"
+                required
+                type="email"
+                placeholder="vos@ejemplo.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-[52px] px-3.5 rounded-control bg-surface border border-line-strong text-base text-ink placeholder:text-ink-3 focus:outline-none focus:border-accent focus:border-[1.5px] transition-colors"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <div className="flex justify-between items-baseline">
+                <label htmlFor="login-password" className="text-sm font-semibold">
+                  Contraseña
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-sm font-medium text-accent hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-accent rounded"
+                >
+                  ¿La olvidaste?
+                </Link>
+              </div>
+              <PasswordInput
+                id="login-password"
+                name="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={event => setPassword(event.target.value)}
+              />
+            </div>
+
+            {error && (
+              <p role="alert" className="text-danger text-sm animate-fade-in">
+                {error}
+              </p>
             )}
-          </Button>
-        </form>
 
-        <p className="mt-5 text-center text-[15px] text-ink-2">
-          ¿No tenés cuenta?{" "}
-          <Link
-            href="/register"
-            className="font-semibold text-accent hover:text-accent-hover"
-          >
-            Creá una
-          </Link>
-        </p>
+            <Button
+              type="submit"
+              variant="primary"
+              size="full"
+              disabled={isLoading}
+              className="mt-2 md:mt-1 h-[52px] text-base"
+            >
+              {isLoading ? (
+                <Loader2 size={20} className="animate-spin" aria-label="Ingresando" />
+              ) : (
+                "Iniciar sesión"
+              )}
+            </Button>
+          </form>
 
-        <p className="mt-3 text-center text-[13px] text-ink-3">
-          ¿Problemas para entrar? Escribinos a{" "}
-          <a
-            href={`mailto:${SUPPORT_EMAIL}`}
-            className="font-semibold text-ink-2 underline-offset-2 hover:underline hover:text-accent"
-          >
-            {SUPPORT_EMAIL}
-          </a>
-        </p>
+          <p className="mt-5 md:mt-4 mb-0 text-center text-[15px] text-ink-2">
+            ¿No tenés cuenta?{" "}
+            <Link
+              href="/register"
+              className="font-semibold text-accent hover:text-accent-hover"
+            >
+              Creá una
+            </Link>
+          </p>
+
+          {/* Soporte: pie aparte, separado del flujo de ingreso */}
+          <footer className="mt-8 pt-5 md:mt-4 md:pt-3 border-t border-line">
+            <a
+              href={`mailto:${SUPPORT_EMAIL}`}
+              className="group flex items-center gap-3 rounded-control px-1 py-1 focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span className="size-9 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center text-ink-3 group-hover:text-accent transition-colors">
+                <LifeBuoy className="size-[18px]" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex flex-col leading-tight">
+                <span className="text-xs text-ink-3">¿Problemas para entrar? Escribinos</span>
+                <span className="text-sm font-medium text-ink-2 truncate group-hover:text-accent transition-colors">
+                  {SUPPORT_EMAIL}
+                </span>
+              </span>
+            </a>
+          </footer>
+        </div>
       </div>
     </div>
   );
