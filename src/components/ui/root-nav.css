@@ -1,0 +1,235 @@
+/* Barra inferior mobile (Liquid Glass oscuro). Los valores vienen del diseño y son definitivos: no cambiarlos.
+   Agregados del proyecto, marcados con "Root:": z-index, capa propia en la transición de pantalla, ocultar en
+   pantallas internas y en desktop, pestaña sin selección y safe area vía --root-safe-bottom (en Android
+   Capacitor la da como variable y no por env(); en iOS es el mismo env(safe-area-inset-bottom)).
+   El espacio que deja cada pantalla abajo sale de --root-mobile-nav-clearance (globals.css), con este mismo alto. */
+
+:root {
+  /* Material: Liquid Glass (oscuro) */
+  --root-glass-tint: rgba(14, 14, 18, 0.48);
+  --root-glass-blur: 20px;
+  --root-glass-saturate: 125%; /* más evita el vidrio turbio sobre lima/naranja */
+  --root-glass-brightness: 0.48;
+  --root-glass-edges: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.08),
+    inset 0 0 14px rgba(255, 255, 255, 0.05);
+  --root-glass-shadow: 0 8px 40px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25);
+  --root-glass-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 45%,
+    transparent 60%, rgba(255, 255, 255, 0.03));
+  --root-rim: linear-gradient(135deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.1) 22%,
+    rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.08) 78%, rgba(255, 255, 255, 0.3));
+  --root-solid-bg: #141419;
+
+  /* Píldora de selección */
+  --root-pill-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.07));
+  --root-pill-filter: saturate(110%); /* sin brillo extra: el lima activo mantiene 7:1 */
+  --root-pill-edges: inset 0 0.5px 0 rgba(255, 255, 255, 0.4),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.1),
+    0 2px 10px rgba(0, 0, 0, 0.18);
+  --root-pill-solid-bg: #2a2b31;
+
+  /* Color y tipografía */
+  --root-lime: #d4f53c;
+  --root-label-idle: rgba(235, 235, 245, 0.9);
+  --root-glyph-cutout: #0e0e12; /* detalles internos de los íconos rellenos */
+  --root-vibrancy-halo: drop-shadow(0 0 5px rgba(0, 0, 0, 0.45));
+  --root-label-halo: 0 0 6px rgba(0, 0, 0, 0.5);
+  --root-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  --root-label-size: 10px;
+  --root-label-line: 12px;
+
+  /* Forma */
+  --root-nav-h: 68px;
+  --root-nav-inset: 14px;
+  --root-nav-pad: 6px;
+  --root-radius-pill: 999px;
+  --root-pill-inset-x: 3.75px; /* píldora = slot - 7,5 px (80 px en 390 pt) */
+  --root-pill-inset-y: 6px; /* 56 px de alto */
+  --root-icon-size: 24px;
+
+  /* Movimiento */
+  --root-spring: linear(0, 0.063 2.4%, 0.239 5.2%, 0.481 8.5%, 0.71 12%, 0.894 16%, 1.01 20.5%, 1.064 25%, 1.075 29.5%, 1.058 35%, 1.024 42%, 0.998 50%, 0.991 58%, 0.997 70%, 1);
+  --root-spring-fallback: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --root-squash: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --root-dur-pill: 560ms;
+  --root-dur-stretch: 160ms;
+  --root-dur-squash: 240ms;
+  --root-dur-color: 200ms;
+}
+
+.root-nav {
+  position: fixed;
+  left: var(--root-nav-inset);
+  right: var(--root-nav-inset);
+  /* requiere viewport-fit=cover; 28px en iPhone con Face ID */
+  bottom: max(var(--root-nav-inset), calc(var(--root-safe-bottom) - 6px));
+  height: var(--root-nav-h);
+  padding: 0 var(--root-nav-pad);
+  display: flex;
+  align-items: center;
+  border-radius: var(--root-radius-pill);
+  background: var(--root-glass-gloss), var(--root-glass-tint);
+  -webkit-backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
+    brightness(var(--root-glass-brightness));
+  backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
+    brightness(var(--root-glass-brightness));
+  box-shadow: var(--root-glass-edges), var(--root-glass-shadow);
+  isolation: isolate;
+
+  /* Root: por encima del contenido; capa propia en la transición de pantalla (queda quieta mientras la pantalla se
+     desliza, ver globals.css); se esconde hacia abajo en las pantallas internas. */
+  z-index: 60;
+  view-transition-name: root-bottom-nav;
+  transition: translate 200ms ease-out, opacity 200ms ease-out;
+}
+
+/* Root: pantallas internas (detalle de evento, chat, etc.): la barra baja y se va. */
+.root-nav[data-hidden] {
+  translate: 0 8rem;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Root: en desktop navega la cápsula de arriba. */
+@media (min-width: 768px) {
+  .root-nav {
+    display: none;
+  }
+}
+
+/* Borde de luz: anillo de 1px, brillo arriba-izquierda y reflejo abajo-derecha */
+.root-nav__rim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--root-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* La píldora ocupa un slot exacto: translate en % = un slot por pestaña */
+.root-nav__pill {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: var(--root-nav-pad);
+  width: calc((100% - 2 * var(--root-nav-pad)) / 4);
+  pointer-events: none;
+  translate: calc(var(--i, 0) * 100%) 0;
+  transition: translate var(--root-dur-pill) var(--root-spring),
+    scale var(--root-dur-squash) var(--root-squash);
+}
+.root-nav__pill::before {
+  content: "";
+  position: absolute;
+  inset: var(--root-pill-inset-y) var(--root-pill-inset-x);
+  border-radius: var(--root-radius-pill);
+  background: var(--root-pill-bg);
+  -webkit-backdrop-filter: var(--root-pill-filter);
+  backdrop-filter: var(--root-pill-filter);
+  box-shadow: var(--root-pill-edges);
+}
+.root-nav[data-moving] .root-nav__pill {
+  scale: 1.14 0.92;
+  transition: translate var(--root-dur-pill) var(--root-spring),
+    scale var(--root-dur-stretch) ease-out;
+}
+
+/* Root: en una pantalla que no es de ninguna pestaña (mensajes, ajustes…) no hay píldora. */
+.root-nav[data-idle] .root-nav__pill {
+  opacity: 0;
+}
+
+.root-nav__item {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 0;
+  min-width: 44px;
+  height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--root-label-idle);
+  font: 500 var(--root-label-size) / var(--root-label-line) var(--root-font);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-shadow: var(--root-label-halo);
+  transition: color var(--root-dur-color) ease;
+  -webkit-tap-highlight-color: transparent;
+  text-decoration: none; /* Root: son links del router */
+}
+.root-nav__item svg {
+  width: var(--root-icon-size);
+  height: var(--root-icon-size);
+  filter: var(--root-vibrancy-halo);
+}
+.root-nav__item[aria-current="page"] {
+  color: var(--root-lime);
+  font-weight: 600;
+}
+.root-nav__item:focus-visible {
+  outline: 2px solid var(--root-lime);
+  outline-offset: -4px;
+  border-radius: var(--root-radius-pill);
+}
+
+@supports not (translate: 1px) {
+  .root-nav__pill {
+    transform: translateX(calc(var(--i, 0) * 100%));
+    transition: transform var(--root-dur-pill) var(--root-spring-fallback);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .root-nav {
+    background: var(--root-solid-bg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .root-nav__pill,
+  .root-nav[data-moving] .root-nav__pill {
+    scale: 1;
+    transition: none;
+  }
+  /* Root: al esconderse en pantallas internas solo se desvanece. */
+  .root-nav {
+    transition: opacity 200ms ease-out;
+  }
+  .root-nav[data-hidden] {
+    translate: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .root-nav {
+    background: var(--root-solid-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), var(--root-glass-shadow);
+  }
+  .root-nav__rim {
+    display: none;
+  }
+  .root-nav__pill::before {
+    background: var(--root-pill-solid-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  .root-nav__item {
+    text-shadow: none;
+  }
+  .root-nav__item svg {
+    filter: none;
+  }
+}

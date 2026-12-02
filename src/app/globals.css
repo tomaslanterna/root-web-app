@@ -149,15 +149,12 @@ main[data-pop-enter] { animation: pop-enter 280ms cubic-bezier(0.22, 0.61, 0.36,
   /* Capacitor 8 supplies these on Android; browsers/iOS use their native env(). */
   --root-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --root-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
-  --root-mobile-nav-height: 4rem;
-  --root-mobile-nav-bottom: calc(1rem + var(--root-safe-bottom));
+  /* Lugar que ocupa la barra inferior mobile (components/ui/root-nav.css): 68px de alto, a 14px del borde o
+     safe area - 6px (28px en iPhone con Face ID). Cada pantalla deja abajo --root-mobile-nav-clearance (+ su margen)
+     para que el último elemento no quede tapado; el contenido igual pasa por detrás del vidrio al scrollear. */
+  --root-mobile-nav-height: 68px;
+  --root-mobile-nav-bottom: max(14px, calc(var(--root-safe-bottom) - 6px));
   --root-mobile-nav-clearance: calc(var(--root-mobile-nav-height) + var(--root-mobile-nav-bottom));
-}
-
-/* En iOS la barra se ubica a la distancia nativa de la safe area (34px en iPhone con Face ID / Dynamic Island, igual que Instagram) */
-.platform-ios {
-  --root-mobile-nav-bottom: max(0.75rem, var(--root-safe-bottom));
-  --root-mobile-nav-clearance: calc(var(--root-mobile-nav-height) + var(--root-mobile-nav-bottom) + 0.5rem);
 }
 
 /* Desktop: el layout reserva 6rem arriba para la barra flotante. Las pantallas de alto completo
@@ -169,13 +166,6 @@ main[data-pop-enter] { animation: pop-enter 280ms cubic-bezier(0.22, 0.61, 0.36,
   }
   main .h-\[100dvh\] {
     height: calc(100dvh - 6rem);
-  }
-}
-
-@supports (-webkit-touch-callout: none) {
-  :root:not(.platform-android) {
-    --root-mobile-nav-bottom: max(0.75rem, var(--root-safe-bottom));
-    --root-mobile-nav-clearance: calc(var(--root-mobile-nav-height) + var(--root-mobile-nav-bottom) + 0.5rem);
   }
 }
 

@@ -12,21 +12,36 @@ import {
 } from "lucide-react";
 import { RootLogo } from "@/components/ui/RootLogo";
 import { DiscoBallIcon } from "@/components/ui/DancerIcon";
-import { cn, isValidImageUrl } from "@/lib/utils";
+import {
+  CalendarFillIcon,
+  CalendarIcon,
+  GlobeFillIcon,
+  GlobeIcon,
+  PeopleFillIcon,
+  PeopleIcon,
+  PersonCircleFillIcon,
+  PersonCircleIcon,
+} from "@/components/ui/RootNavIcons";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
-import { Capacitor } from "@capacitor/core";
 import { setNavDirection } from "@/lib/navDirection";
+import "./root-nav.css";
 
 const subscribeMounted = () => () => {};
 
+// Barra inferior mobile, en el orden del diseño (el mismo que usa TabSwipe para el gesto lateral).
+// Icon es la versión de línea (inactiva) e IconFill la rellena (activa).
 const NAV_ITEMS = [
-  { label: "Eventos", href: "/events", icon: Calendar },
-  { label: "Crews", href: "/match", icon: DiscoBallIcon },
-  { label: "Comunidades", href: "/communities", icon: Users },
-  { label: "Perfil", href: "/profile", icon: User },
+  { label: "Eventos", href: "/events", Icon: CalendarIcon, IconFill: CalendarFillIcon },
+  { label: "Comunidades", href: "/communities", Icon: GlobeIcon, IconFill: GlobeFillIcon },
+  { label: "Crews", href: "/match", Icon: PeopleIcon, IconFill: PeopleFillIcon },
+  { label: "Perfil", href: "/profile", Icon: PersonCircleIcon, IconFill: PersonCircleFillIcon },
 ];
+
+// Lo que dura el estiramiento de la píldora al despegar (el CSS lo anima en --root-dur-stretch).
+const PILL_STRETCH_MS = 150;
 
 export function BottomNav() {
   const router = useRouter();
@@ -38,13 +53,6 @@ export function BottomNav() {
   const [isMenuOpen] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
   const lastScrollY = useRef(0);
-
-  const isIOS =
-    typeof window !== "undefined" &&
-    (Capacitor.getPlatform() === "ios" ||
-      document.documentElement.classList.contains("platform-ios") ||
-      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
   useEffect(() => {
     setIsVisible(true);
@@ -61,7 +69,7 @@ export function BottomNav() {
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
 
-      // Al inicio de la página (< 30px) siempre vuelve a su tamaño original
+      // Al inicio de la página (< 30px) la cápsula de desktop siempre se ve
       if (currentScrollY <= 30) {
         setIsVisible(true);
         lastScrollY.current = currentScrollY;
@@ -70,11 +78,11 @@ export function BottomNav() {
 
       const delta = currentScrollY - lastScrollY.current;
 
-      // Hacia abajo: se oculta el header flotante de desktop y el dock móvil se achica
+      // Hacia abajo: se oculta el header flotante de desktop
       if (delta > 8) {
         setIsVisible(false);
       }
-      // Hacia arriba: vuelven a su tamaño real
+      // Hacia arriba: vuelve a aparecer
       else if (delta < -8) {
         setIsVisible(true);
       }
@@ -114,8 +122,6 @@ export function BottomNav() {
     pathname.startsWith("/chat/") ||
     searchParams.get("from") === "search";
 
-  if (!mounted || isAuthOrOnboarding) return null;
-
   const isItemActive = (href: string) => {
     if (href === "/events" && (pathname === "/" || pathname === "/events"))
       return true;
@@ -126,9 +132,6 @@ export function BottomNav() {
 
   const isProfileActive = pathname.startsWith("/profile");
 
-  // Como Instagram: al scrollear hacia abajo el dock se achica; al subir recupera su tamaño.
-  const isCompact = !isVisible;
-
   // Items para la cápsula flotante de escritorio
   // Crews y Comunidades se ven siempre: sin sesión abren una pantalla que pide cuenta (AccountRequiredScreen).
   const desktopCenterItems = [
@@ -137,7 +140,7 @@ export function BottomNav() {
     { label: "Comunidades", href: "/communities", icon: Users },
   ];
 
-  // Items para el dock móvil (abajo). Sin sesión, Perfil pasa a ser Ingresar.
+  // Items de la barra inferior mobile. Sin sesión, Perfil pasa a ser Ingresar.
   const visibleMobileItems = NAV_ITEMS.map((item) => {
     if (item.label === "Perfil") {
       if (user?.username) {
@@ -153,6 +156,28 @@ export function BottomNav() {
     (item) =>
       isItemActive(item.href) || (item.href.startsWith("/profile") && isProfileActive),
   );
+
+  // La píldora de selección se desliza a la pestaña activa (--i en root-nav.css) y se estira al despegar. Se mira el
+  // cambio de pestaña y no el toque, así también se mueve con el gesto lateral, el botón atrás y los links internos.
+  // En pantallas que no son de ninguna pestaña la píldora se esconde y queda donde estaba.
+  const [pillIndex, setPillIndex] = useState(Math.max(0, activeMobileIndex));
+  const [shownActiveIndex, setShownActiveIndex] = useState(activeMobileIndex);
+  const [isPillMoving, setIsPillMoving] = useState(false);
+  if (activeMobileIndex !== shownActiveIndex) {
+    setShownActiveIndex(activeMobileIndex);
+    if (activeMobileIndex >= 0) {
+      if (activeMobileIndex !== pillIndex) setIsPillMoving(true);
+      setPillIndex(activeMobileIndex);
+    }
+  }
+
+  useEffect(() => {
+    if (!isPillMoving) return;
+    const timer = setTimeout(() => setIsPillMoving(false), PILL_STRETCH_MS);
+    return () => clearTimeout(timer);
+  }, [isPillMoving]);
+
+  if (!mounted || isAuthOrOnboarding) return null;
 
   return (
     <>
@@ -299,79 +324,37 @@ export function BottomNav() {
         </div>
       </header>
 
-      {/* 2. Dock inferior móvil: icono + etiqueta, el activo con fondo lima suave */}
+      {/* 2. Barra inferior mobile: cápsula de vidrio (root-nav.css). Iconos de línea; la activa va rellena, en lima y
+          con la píldora de selección detrás. */}
       <nav
-        aria-label="Navegación principal móvil"
+        aria-label="Navegación principal"
         inert={hideOnMobile}
         aria-hidden={hideOnMobile || undefined}
-        // Capa propia en la transición de pantalla: la barra queda quieta mientras la pantalla se desliza.
-        style={{ viewTransitionName: "root-bottom-nav" }}
-        className={cn(
-          "fixed left-1/2 -translate-x-1/2 z-[60] w-full max-w-md px-4 flex justify-center transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-opacity md:hidden",
-          isIOS
-            ? "bottom-[max(0.75rem,var(--root-safe-bottom))]"
-            : "bottom-[var(--root-mobile-nav-bottom)]",
-          hideOnMobile
-            ? "translate-y-32 opacity-0 pointer-events-none"
-            : "translate-y-0",
-        )}
+        data-hidden={hideOnMobile ? "" : undefined}
+        data-moving={isPillMoving ? "" : undefined}
+        data-idle={activeMobileIndex < 0 ? "" : undefined}
+        className="root-nav"
+        style={{ "--i": pillIndex } as CSSProperties}
       >
-        <div
-          style={{ "--dock-items": visibleMobileItems.length } as CSSProperties}
-          className={cn(
-            "flex items-center justify-around gap-1 rounded-hero bg-[#15171B] border border-line px-1.5 transition-[width,height,box-shadow] duration-300 ease-out motion-reduce:transition-none",
-            isCompact
-              ? "h-12 w-[calc(var(--dock-items)*3.25rem+0.75rem)] shadow-[0_8px_20px_rgba(0,0,0,0.45)]"
-              : "h-16 w-full shadow-[0_12px_32px_rgba(0,0,0,0.5)]",
-          )}
-        >
-          {visibleMobileItems.map((item, index) => {
-            const isActive =
-              pathname === item.href ||
-              (item.href !== "/" && pathname.startsWith(`${item.href}/`)) ||
-              (item.label === "Perfil" && isProfileActive);
-            const Icon = item.icon;
-            const showAvatar =
-              item.label === "Perfil" && isValidImageUrl(user?.avatarUrl);
+        <div className="root-nav__pill" aria-hidden="true" />
+        {visibleMobileItems.map((item, index) => {
+          const isActive = index === activeMobileIndex;
+          const Glyph = isActive ? item.IconFill : item.Icon;
 
-            return (
-              <Link
-                key={item.label}
-                href={item.href}
-                aria-label={item.label}
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => setNavDirection(index < activeMobileIndex ? "back" : "forward")}
-                className={cn(
-                  "flex-1 min-w-0 rounded-card flex items-center justify-center transition-[height,color,background-color] duration-300 motion-reduce:transition-none active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-accent",
-                  isCompact ? "h-9" : "h-12",
-                  isActive ? "bg-accent/10 text-ink" : "text-[#8A9099] hover:text-ink",
-                )}
-              >
-                {showAvatar ? (
-                  <img
-                    src={user!.avatarUrl!.trim()}
-                    alt=""
-                    className={cn(
-                      "rounded-full object-cover transition-[width,height] duration-300 motion-reduce:transition-none",
-                      isCompact ? "size-[22px]" : "size-[26px]",
-                      isActive ? "ring-2 ring-accent" : "ring-1 ring-white/20",
-                    )}
-                  />
-                ) : (
-                  <Icon
-                    aria-hidden="true"
-                    className={cn(
-                      "transition-[width,height] duration-300 motion-reduce:transition-none",
-                      isCompact ? "size-[22px]" : "size-[26px]",
-                      isActive && "text-accent",
-                    )}
-                    strokeWidth={2}
-                  />
-                )}
-              </Link>
-            );
-          })}
-        </div>
+          return (
+            <Link
+              key={item.label}
+              href={item.href}
+              aria-current={isActive ? "page" : undefined}
+              onClick={() => setNavDirection(index < activeMobileIndex ? "back" : "forward")}
+              className="root-nav__item"
+            >
+              <Glyph aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+        <div className="root-nav__rim" aria-hidden="true" />
       </nav>
 
       <QuickActionMenu
