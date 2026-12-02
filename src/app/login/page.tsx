@@ -13,6 +13,7 @@ import { Capacitor } from "@capacitor/core";
 import { GoogleSignIn } from "@capawesome/capacitor-google-sign-in";
 import { ACCOUNT_DELETED_PARAM } from "@/hooks/useAccountDeletion";
 import { AppleSignInButton } from "@/components/auth/AppleSignInButton";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
 interface GoogleAuthWrapperProps {
   onSuccess: (idToken: string) => void;
@@ -257,6 +258,16 @@ export default function LoginPage() {
           >
             Creá una
           </Link>
+        </p>
+
+        <p className="mt-3 text-center text-[13px] text-ink-3">
+          ¿Problemas para entrar? Escribinos a{" "}
+          <a
+            href={`mailto:${SUPPORT_EMAIL}`}
+            className="font-semibold text-ink-2 underline-offset-2 hover:underline hover:text-accent"
+          >
+            {SUPPORT_EMAIL}
+          </a>
         </p>
       </div>
     </div>
