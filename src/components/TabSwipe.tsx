@@ -17,7 +17,7 @@ export function TabSwipe() {
   const { user } = useAuth();
 
   const tabs = user?.username
-    ? ["/events", "/match", "/communities", `/profile/${user.username}`]
+    ? ["/events", "/communities", "/match", `/profile/${user.username}`]
     : ["/events", "/login"];
   const current = pathname === "/profile" && user ? tabs.length - 1 : tabs.indexOf(pathname);
   const onTab = current >= 0;
