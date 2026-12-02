@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef, use } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ShieldCheck, Ticket, Send, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
+import { ChevronLeft, ShieldCheck, Ticket, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
+import { MessageComposer } from "@/components/ui/MessageComposer";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { TransferDealSkeleton } from "@/components/transfers/TransferSkeletons";
 import { ChatMessagesSkeleton } from "@/components/chat/ChatSkeletons";
@@ -15,13 +16,13 @@ import { useChat, useVisibleMessageReceipts } from "@/hooks/useChat";
 export default function TransferDealRoomPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
   const { user } = useAuth();
-  
+
   const resolvedParams = use(params);
   const transferId = resolvedParams.id;
-  
+
   const [transfer, setTransfer] = useState<any>(null);
   const [isLoadingDeal, setIsLoadingDeal] = useState(true);
-  
+
   const [message, setMessage] = useState("");
   const chatAreaRef = useRef<HTMLDivElement>(null);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -55,7 +56,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
       const systemMessages = messages.filter(m => m.type === "system");
       if (systemMessages.length > 0) {
         const latestSystemMsg = systemMessages[systemMessages.length - 1];
-        
+
         if (latestSystemMsg.content === "TICKET_SENT" && transfer.status !== "TICKET_SENT") {
           setTransfer((prev: any) => ({ ...prev, status: "TICKET_SENT" }));
         } else if (latestSystemMsg.content === "PAID" && transfer.status !== "PAID") {
@@ -137,14 +138,14 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
           <button onClick={() => router.back()} className="p-2 -ml-2 rounded-full hover:bg-white/10 active:scale-95 transition-all">
             <ChevronLeft className="w-6 h-6" />
           </button>
-          
+
           <div className="flex flex-col items-center">
             <div className="flex items-center gap-1.5 text-indigo-400">
               <ShieldCheck className="w-4 h-4" />
               <h1 className="tech-label text-sm text-indigo-400">Sala de Trato Seguro</h1>
             </div>
           </div>
-          
+
           <div className="w-10"></div> {/* Spacer */}
         </div>
 
@@ -211,7 +212,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
               let iconColor = "text-indigo-400";
               let bgColor = "bg-indigo-500/10";
               let borderColor = "border-indigo-500/30";
-              
+
               switch (msg.content) {
                 case "TICKET_SENT":
                   title = "Entrada Enviada";
@@ -268,8 +269,8 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
               <div key={msg.id} data-message-id={msg.id} className={cn("flex w-full", isMe ? "justify-end" : "justify-start")}>
                 <div className={cn(
                   "max-w-[75%] rounded-2xl px-4 py-2.5 relative",
-                  isMe 
-                    ? "bg-[#D4FF00] text-black rounded-tr-sm" 
+                  isMe
+                    ? "bg-[#D4FF00] text-black rounded-tr-sm"
                     : "bg-[#14171F] border border-white/10 text-white rounded-tl-sm"
                 )}>
                   <p className="text-sm font-medium leading-snug">{msg.content}</p>
@@ -292,10 +293,10 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
         <div className="text-xs text-neutral-500">
           Status: {transfer.status} | Soy Vendedor: {isSeller ? "Sí" : "No"} | {user?.id}
         </div>
-        
+
         {/* Lógica dinámica de botones según el estado y si soy comprador o vendedor */}
         {(transfer.status === "NEGOTIATING" || transfer.status === "PAID") && isSeller && (
-          <button 
+          <button
             onClick={() => updateStatus("TICKET_SENT")}
             className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-indigo-600 active:scale-[0.98] transition-all shadow-lg shadow-indigo-500/20"
           >
@@ -305,7 +306,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
         )}
 
         {(transfer.status === "NEGOTIATING" || transfer.status === "TICKET_SENT") && !isSeller && (
-          <button 
+          <button
             onClick={handlePayTransfer}
             disabled={isPaying}
             className="w-full bg-[#009EE3] text-white font-black uppercase tracking-widest py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-[#008ACB] active:scale-[0.98] transition-all shadow-lg shadow-[#009EE3]/20 disabled:opacity-50"
@@ -316,23 +317,23 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
 
         {transfer.status === "TICKET_SENT" && !isSeller && (
           <div className="space-y-3">
-            <button 
+            <button
               onClick={() => setIsConfirming(!isConfirming)}
               className="w-full bg-[#D4FF00] text-black font-black uppercase tracking-widest py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-[#bce400] active:scale-[0.98] transition-all shadow-lg shadow-[#D4FF00]/20"
             >
               <Ticket className="w-5 h-5" />
               {isConfirming ? "Confirmar Ingreso Exitoso" : "Mostrar Mi Entrada"}
             </button>
-            
+
             {isConfirming && (
               <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                 <button 
+                 <button
                   onClick={() => updateStatus("COMPLETED")}
                   className="w-full bg-[#D4FF00] text-neutral-950 font-black uppercase tracking-widest py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-[#c2ea00] active:scale-[0.98] transition-all mb-2 shadow-[0_0_20px_rgba(212,255,0,0.25)]"
                  >
                    Sí, Ya Ingresé Bien
                  </button>
-                 <button 
+                 <button
                   onClick={() => updateStatus("DISPUTED")}
                   className="w-full bg-red-500/10 text-red-400 border border-red-500/20 font-bold text-xs uppercase tracking-wider py-3 rounded-xl flex items-center justify-center gap-2 hover:bg-red-500/20 active:scale-[0.98] transition-all"
                  >
@@ -358,25 +359,15 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
 
         {/* Chat Input (Oculto si el trato ya cerró o hay disputa) */}
         {transfer.status !== "AVAILABLE" && transfer.status !== "COMPLETED" && transfer.status !== "DISPUTED" && transfer.status !== "CANCELLED" && (
-          <div className="flex gap-2">
-            <div className="flex-1 bg-[#14171F] border border-white/10 rounded-full px-4 py-3 flex items-center gap-2">
-              <input
-                type="text"
-                placeholder="Escribe un mensaje..."
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                className="bg-transparent border-none outline-none text-sm w-full text-white placeholder:text-neutral-600"
-              />
-            </div>
-            <button 
-              onClick={handleSend}
-              disabled={!message.trim()}
-              className="bg-white/10 disabled:opacity-50 text-white p-3 rounded-full hover:bg-white/20 active:scale-95 transition-all"
-            >
-              <Send className="w-5 h-5 ml-0.5" />
-            </button>
-          </div>
+          <MessageComposer
+            value={message}
+            onChange={setMessage}
+            onSubmit={() => void handleSend()}
+            placeholder="Escribí un mensaje…"
+            label="Escribir mensaje"
+            sendLabel="Enviar mensaje"
+            maxLength={4000}
+          />
         )}
       </div>
     </div>
