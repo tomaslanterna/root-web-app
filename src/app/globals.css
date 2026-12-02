@@ -561,7 +561,7 @@ input[type="date"]::-webkit-date-and-time-value {
 
 
 /* ── Movimiento de la interfaz ──────────────────────────────────────────────────────────────────────
-   1. Cambio de pantalla: swipe lateral, como en una app nativa. Solo se mueve la pantalla
+   1. Cambio de pantalla: en mobile, swipe lateral como en una app nativa; en web, un fundido corto. Solo se mueve la pantalla
       (PageTransition, clase .page-slide); la barra de navegación tiene su propia capa (root-bottom-nav /
       root-top-nav) que queda quieta y por encima.
       Adelante: la nueva entra desde la derecha y la anterior se corre un poco a la izquierda.
@@ -617,6 +617,29 @@ html[data-nav-dir="back"]::view-transition-new(.page-slide) {
 ::view-transition-new(root-bottom-nav),
 ::view-transition-new(root-top-nav) {
   animation: none;
+}
+
+/* En web el swipe lateral no tiene sentido (no hay gesto ni pila de pantallas): la nueva aparece con un fundido corto. */
+@media (min-width: 768px) {
+  ::view-transition-old(.page-slide),
+  html[data-nav-dir="back"]::view-transition-old(.page-slide) {
+    animation: 120ms ease-out both root-page-fade-out;
+  }
+  ::view-transition-new(.page-slide),
+  html[data-nav-dir="back"]::view-transition-new(.page-slide) {
+    animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both root-page-fade-in;
+  }
+}
+@keyframes root-page-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes root-page-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 /* El gesto de volver (SwipeBack) ya anima la pantalla: no se suma otra transición encima. */

@@ -300,7 +300,7 @@ export default function UserProfilePage() {
   }
 
   const tabs = [
-    { id: "Posts", label: "Posts", icon: Grid3X3 },
+    { id: "Posts", label: "Publicaciones", icon: Grid3X3 },
     { id: "Insignias", label: "Insignias", icon: Award },
   ];
 
@@ -311,6 +311,32 @@ export default function UserProfilePage() {
     "size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent";
   const actionButton =
     "h-11 rounded-xl bg-surface-2 border border-line-strong text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-[#23272D] transition-colors focus-visible:outline-2 focus-visible:outline-accent";
+
+  const openDirectChat = async () => {
+    try {
+      const data = await usersApi.createDirectChat(profileUser.id);
+      router.push(`/chat/${data.id}`);
+    } catch (err) {
+      console.error("Error creating chat", err);
+    }
+  };
+
+  const followActions = (sizeClass: string) => (
+    <>
+      <Button
+        onClick={toggleFollow}
+        disabled={isFollowingLoading || isUnfollowingLoading}
+        variant={followStatus === "none" ? "primary" : "secondary"}
+        aria-pressed={followStatus !== "none"}
+        className={cn("rounded-xl text-sm", sizeClass)}
+      >
+        {followStatus === "following" ? "Siguiendo" : followStatus === "requested" ? "Solicitado" : "Seguir"}
+      </Button>
+      <button type="button" onClick={() => void openDirectChat()} className={cn(actionButton, sizeClass)}>
+        Mensaje
+      </button>
+    </>
+  );
 
   const shareProfile = async () => {
     const url = window.location.href;
@@ -329,9 +355,9 @@ export default function UserProfilePage() {
   };
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16 lg:flow-root">
+    <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
       <header className="sticky top-0 z-30 w-full bg-bg/95 backdrop-blur-md border-b border-line lg:static lg:border-b-0 lg:bg-transparent lg:backdrop-blur-none">
-        <div className="w-full max-w-3xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:max-w-none lg:px-0 lg:pt-2 lg:pb-6">
+        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:px-0 lg:pt-2 lg:pb-6">
         {/* Volver: en el perfil de otra persona siempre; en el propio solo si se llegó desde búsqueda o una comunidad
             (desde la barra de abajo es una pestaña raíz). */}
         {showBack && <SwipeBack onBack={handleProfileBack} />}
@@ -384,10 +410,10 @@ export default function UserProfilePage() {
         </div>
       </header>
 
-      <div className="w-full max-w-3xl mx-auto px-4 pt-5 flex items-center gap-[18px] lg:float-left lg:clear-left lg:w-[340px] lg:mx-0 lg:px-0 lg:flex-col lg:items-start lg:p-6 lg:rounded-hero lg:bg-surface lg:border lg:border-line">
+      <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-5 flex items-center gap-[18px] md:gap-10 md:pt-6 lg:px-0 lg:pt-4 lg:gap-0">
         <div
           className={cn(
-            "relative size-[88px] shrink-0 rounded-full overflow-hidden bg-surface-2 lg:size-[112px]",
+            "relative size-[88px] shrink-0 rounded-full overflow-hidden bg-surface-2 md:size-[128px] lg:size-[150px] lg:mx-[70px]",
             isMyProfile && "ring-2 ring-accent ring-offset-[3px] ring-offset-bg",
           )}
         >
@@ -397,19 +423,24 @@ export default function UserProfilePage() {
               alt=""
               fill
               priority
-              sizes="88px"
+              sizes="(min-width: 1024px) 150px, (min-width: 768px) 128px, 88px"
               className="object-cover"
             />
           ) : (
-            <span className="size-full flex items-center justify-center text-2xl font-semibold">
+            <span className="size-full flex items-center justify-center text-2xl font-semibold md:text-5xl">
               {profileUser.name?.charAt(0)}
             </span>
           )}
         </div>
 
-        <div className="min-w-0 flex flex-col gap-2">
+        <div className="min-w-0 flex-1 flex flex-col gap-2 md:gap-4">
           <div className="flex flex-col gap-1">
-            <h2 className="m-0 text-[22px] font-bold truncate">{profileUser.name}</h2>
+            <div className="flex min-w-0 items-center gap-5">
+              <h2 className="m-0 text-[22px] font-bold truncate md:text-2xl">{profileUser.name}</h2>
+              {!isMyProfile && !isBlocked && (
+                <div className="hidden shrink-0 md:flex gap-2">{followActions("h-9 px-6")}</div>
+              )}
+            </div>
             <span className="text-sm text-ink-2 truncate flex items-center gap-1">
               @{profileUser.username}
               {profileUser.isPrivate && <Lock className="size-3.5 shrink-0 text-ink-3" aria-label="Perfil privado" />}
@@ -423,7 +454,7 @@ export default function UserProfilePage() {
               )}
             </span>
           </div>
-          <div className="flex gap-[18px] text-sm text-ink-2">
+          <div className="flex gap-[18px] text-sm text-ink-2 md:gap-8 md:text-[15px]">
             {showContent ? (
               <>
                 <Link
@@ -451,35 +482,11 @@ export default function UserProfilePage() {
       </div>
 
       {!isMyProfile && !isBlocked && (
-        <div className="w-full max-w-3xl mx-auto px-4 pt-4 grid grid-cols-2 gap-2 lg:float-left lg:clear-left lg:w-[340px] lg:mx-0 lg:px-0">
-          <Button
-            onClick={toggleFollow}
-            disabled={isFollowingLoading || isUnfollowingLoading}
-            variant={followStatus === "none" ? "primary" : "secondary"}
-            aria-pressed={followStatus !== "none"}
-            className="h-11 rounded-xl text-sm"
-          >
-            {followStatus === "following" ? "Siguiendo" : followStatus === "requested" ? "Solicitado" : "Seguir"}
-          </Button>
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                const data = await usersApi.createDirectChat(profileUser.id);
-                router.push(`/chat/${data.id}`);
-              } catch (err) {
-                console.error("Error creating chat", err);
-              }
-            }}
-            className={actionButton}
-          >
-            Mensaje
-          </button>
-        </div>
+        <div className="w-full max-w-3xl mx-auto px-4 pt-4 grid grid-cols-2 gap-2 md:hidden">{followActions("h-11")}</div>
       )}
 
       {isMyProfile && !profileUser.isKycVerified && (
-        <div className="w-full max-w-3xl mx-auto px-4 pt-3 lg:float-left lg:clear-left lg:w-[340px] lg:mx-0 lg:px-0">
+        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-3 md:pt-6 lg:px-0">
           <Link
             href="/kyc"
             className="p-3.5 rounded-card bg-surface border border-dashed border-info/45 flex items-center gap-3 hover:bg-surface-2 transition-colors"
@@ -497,7 +504,7 @@ export default function UserProfilePage() {
       )}
 
       {!isMyProfile && isBlocked && (
-        <section className="mt-6 w-full max-w-3xl mx-auto px-4 lg:ml-[372px] lg:mr-0 lg:max-w-none lg:w-auto lg:mt-0 lg:px-0">
+        <section className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 md:mt-10 lg:px-0">
           <div className="rounded-card border border-line bg-surface px-5 py-8 flex flex-col items-center gap-3 text-center">
             <span className="size-12 rounded-full bg-surface-2 flex items-center justify-center">
               <Ban className="size-5 text-ink-2" aria-hidden="true" />
@@ -520,7 +527,7 @@ export default function UserProfilePage() {
       )}
 
       {!showContent && !isBlocked && (
-        <section className="mt-6 w-full max-w-3xl mx-auto px-4 lg:ml-[372px] lg:mr-0 lg:max-w-none lg:w-auto lg:mt-0 lg:px-0">
+        <section className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 md:mt-10 lg:px-0">
           <div className="rounded-card border border-line bg-surface px-5 py-8 flex flex-col items-center gap-3 text-center">
             <span className="size-12 rounded-full bg-surface-2 flex items-center justify-center">
               <Lock className="size-5 text-ink-2" aria-hidden="true" />
@@ -536,8 +543,8 @@ export default function UserProfilePage() {
       )}
 
       {showContent && <>
-      <div className="mt-6 w-full max-w-3xl mx-auto lg:ml-[372px] lg:mr-0 lg:max-w-none lg:w-auto lg:mt-0">
-        <div role="tablist" aria-label="Contenido del perfil" className="relative flex border-b border-line">
+      <div className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] md:mt-10">
+        <div role="tablist" aria-label="Contenido del perfil" className="relative flex border-b border-line md:justify-center md:gap-16">
           <TabIndicator variant="underline" />
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -552,18 +559,19 @@ export default function UserProfilePage() {
                 aria-controls={`profile-tab-${tab.id}`}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  "flex-1 h-12 flex items-center justify-center transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+                  "flex-1 h-12 flex items-center justify-center gap-2 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent md:flex-none md:px-2",
                   isActive ? "text-accent" : "text-ink-3 hover:text-ink-2",
                 )}
               >
-                <Icon className="size-5" aria-hidden="true" />
+                <Icon className="size-5 md:size-4" aria-hidden="true" />
+                <span className="hidden text-[13px] font-semibold md:inline" aria-hidden="true">{tab.label}</span>
               </button>
             );
           })}
         </div>
       </div>
 
-      <div key={activeTab} id={`profile-tab-${activeTab}`} role="tabpanel" aria-label={activeTab} className={cn("tab-panel-in w-full max-w-3xl mx-auto lg:ml-[372px] lg:mr-0 lg:max-w-none lg:w-auto", activeTab === "Posts" ? "pt-0.5" : "px-4 pt-4")}>
+      <div key={activeTab} id={`profile-tab-${activeTab}`} role="tabpanel" aria-label={activeTab} className={cn("tab-panel-in w-full max-w-3xl mx-auto lg:max-w-[935px]", activeTab === "Posts" ? "pt-0.5 md:pt-1" : "px-4 pt-4 lg:px-0")}>
         {activeTab === "Insignias" && (
           <BadgeCollection key={`${username}:${currentUser?.id || "guest"}`} username={username} isOwner={isMyProfile} initialBadgeId={isMyProfile ? badgeToOpen : null} />
         )}
