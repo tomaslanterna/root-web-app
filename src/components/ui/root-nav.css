@@ -5,24 +5,26 @@
    El espacio que deja cada pantalla abajo sale de --root-mobile-nav-clearance (globals.css), con este mismo alto. */
 
 :root {
-  /* Material: Liquid Glass (oscuro). Estilo final, referencia: tab bar de WhatsApp en iOS (2026-12-03). */
-  --root-glass-tint: rgba(30, 30, 33, 0.48);
-  --root-glass-blur: 18px;
-  --root-glass-saturate: 150%;
-  --root-glass-brightness: 0.68;
-  --root-glass-edges: inset 0 1px 0.5px rgba(255, 255, 255, 0.22),
-    inset 0 -0.5px 0 rgba(255, 255, 255, 0.06),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
-  --root-glass-shadow: 0 8px 40px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.25);
-  --root-glass-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 45%,
-    transparent 60%, rgba(255, 255, 255, 0.03));
+  /* Material: Liquid Glass. Pedido de Emil (2026-12-03): más translúcido y menos oscuro que el estilo anterior
+     (tinte 0.48, brillo 0.68). El fondo se ve a través con su color; la legibilidad la dan la sombra de las
+     etiquetas y un leve oscurecido del propio vidrio. */
+  --root-glass-tint: rgba(28, 28, 32, 0.2);
+  --root-glass-blur: 14px;
+  --root-glass-saturate: 190%;
+  --root-glass-brightness: 0.92;
+  --root-glass-edges: inset 0 1px 0.5px rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.12),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+  --root-glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.28), 0 1px 3px rgba(0, 0, 0, 0.2);
+  --root-glass-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 45%,
+    transparent 60%, rgba(255, 255, 255, 0.06));
   /* borde más brillante en los extremos, como el vidrio de iOS */
-  --root-rim: linear-gradient(90deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.14) 12%,
-    rgba(255, 255, 255, 0.06) 50%, rgba(255, 255, 255, 0.14) 88%, rgba(255, 255, 255, 0.5));
+  --root-rim: linear-gradient(90deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.22) 12%,
+    rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0.22) 88%, rgba(255, 255, 255, 0.65));
   --root-solid-bg: #141419;
 
   /* Píldora de selección: más oscura que el vidrio (como la tab bar de WhatsApp) */
-  --root-pill-bg: rgba(0, 0, 0, 0.42);
+  --root-pill-bg: rgba(0, 0, 0, 0.32);
   --root-pill-edges: inset 0 0.5px 0 rgba(255, 255, 255, 0.1),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.05);
   --root-pill-solid-bg: #2a2b31;
@@ -31,7 +33,7 @@
   --root-lime: #d4f53c;
   --root-label-idle: #ffffff;
   --root-glyph-cutout: #0e0e12; /* detalles internos de los íconos rellenos */
-  --root-label-shadow: 0 1px 1px rgba(0, 0, 0, 0.25);
+  --root-label-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 6px rgba(0, 0, 0, 0.25);
   --root-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
   --root-label-size: 11px;
   --root-label-line: 13px;

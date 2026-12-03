@@ -26,7 +26,7 @@ test("the pill slides by tab index and stretches while moving", () => {
 });
 
 test("glass material keeps the design values and the WebKit prefix first", () => {
-  assert.match(css, /--root-glass-tint: rgba\(30, 30, 33, 0\.48\);/);
+  assert.match(css, /--root-glass-tint: rgba\(28, 28, 32, 0\.2\);/);
   assert.match(css, /-webkit-backdrop-filter: blur\(var\(--root-glass-blur\)\)[\s\S]*?\n\s*backdrop-filter: blur/);
   assert.match(css, /--root-nav-h: 68px;/);
   assert.match(css, /bottom: max\(var\(--root-nav-inset\), calc\(var\(--root-safe-bottom\) - 6px\)\);/);
@@ -55,7 +55,7 @@ test("like Instagram, the mobile bar shrinks while scrolling down and grows back
 });
 
 test("final style: darker pill, white labels, no halos", () => {
-  assert.match(css, /--root-pill-bg: rgba\(0, 0, 0, 0\.42\);/);
+  assert.match(css, /--root-pill-bg: rgba\(0, 0, 0, 0\.32\);/);
   assert.match(css, /--root-label-idle: #ffffff;/);
   assert.match(css, /--root-label-size: 11px;/);
   assert.match(css, /--root-rim: linear-gradient\(90deg,/);
