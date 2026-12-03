@@ -13,6 +13,10 @@ import {
 } from "@/services/events";
 import { useAuth } from "@/context/AuthContext";
 import { useDanceContext } from "@/context/DanceContext";
+import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
+
+/** Cada cuánto se refresca el ranking en vivo. No bajarlo sin pensar en la carga: lo abren miles a la vez en una fiesta. */
+const LIVE_RANKING_REFRESH_MS = 20 * 1000;
 
 interface EventLiveRankingProps {
   eventId: string;
@@ -46,13 +50,36 @@ export function useEventLiveRankingData(eventId: string, enabled = true) {
     [eventId],
   );
 
+  // Polling solo con la app a la vista: en segundo plano se pausa y al volver se pide al instante.
   useEffect(() => {
     if (!enabled || !eventId) return;
-    void fetchRanking(false);
-    const interval = setInterval(() => {
-      void fetchRanking(true);
-    }, 6000);
-    return () => clearInterval(interval);
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
+      clearInterval(interval);
+      interval = undefined;
+    };
+    const start = () => {
+      if (interval) return;
+      interval = setInterval(() => {
+        void fetchRanking(true).catch(() => undefined);
+      }, LIVE_RANKING_REFRESH_MS);
+    };
+    // Fuera del cuerpo del efecto (fetchRanking hace setState).
+    const first = setTimeout(() => void fetchRanking(false).catch(() => undefined), 0);
+    if (!isDocumentHidden()) start();
+    const unwatch = watchAppVisibility(
+      (visible) => {
+        if (!visible) return stop();
+        void fetchRanking(true).catch(() => undefined);
+        start();
+      },
+      { debounceMs: 300 },
+    );
+    return () => {
+      clearTimeout(first);
+      stop();
+      unwatch();
+    };
   }, [enabled, eventId, fetchRanking]);
 
   // Combinar los pasos en vivo del usuario actual si está en este evento

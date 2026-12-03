@@ -3,12 +3,14 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { debugLog } from "@/lib/debugLog";
 import { Geolocation } from "@capacitor/geolocation";
-import { api } from "@/lib/api";
 import { useEventPresence } from "@/hooks/useEventPresence";
-import type { LiveEvent, LiveStatus } from "@/services/presence";
+import { useMutation } from "@/hooks/useMutation";
+import { fetchLiveStatus, type LiveEvent } from "@/services/presence";
 import { useAuth } from "@/context/AuthContext";
 import { useDanceSync, parseEventRealDate } from "@/hooks/useDanceSync";
 import { stopLiveActivity } from "@/lib/liveActivity";
+import { randomDelay } from "@/lib/backoff";
+import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
 import {
   loadLastFix,
   loadVenueMemory,
@@ -18,6 +20,18 @@ import {
   stillAtVenue,
   type GeoFix,
 } from "@/lib/venuePresence";
+
+/**
+ * Tiempos del chequeo de live-status. Todos con azar: miles de teléfonos con la misma fiesta no tienen que pegarle al
+ * backend en el mismo segundo (al empezar, al terminar o cada minuto). No bajarlos sin pensar en la carga.
+ */
+const LIVE_STATUS_INTERVAL_MS = 60 * 1000;
+const LIVE_STATUS_INTERVAL_JITTER_MS = 10 * 1000;
+/** Re-chequeo al llegar la hora de inicio o de fin de la fiesta: entre 0,5 y 20,5 s después. */
+const EVENT_BOUNDARY_DELAY_MS = 500;
+const EVENT_BOUNDARY_JITTER_MS = 20 * 1000;
+/** Al volver a primer plano. */
+const RESUME_JITTER_MS = 2 * 1000;
 
 interface DanceContextProps {
   liveEvent: LiveEvent | null;
@@ -46,6 +60,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
   const [isAtVenue, setIsAtVenue] = useState(false);
   const [attendanceConfirmed, setAttendanceConfirmed] = useState(false);
   const { mutate: checkPresence } = useEventPresence();
+  const { mutate: loadLiveStatus } = useMutation(fetchLiveStatus);
 
   const {
     startDanceSession,
@@ -91,15 +106,11 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       }
       const picked = pickFix(fresh, loadLastFix(), Date.now());
 
-      const res = await api.get<LiveStatus>("/v1/events/live-status", {
-        params: picked
-          ? { lat: picked.fix.lat, lng: picked.fix.lng }
-          : { lat: 0, lng: 0, hasLocation: "false" },
-      });
-      debugLog("DANCE_CONTEXT: Respuesta live-status:", res.data);
+      const status = await loadLiveStatus(picked ? { lat: picked.fix.lat, lng: picked.fix.lng } : null);
+      debugLog("DANCE_CONTEXT: Respuesta live-status:", status);
 
-      if (res.data?.isLive && res.data?.event) {
-        const ev = res.data.event;
+      if (status?.isLive && status?.event) {
+        const ev = status.event;
         const startMs = parseEventRealDate(ev.date).getTime();
         const endMs = ev.endDate
           ? parseEventRealDate(ev.endDate).getTime()
@@ -118,10 +129,10 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        const confirmedNow = Boolean(res.data.isAtVenue ?? res.data.attendanceConfirmed);
+        const confirmedNow = Boolean(status.isAtVenue ?? status.attendanceConfirmed);
         const now = Date.now();
         let atVenue = confirmedNow;
-        let existingSteps = res.data.userSteps || 0;
+        let existingSteps = status.userSteps || 0;
         const memory = loadVenueMemory();
         if (confirmedNow) {
           saveVenueMemory({ eventId: ev.id, at: now, steps: existingSteps });
@@ -138,7 +149,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
 
         setLiveEvent(ev);
         setIsAtVenue(atVenue);
-        setAttendanceConfirmed(Boolean(res.data?.attendanceConfirmed) || atVenue);
+        setAttendanceConfirmed(Boolean(status?.attendanceConfirmed) || atVenue);
 
         if (atVenue) {
           debugLog(
@@ -163,54 +174,43 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       console.error("DANCE_CONTEXT: Error crítico chequeando estado:", error);
       // Preservar el estado anterior en caso de fallo transitorio de red/GPS
     }
-  }, [user, startDanceSession, stopDanceSession]);
-
-  // Para decidir, sin re-crear el intervalo, si hay que seguir chequeando en segundo plano.
-  const liveEventRef = React.useRef(liveEvent);
-  useEffect(() => {
-    liveEventRef.current = liveEvent;
-  }, [liveEvent]);
+  }, [user, startDanceSession, stopDanceSession, loadLiveStatus]);
 
   useEffect(() => {
-    // Validar ubicación y horario cada 1 minuto.
-    // En segundo plano se sigue chequeando solo si hay un evento en vivo hoy: es lo que detecta la llegada al
-    // lugar y pasa la Live Activity / notificación de pantalla de bloqueo a "EN VIVO" con el celular en el
-    // bolsillo. Sin evento de hoy no se pide GPS ni se consulta /live-status en segundo plano (ahorra batería),
-    // y al volver a primer plano se chequea en el momento. Los pasos en pantalla de bloqueo los actualiza el
-    // código nativo y no dependen de esto.
-    let interval: ReturnType<typeof setInterval> | undefined;
-    const isHidden = () => document.visibilityState !== "visible";
+    // Validar ubicación y horario cada ~1 minuto (60 s + 0–10 s de azar en cada vuelta), solo con la app a la vista.
+    // En segundo plano se pausa aunque haya un evento en vivo: con miles de teléfonos en el bolsillo era carga constante
+    // sobre /live-status. Al volver a primer plano se chequea enseguida (con 0–2 s de azar). Los pasos en pantalla de
+    // bloqueo los actualiza el código nativo y no dependen de esto.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const pause = () => {
-      if (interval) clearInterval(interval);
-      interval = undefined;
+      clearTimeout(timer);
+      timer = undefined;
     };
-    const tick = () => {
-      if (isHidden() && !liveEventRef.current) {
-        pause();
-        return;
-      }
-      void checkLiveStatus();
+    const schedule = (delayMs: number) => {
+      pause();
+      timer = setTimeout(() => {
+        void checkLiveStatus();
+        schedule(LIVE_STATUS_INTERVAL_MS + randomDelay(LIVE_STATUS_INTERVAL_JITTER_MS));
+      }, delayMs);
     };
-    const start = () => {
-      if (interval) return;
-      void checkLiveStatus();
-      interval = setInterval(tick, 60 * 1000);
-    };
-    const onVisibility = () => {
-      if (!isHidden()) start();
-      else if (!liveEventRef.current) pause();
-    };
-    onVisibility();
-    document.addEventListener("visibilitychange", onVisibility);
+    // Al abrir (o al cambiar la sesión), en el momento.
+    if (!isDocumentHidden()) schedule(0);
+    const unwatch = watchAppVisibility(
+      (visible) => {
+        if (visible) schedule(randomDelay(RESUME_JITTER_MS));
+        else pause();
+      },
+      { debounceMs: 300 },
+    );
 
     return () => {
-      document.removeEventListener("visibilitychange", onVisibility);
+      unwatch();
       pause();
       stopDanceSession();
     };
   }, [checkLiveStatus, stopDanceSession]);
 
-  // Disparar re-chequeo exacto cuando llega la hora de inicio o de fin del evento
+  // Re-chequeo cuando llega la hora de inicio o de fin del evento, con azar para que no salgan todos juntos.
   useEffect(() => {
     if (!liveEvent) return;
     const now = Date.now();
@@ -218,13 +218,14 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     const endMs = liveEvent.endDate
       ? parseEventRealDate(liveEvent.endDate).getTime()
       : startMs + 12 * 60 * 60 * 1000;
+    const boundaryDelay = () => EVENT_BOUNDARY_DELAY_MS + randomDelay(EVENT_BOUNDARY_JITTER_MS);
 
-    const timers: NodeJS.Timeout[] = [];
+    const timers: ReturnType<typeof setTimeout>[] = [];
     if (!Number.isNaN(startMs) && startMs > now) {
-      timers.push(setTimeout(() => void checkLiveStatus(), startMs - now + 500));
+      timers.push(setTimeout(() => void checkLiveStatus(), startMs - now + boundaryDelay()));
     }
     if (!Number.isNaN(endMs) && endMs > now) {
-      timers.push(setTimeout(() => void checkLiveStatus(), endMs - now + 500));
+      timers.push(setTimeout(() => void checkLiveStatus(), endMs - now + boundaryDelay()));
     }
 
     return () => {
