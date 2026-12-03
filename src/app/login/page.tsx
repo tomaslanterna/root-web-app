@@ -136,7 +136,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex flex-col md:flex-row md:gap-10 lg:gap-16 max-md:min-h-[100dvh] md:-mt-[4.5rem] md:h-[calc(100dvh-3rem)] md:min-h-[540px] md:mb-6 bg-bg text-ink relative overflow-hidden">
+    <div className="flex flex-col md:flex-row md:gap-10 lg:gap-16 max-md:fixed max-md:inset-0 max-md:overscroll-none md:-mt-[4.5rem] md:h-[calc(100dvh-3rem)] md:min-h-[540px] md:mb-6 bg-bg text-ink relative overflow-hidden">
       {/* Columna de imagen: solo desktop. Entra entera en el alto de la pantalla (en /login no hay barra flotante arriba:
           el layout reserva 6rem para ella y acá se recuperan con -mt). */}
       <div className="hidden md:block md:w-1/2 relative bg-black rounded-card overflow-hidden">
@@ -160,8 +160,10 @@ export default function LoginPage() {
 
       {/* Formulario */}
       {/* En desktop la columna scrollea sola si la ventana es baja; my-auto centra sin cortar arriba ni abajo. */}
-      <div className="flex-1 md:w-1/2 flex flex-col md:overflow-y-auto px-6 md:px-2 pt-[calc(5.5rem+var(--root-safe-top))] md:pt-0 pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-0 animate-fade-in">
-        <div className="w-full max-w-md mx-auto md:my-auto md:py-2">
+      {/* En mobile la pantalla es fija (como AccountRequiredScreen): no scrollea ni rebota si todo entra; en un teléfono
+          chico scrollea solo esta columna. */}
+      <div className="flex-1 min-h-0 md:w-1/2 flex flex-col overflow-y-auto overscroll-contain px-6 md:px-2 pt-[calc(1.5rem+var(--root-safe-top))] max-md:[@media(max-height:760px)]:pt-[calc(0.75rem+var(--root-safe-top))] md:pt-0 pb-[calc(var(--root-mobile-nav-clearance)+1.5rem)] max-md:[@media(max-height:760px)]:pb-[calc(var(--root-mobile-nav-clearance)+0.5rem)] md:pb-0 animate-fade-in">
+        <div className="w-full max-w-md mx-auto my-auto md:py-2">
           <div className="flex flex-col gap-3.5">
             {/* Sin la barra de arriba en desktop, una salida para seguir viendo eventos sin cuenta */}
             <Link
@@ -174,8 +176,9 @@ export default function LoginPage() {
             <h1 className="m-0">
               <RootLogo size={56} />
             </h1>
-            {/* En desktop esta frase ya la dice la imagen de al lado; se oculta para que todo entre sin scroll. */}
-            <p className="md:hidden text-base leading-normal text-ink-2">
+            {/* En desktop esta frase ya la dice la imagen de al lado, y en pantallas bajas (Safari, teléfonos chicos) se
+                saca para que el login entre sin scroll. */}
+            <p className="md:hidden max-md:[@media(max-height:760px)]:hidden text-base leading-normal text-ink-2">
               La red de la música electrónica. Encontrá la fiesta, armá tu crew, salí.
             </p>
           </div>
@@ -186,7 +189,7 @@ export default function LoginPage() {
             </p>
           )}
 
-          <div className="mt-8 md:mt-5 flex flex-col gap-3 [&>div]:w-full [&>div>div]:!w-full [&>div>div]:!flex [&>div>div]:!justify-center [&>div>div>iframe]:!max-w-full">
+          <div className="mt-5 flex flex-col gap-3 [&>div]:w-full [&>div>div]:!w-full [&>div>div]:!flex [&>div>div]:!justify-center [&>div>div>iframe]:!max-w-full">
             <AppleSignInButton onError={setError} />
             <GoogleAuthWrapper
               onSuccess={googleAuthMutate}
@@ -195,13 +198,13 @@ export default function LoginPage() {
             />
           </div>
 
-          <div className="my-6 md:my-4 flex items-center gap-3">
+          <div className="my-4 max-md:[@media(max-height:760px)]:my-3 flex items-center gap-3">
             <span className="flex-1 h-px bg-white/10" />
             <span className="label-mono text-ink-3">o con tu email</span>
             <span className="flex-1 h-px bg-white/10" />
           </div>
 
-          <form onSubmit={handleLogin} className="flex flex-col gap-4 md:gap-3" noValidate>
+          <form onSubmit={handleLogin} className="flex flex-col gap-3" noValidate>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="login-email" className="text-sm font-semibold">
                 Email
@@ -262,7 +265,7 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <p className="mt-5 md:mt-4 mb-0 text-center text-[15px] text-ink-2">
+          <p className="mt-4 max-md:[@media(max-height:760px)]:mt-3 mb-0 text-center text-[15px] text-ink-2">
             ¿No tenés cuenta?{" "}
             <Link
               href="/register"
@@ -273,17 +276,17 @@ export default function LoginPage() {
           </p>
 
           {/* Soporte: pie aparte, separado del flujo de ingreso */}
-          <footer className="mt-8 pt-5 md:mt-4 md:pt-3 border-t border-line">
+          <footer className="mt-5 pt-4 max-md:[@media(max-height:760px)]:mt-3 max-md:[@media(max-height:760px)]:pt-3 md:mt-4 md:pt-3 border-t border-line">
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
               className="group mx-auto w-fit flex items-center gap-3 rounded-control px-1 py-1 focus-visible:outline-2 focus-visible:outline-accent"
             >
-              <span className="size-9 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center text-ink-3 group-hover:text-accent transition-colors">
-                <LifeBuoy className="size-[18px]" aria-hidden="true" />
+              <span className="size-8 md:size-9 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center text-ink-3 group-hover:text-accent transition-colors">
+                <LifeBuoy className="size-4 md:size-[18px]" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex flex-col leading-tight">
-                <span className="text-xs text-ink-3">¿Problemas para entrar? Escribinos</span>
-                <span className="text-sm font-medium text-ink-2 truncate group-hover:text-accent transition-colors">
+                <span className="text-[11px] md:text-xs text-ink-3">¿Problemas para entrar? Escribinos</span>
+                <span className="text-[13px] md:text-sm font-medium text-ink-2 truncate group-hover:text-accent transition-colors">
                   {SUPPORT_EMAIL}
                 </span>
               </span>
