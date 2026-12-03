@@ -167,7 +167,7 @@ export function BottomNav() {
   const { pillIndex: desktopPillIndex, isMoving: isDesktopPillMoving } = useSlidingPill(desktopActiveIndex);
 
   // Como en WhatsApp: mantener apretado la barra agarra la píldora; al soltar sobre una pestaña se va a esa.
-  const { drag, settling: isPillSettling, handlers: dragHandlers } = useTabDrag({
+  const { drag, cancel: cancelDrag, handlers: dragHandlers } = useTabDrag({
     count: visibleMobileItems.length,
     padding: 6, // --root-nav-pad
     activeIndex: activeMobileIndex,
@@ -177,6 +177,11 @@ export function BottomNav() {
       router.push(visibleMobileItems[index].href);
     },
   });
+
+  // Si la ruta cambia con el gesto a medio hacer (o el navegador nunca avisó que se soltó), la lupa no queda colgada.
+  useEffect(() => {
+    cancelDrag();
+  }, [pathname, cancelDrag]);
 
   if (!mounted || isAuthOrOnboarding) return null;
 
@@ -286,7 +291,6 @@ export function BottomNav() {
         data-idle={activeMobileIndex < 0 && !drag ? "" : undefined}
         data-dragging={drag ? "" : undefined}
         data-choosing={drag || pendingIndex !== null ? "" : undefined}
-        data-settling={isPillSettling && !drag ? "" : undefined}
         // El gesto lateral entre pestañas (TabSwipe) no tiene que dispararse al arrastrar la píldora.
         data-no-swipe=""
         className="root-nav"

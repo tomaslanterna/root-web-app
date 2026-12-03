@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type TouchEvent } from "react";
 
 /** Cuánto hay que mantener apretado para "agarrar" la píldora desde cualquier pestaña. */
 const LONG_PRESS_MS = 250;
@@ -6,8 +6,6 @@ const LONG_PRESS_MS = 250;
 const MOVE_TOLERANCE_PX = 10;
 /** Sobre la pestaña activa no hace falta esperar: deslizar en horizontal ya agarra la píldora (como en iOS). */
 const ACTIVE_DRAG_START_PX = 6;
-/** Tiempo que la lupa sigue siendo de vidrio mientras vuelve a su pestaña, antes de oscurecerse otra vez. */
-const SETTLE_MS = 320;
 /** Estiramiento máximo de la lupa al moverla rápido (fracción del ancho). */
 const MAX_STRETCH = 0.2;
 
@@ -45,9 +43,7 @@ export function lensMagnification(drag: TabDragState, index: number) {
  */
 export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOptions) {
   const [drag, setDrag] = useState<TabDragState | null>(null);
-  const [settling, setSettling] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const stillTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const start = useRef<{ x: number; y: number; id: number; onActive: boolean } | null>(null);
   const last = useRef<{ x: number; t: number; v: number }>({ x: 0, t: 0, v: 0 });
@@ -87,7 +83,6 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
   useEffect(
     () => () => {
       clearTimeout(timer.current);
-      clearTimeout(settleTimer.current);
       clearTimeout(stillTimer.current);
     },
     [],
@@ -101,8 +96,6 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
     } catch {
       // El puntero ya no existe: no pasa nada, el gesto sigue con los eventos que lleguen.
     }
-    clearTimeout(settleTimer.current);
-    setSettling(false);
     last.current = { x: clientX, t: performance.now(), v: 0 };
     const state = measure(node, clientX);
     lastIndex.current = state.index;
@@ -155,27 +148,36 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
     }, 80);
   };
 
+  // Suelta la lupa: vuelve enseguida a ser la píldora oscura (en WhatsApp tarda ~150 ms) y navega si cambió de pestaña.
+  // Se llama desde pointerup y, por si WebKit no lo manda tras el long press, también desde touchend y el click.
+  const finish = (node: HTMLElement, clientX: number) => {
+    if (!dragging.current) return;
+    const { index } = measure(node, clientX);
+    // El click que el navegador manda después de soltar no tiene que abrir el link que quedó debajo del dedo.
+    suppressClick.current = true;
+    setTimeout(() => {
+      suppressClick.current = false;
+    }, 400);
+    reset();
+    if (index !== activeIndex) onSelect(index);
+  };
+
   const onPointerUp = (event: PointerEvent<HTMLElement>) => {
     if (!start.current || event.pointerId !== start.current.id) return;
     if (dragging.current) {
-      const { index } = measure(event.currentTarget, event.clientX);
-      // El click que el navegador manda después de soltar no tiene que abrir el link que quedó debajo del dedo.
-      suppressClick.current = true;
-      setTimeout(() => {
-        suppressClick.current = false;
-      }, 400);
-      reset();
-      // La lupa sigue siendo de vidrio mientras vuelve a la pestaña y después se oscurece (como en WhatsApp).
-      setSettling(true);
-      clearTimeout(settleTimer.current);
-      settleTimer.current = setTimeout(() => setSettling(false), SETTLE_MS);
-      if (index !== activeIndex) onSelect(index);
+      finish(event.currentTarget, event.clientX);
       return;
     }
     reset();
   };
 
+  const onTouchEnd = (event: TouchEvent<HTMLElement>) => {
+    const touch = event.changedTouches[0];
+    if (dragging.current && touch) finish(event.currentTarget, touch.clientX);
+  };
+
   const onClickCapture = (event: MouseEvent<HTMLElement>) => {
+    if (dragging.current) finish(event.currentTarget, event.clientX);
     if (!suppressClick.current) return;
     suppressClick.current = false;
     event.preventDefault();
@@ -187,12 +189,14 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
 
   return {
     drag,
-    settling,
+    /** Para cortar el gesto desde afuera (por ejemplo, si cambió la ruta). */
+    cancel: reset,
     handlers: {
       onPointerDown,
       onPointerMove,
       onPointerUp,
       onPointerCancel: reset,
+      onTouchEnd,
       onClickCapture,
       onContextMenu,
     },
