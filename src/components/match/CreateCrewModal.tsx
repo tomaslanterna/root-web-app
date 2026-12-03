@@ -248,7 +248,7 @@ export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: Crea
   return (
     <div className="fixed inset-0 z-[90] md:flex md:items-center md:justify-center md:p-6">
       <div
-        className="absolute inset-0 bg-black/60 motion-safe:animate-fade-in transition-opacity duration-200"
+        className="absolute inset-0 bg-black/60 motion-safe:animate-fade-in transition-opacity duration-200 md:bg-black/45 md:backdrop-blur-lg"
         style={{ opacity: closing ? 0 : 1 - Math.min(drag / 400, 0.6) }}
         aria-hidden="true"
         onClick={requestClose}
@@ -268,8 +268,8 @@ export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: Crea
         }}
       >
         <div onTouchStart={onDragStart} onTouchMove={onDragMove} onTouchEnd={onDragEnd} className="shrink-0 touch-none">
-          <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-white/20" />
-          <div className="flex items-start gap-3 pl-5 pr-4 pt-3 pb-2">
+          <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-white/20 md:hidden" />
+          <div className="flex items-start gap-3 pl-5 pr-4 pt-3 pb-2 md:pt-5">
             <div className="min-w-0 flex-1 pt-1.5">
               <h2 id="create-crew-title" className="font-display m-0 text-2xl">Nueva crew</h2>
               <p className="m-0 mt-1.5 text-sm leading-[1.45] text-ink-2">Armá tu equipo y compitan en pasos en cada fiesta.</p>

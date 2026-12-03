@@ -108,7 +108,7 @@ export function InterestsSheet({ isOpen, options, initialGenres, isSaving, mode,
       <div
         aria-hidden="true"
         onClick={requestClose}
-        className="absolute inset-0 bg-black/60 motion-safe:animate-fade-in transition-opacity duration-200"
+        className="absolute inset-0 bg-black/60 motion-safe:animate-fade-in transition-opacity duration-200 md:bg-black/45 md:backdrop-blur-lg"
         style={{ opacity: closing ? 0 : 1 - Math.min(drag / 400, 0.6) }}
       />
       <section
@@ -132,8 +132,8 @@ export function InterestsSheet({ isOpen, options, initialGenres, isSaving, mode,
           }}
           onTouchEnd={onDragEnd}
         >
-          <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-white/20" />
-          <div className="flex items-start gap-3 pl-5 pr-4 pt-3 pb-2">
+          <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-white/20 md:hidden" />
+          <div className="flex items-start gap-3 pl-5 pr-4 pt-3 pb-2 md:pt-5">
             <div className="min-w-0 flex-1 pt-1.5">
               <h2 id="interests-title" className="font-display m-0 text-2xl">¿Qué te gusta escuchar?</h2>
               <p className="m-0 mt-1.5 text-sm leading-[1.45] text-ink-2">

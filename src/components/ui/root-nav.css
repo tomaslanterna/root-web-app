@@ -612,3 +612,66 @@
     box-shadow: none;
   }
 }
+
+/* Root: escritorio a la par de la barra de abajo (2026-12-03). El mouse no tiene "mantener apretado y arrastrar", así
+   que la lupa de WhatsApp se traduce a lo que se espera con mouse:
+   - al apretar una pestaña la píldora va ahí en el acto (como el toque en mobile), sin esperar a que cargue la ruta;
+   - al pasar el mouse, la pestaña se ve un poco aumentada (la "lupa") y con un vidrio suave detrás;
+   - mientras la ruta carga, la pestaña elegida queda en lima y la anterior vuelve a blanco. */
+.root-topnav__tabs[data-choosing] .root-nav__pill {
+  transition: translate 180ms cubic-bezier(0.2, 0.9, 0.3, 1), scale 160ms ease-out;
+}
+.root-topnav__item::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--root-pill-inset-x);
+  z-index: -1;
+  border-radius: var(--root-radius-pill);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+  opacity: 0;
+  scale: 0.92;
+  transition: opacity 160ms ease-out, scale 160ms ease-out;
+}
+.root-topnav__item:hover:not([aria-current="page"])::before {
+  opacity: 1;
+  scale: 1;
+}
+.root-topnav__item svg,
+.root-topnav__item span {
+  transition: scale 140ms ease-out;
+}
+.root-topnav__item:hover svg,
+.root-topnav__item:hover span {
+  scale: 1.06;
+}
+.root-topnav__item:active svg,
+.root-topnav__item:active span {
+  scale: 0.96;
+}
+.root-topnav__tabs[data-choosing] .root-topnav__item[aria-current="page"] {
+  color: var(--root-label-idle);
+}
+.root-topnav__tabs[data-choosing] .root-topnav__item[data-drag-target] {
+  color: var(--root-lime);
+}
+@media (prefers-reduced-motion: reduce) {
+  .root-topnav__item::before,
+  .root-topnav__item svg,
+  .root-topnav__item span {
+    scale: 1;
+    transition: opacity 120ms linear;
+  }
+  .root-topnav__item:hover svg,
+  .root-topnav__item:hover span,
+  .root-topnav__item:active svg,
+  .root-topnav__item:active span {
+    scale: 1;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .root-topnav__item::before {
+    background: var(--root-pill-solid-bg);
+    box-shadow: none;
+  }
+}
