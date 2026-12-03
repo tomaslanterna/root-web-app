@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type TouchEvent } from "react";
 
-/** Cuánto hay que mantener apretado para "agarrar" la píldora desde cualquier pestaña. */
-const LONG_PRESS_MS = 250;
+/** Cuánto hay que mantener apretado para "agarrar" la píldora desde cualquier pestaña. Un toque normal en el iPhone
+ * puede durar 200 ms o más: por debajo de esto se confundía con un agarre. */
+const LONG_PRESS_MS = 350;
 /** Si el dedo se mueve más que esto antes del long press, no es un agarre (es un toque o un gesto). */
 const MOVE_TOLERANCE_PX = 10;
 /** Sobre la pestaña activa no hace falta esperar: deslizar en horizontal ya agarra la píldora (como en iOS). */
-const ACTIVE_DRAG_START_PX = 6;
+const ACTIVE_DRAG_START_PX = 8;
 
 interface TabDragOptions {
   /** Cantidad de pestañas (slots iguales). */
   count: number;
   /** Relleno lateral de la barra, el mismo que --root-nav-pad. */
   padding: number;
-  /** Se llama al soltar sobre una pestaña distinta de la activa. */
+  /** Se llama al tocar o al soltar la lupa sobre una pestaña distinta de la activa. */
   onSelect: (index: number) => void;
   activeIndex: number;
 }
@@ -139,18 +140,33 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
     if (!frame.current) frame.current = requestAnimationFrame(paint);
   };
 
+  // El click que el navegador manda después de soltar no tiene que volver a abrir el link que quedó debajo del dedo.
+  const swallowNextClick = () => {
+    suppressClick.current = true;
+    setTimeout(() => {
+      suppressClick.current = false;
+    }, 400);
+  };
+
   // Suelta la lupa: vuelve enseguida a ser la píldora oscura (en WhatsApp tarda ~150 ms) y navega si cambió de pestaña.
   // Se llama desde pointerup y, por si WebKit no lo manda tras el long press, también desde touchend y el click.
   const finish = (node: HTMLElement, clientX: number) => {
     if (!dragging.current) return;
     const { index } = measure(node, clientX);
-    // El click que el navegador manda después de soltar no tiene que abrir el link que quedó debajo del dedo.
-    suppressClick.current = true;
-    setTimeout(() => {
-      suppressClick.current = false;
-    }, 400);
+    swallowNextClick();
     reset();
     if (index !== activeIndex) onSelect(index);
+  };
+
+  // Un toque (sin agarre): se navega al levantar el dedo, sin esperar el click. En iOS, con touch-action: none y el
+  // long press armado, el click a veces llegaba tarde o no llegaba y había que tocar dos veces.
+  const tap = (node: HTMLElement, clientX: number) => {
+    if (!start.current || dragging.current) return;
+    const { index } = measure(node, clientX);
+    reset();
+    if (index === activeIndex) return; // la pestaña actual: el link hace lo de siempre
+    swallowNextClick();
+    onSelect(index);
   };
 
   const onPointerUp = (event: PointerEvent<HTMLElement>) => {
@@ -159,12 +175,14 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
       finish(event.currentTarget, event.clientX);
       return;
     }
-    reset();
+    tap(event.currentTarget, event.clientX);
   };
 
   const onTouchEnd = (event: TouchEvent<HTMLElement>) => {
     const touch = event.changedTouches[0];
-    if (dragging.current && touch) finish(event.currentTarget, touch.clientX);
+    if (!touch) return;
+    if (dragging.current) finish(event.currentTarget, touch.clientX);
+    else tap(event.currentTarget, touch.clientX);
   };
 
   const onClickCapture = (event: MouseEvent<HTMLElement>) => {
