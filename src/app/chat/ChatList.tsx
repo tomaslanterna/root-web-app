@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import Link from "next/link";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   useChatDirectory,
   type ChatSearchUser,
@@ -18,6 +19,7 @@ import { ChatListSkeleton } from "@/components/chat/ChatSkeletons";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
 import { useSheetDragToClose } from "@/hooks/useSheetDragToClose";
+import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 
 export function ChatList({ className, onBack, backButtonRef }: { className?: string; embedded?: boolean; onBack?: () => void; backButtonRef?: React.Ref<HTMLButtonElement> }) {
   const { squads } = useMatch();
@@ -39,6 +41,9 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
   useNativeBackHandler(isSearchModalOpen, () => setIsSearchModalOpen(false));
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<ChatSearchUser[]>([]);
+  // Lo último que se buscó: "No encontramos a nadie" solo después de buscar, no mientras se escribe.
+  const [searchedQuery, setSearchedQuery] = useState("");
+  const keyboardInset = useKeyboardInset(isSearchModalOpen);
   const [inboxFilter, setInboxFilter] = useState("");
 
   // Una crew se lista aparte solo si su chat todavía no está en la lista de conversaciones. Mientras esa lista
@@ -55,6 +60,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
     try {
       const users = await searchUsers(searchQuery);
       setSearchResults(users);
+      setSearchedQuery(searchQuery);
     } catch (err) {
       console.error(err);
     }
@@ -220,10 +226,12 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
       </section>
       </PullToRefresh>
 
-      {isSearchModalOpen && (
-        <div role="dialog" aria-modal="true" aria-labelledby="new-chat-title" className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4 bg-black/75">
+      {/* En el body y no adentro de la bandeja: la bandeja se desliza con transform y eso hace que un `fixed` adentro
+          deje de quedar fijo a la pantalla. El padding de abajo sube la hoja por encima del teclado en iOS. */}
+      {isSearchModalOpen && createPortal(
+        <div role="dialog" aria-modal="true" aria-labelledby="new-chat-title" style={keyboardInset ? { paddingBottom: keyboardInset } : undefined} className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4 bg-black/75">
           <div className="absolute inset-0" aria-hidden="true" onClick={() => setIsSearchModalOpen(false)} />
-          <div style={newChatSheet.sheetStyle} className="relative w-full sm:max-w-sm px-4 pt-2 pb-[calc(1rem+var(--root-safe-bottom))] sm:pt-4 rounded-t-hero sm:rounded-hero bg-surface border border-line flex flex-col gap-4 animate-fade-in">
+          <div style={newChatSheet.sheetStyle} className="relative w-full max-h-full sm:max-w-sm px-4 pt-2 pb-[calc(1rem+var(--root-safe-bottom))] sm:pt-4 rounded-t-hero sm:rounded-hero bg-surface border border-line flex flex-col gap-4 animate-fade-in">
             {/* Barrita y título: deslizar hacia abajo cierra la hoja (en desktop es un diálogo con X). */}
             <div {...newChatSheet.handleProps} className="-mx-4 -mt-2 px-4 pt-2 flex flex-col gap-3 touch-none sm:contents">
             <span aria-hidden="true" className="self-center w-10 h-[5px] rounded-full bg-white/20 sm:hidden" />
@@ -249,15 +257,15 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
                 placeholder="Nombre o @usuario"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 min-w-0 h-12 px-3.5 rounded-control bg-bg border border-line-strong text-[15px] text-ink placeholder:text-ink-3 focus:outline-none focus:border-accent"
+                className="flex-1 min-w-0 h-12 px-3.5 rounded-control bg-bg border border-line-strong text-base text-ink [-webkit-text-fill-color:var(--color-ink)] caret-accent [color-scheme:dark] placeholder:text-ink-3 placeholder:[-webkit-text-fill-color:var(--color-ink-3)] focus:outline-none focus:border-accent"
               />
               <Button type="submit" variant="secondary" size="icon" className="size-12" aria-label="Buscar">
                 {isSearching ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <Search className="size-5" aria-hidden="true" />}
               </Button>
             </form>
 
-            <div className="flex flex-col max-h-[40vh] overflow-y-auto -mx-2">
-              {searchResults.length === 0 && !isSearching && searchQuery && (
+            <div className="flex flex-col min-h-0 max-h-[40vh] overflow-y-auto -mx-2">
+              {searchResults.length === 0 && !isSearching && searchedQuery && searchedQuery === searchQuery && (
                 <p className="py-4 text-center text-sm text-ink-2">No encontramos a nadie con ese nombre.</p>
               )}
               {searchResults.map((u) => (
@@ -272,7 +280,8 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
               ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
