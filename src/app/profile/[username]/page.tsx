@@ -6,11 +6,11 @@ import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
-import { Award, Ban, Bell, Check, ChevronLeft, ChevronRight, Flag, Grid3X3, Loader2, Lock, MoreHorizontal, Plus, Settings, Share2, ShieldCheck } from "lucide-react";
+import { Award, Ban, Bell, ChevronLeft, ChevronRight, Flag, Grid3X3, Loader2, Lock, MoreHorizontal, Plus, Settings, Share2, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { CreatePostFlow } from "@/components/profile/create-post/CreatePostFlow";
 import { ProfileSkeleton } from "@/components/profile/ProfileSkeleton";
-import { cn, copyTextToClipboard, isValidImageUrl } from "@/lib/utils";
+import { cn, isValidImageUrl } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { usersApi } from "@/services/users";
 import { useMutation } from "@/hooks/useMutation";
@@ -26,6 +26,7 @@ import { ReportSheet } from "@/components/ui/ReportSheet";
 import { ConfirmModal } from "@/components/ui/Modal";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { isNetworkError } from "@/lib/apiErrors";
+import { appUrl, shareLink } from "@/lib/share";
 
 interface ProfileUser extends AuthUser { followers?: string[]; following?: string[] }
 
@@ -61,7 +62,6 @@ export default function UserProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const badgeToOpen = searchParams.get("badge");
   const [activeTab, setActiveTab] = useState<string>(badgeToOpen ? "Insignias" : "Posts");
-  const [shareCopied, setShareCopied] = useState(false);
   const [isCreatePostOpen, setIsCreatePostOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -332,21 +332,8 @@ export default function UserProfilePage() {
     </>
   );
 
-  const shareProfile = async () => {
-    const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: `@${profileUser.username} en root`, url });
-        return;
-      } catch {
-        // Si se cancela, se copia el enlace.
-      }
-    }
-    if (await copyTextToClipboard(url)) {
-      setShareCopied(true);
-      setTimeout(() => setShareCopied(false), 2000);
-    }
-  };
+  const shareProfile = () =>
+    shareLink({ title: `@${profileUser.username} en root`, url: appUrl(`/profile/${profileUser.username}`) });
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
@@ -369,15 +356,11 @@ export default function UserProfilePage() {
         <button
           type="button"
           onClick={() => void shareProfile()}
-          aria-label={shareCopied ? "Enlace copiado" : "Compartir perfil"}
-          title={shareCopied ? "Enlace copiado" : "Compartir perfil"}
-          className={cn(squareButton, shareCopied && "text-accent border-accent/40 bg-accent/10")}
+          aria-label="Compartir perfil"
+          title="Compartir perfil"
+          className={squareButton}
         >
-          {shareCopied ? (
-            <Check className="size-5 text-accent" aria-hidden="true" />
-          ) : (
-            <Share2 className="size-5" aria-hidden="true" />
-          )}
+          <Share2 className="size-5" aria-hidden="true" />
         </button>
         {!isMyProfile && (
           <button
