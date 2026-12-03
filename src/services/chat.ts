@@ -23,7 +23,7 @@ export interface SendMessageRequest {
   client_message_id?: string;
 }
 
-export interface ChatParticipant { id: string; name: string; username?: string; avatarUrl?: string }
+export interface ChatParticipant { id: string; name: string; username?: string; avatarUrl?: string; isKycVerified?: boolean }
 export interface ChatInfo {
   id: string;
   type: "DIRECT" | "TRANSFER" | "CREWS";

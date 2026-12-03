@@ -31,3 +31,10 @@ test("every list that knows the verification uses the same badge", () => {
     assert.match(read(file), /<VerifiedBadge/, file);
   }
 });
+
+test("comments and chats show the tick when the API says the author is verified", () => {
+  assert.match(read("./CommentSection.tsx"), /comment\.isVerified && <VerifiedBadge/);
+  assert.match(read("../communities/wall/WallComments.tsx"), /item\.isVerified && <VerifiedBadge/);
+  assert.match(read("../../app/chat/ChatList.tsx"), /otherUser\?\.isKycVerified && <VerifiedBadge/);
+  assert.match(read("../match/ChatConversation.tsx"), /otherUser\?\.isKycVerified && <VerifiedBadge/);
+});
