@@ -3,23 +3,16 @@
 import { useMatch } from "@/context/MatchContext";
 import { Avatar } from "@/components/ui/Avatar";
 import { TemporalTag } from "@/components/match/TempCrewCards";
-import { ChevronLeft, Loader2, Plus, Search, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { ChevronLeft, Plus, Search } from "lucide-react";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import Link from "next/link";
-import { useState } from "react";
-import { createPortal } from "react-dom";
-import {
-  useChatDirectory,
-  type ChatSearchUser,
-} from "@/hooks/useChatDirectory";
+import { useMemo, useState } from "react";
+import { useChatDirectory } from "@/hooks/useChatDirectory";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import { ChatListSkeleton } from "@/components/chat/ChatSkeletons";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
-import { useNativeBackHandler } from "@/hooks/useNativeBack";
-import { useSheetDragToClose } from "@/hooks/useSheetDragToClose";
-import { useKeyboardInset } from "@/hooks/useKeyboardInset";
+import { NewChatSheet, type NewChatPerson } from "@/components/chat/NewChatSheet";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 export function ChatList({ className, onBack, backButtonRef }: { className?: string; embedded?: boolean; onBack?: () => void; backButtonRef?: React.Ref<HTMLButtonElement> }) {
@@ -34,17 +27,9 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
     refresh,
     createDirect,
     searchUsers,
-    isSearching,
   } = useChatDirectory();
 
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
-  const newChatSheet = useSheetDragToClose(() => setIsSearchModalOpen(false));
-  useNativeBackHandler(isSearchModalOpen, () => setIsSearchModalOpen(false));
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<ChatSearchUser[]>([]);
-  // Lo último que se buscó: "No encontramos a nadie" solo después de buscar, no mientras se escribe.
-  const [searchedQuery, setSearchedQuery] = useState("");
-  const keyboardInset = useKeyboardInset(isSearchModalOpen);
   const [inboxFilter, setInboxFilter] = useState("");
 
   // Una crew se lista aparte solo si su chat todavía no está en la lista de conversaciones. Mientras esa lista
@@ -55,26 +40,25 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
       (isLoading ? !s.chatRoomId : !chats.some((chat) => chat.id === s.chatRoomId)),
   );
 
-  const handleSearchUsers = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!searchQuery.trim()) return;
-    try {
-      const users = await searchUsers(searchQuery);
-      setSearchResults(users);
-      setSearchedQuery(searchQuery);
-    } catch (err) {
-      console.error(err);
+  // Sugerencias de "Nuevo chat": la gente de tus chats directos, la conversación más reciente primero.
+  const suggestions = useMemo(() => {
+    const seen = new Set<string>();
+    const people: NewChatPerson[] = [];
+    for (const chat of [...chats].sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""))) {
+      if (chat.type !== "DIRECT") continue;
+      const other = chat.participants?.find((p) => p.id !== currentUser?.id);
+      if (!other || seen.has(other.id)) continue;
+      seen.add(other.id);
+      people.push(other);
+      if (people.length === 8) break;
     }
-  };
+    return people;
+  }, [chats, currentUser?.id]);
 
   const handleStartChat = async (targetUserId: string) => {
-    try {
-      const chat = await createDirect(targetUserId);
-      setIsSearchModalOpen(false);
-      router.push(`/chat/${chat.id}`);
-    } catch (err) {
-      console.error("Error creating chat", err);
-    }
+    const chat = await createDirect(targetUserId);
+    setIsSearchModalOpen(false);
+    router.push(`/chat/${chat.id}`);
   };
 
   const query = inboxFilter.trim().toLowerCase();
@@ -228,66 +212,14 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
       </section>
       </PullToRefresh>
 
-      {/* En el body y no adentro de la bandeja: la bandeja se desliza con transform y eso hace que un `fixed` adentro
-          deje de quedar fijo a la pantalla. El padding de abajo sube la hoja por encima del teclado en iOS. */}
-      {isSearchModalOpen && createPortal(
-        <div role="dialog" aria-modal="true" aria-labelledby="new-chat-title" style={keyboardInset ? { paddingBottom: keyboardInset } : undefined} className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4 bg-black/75">
-          <div className="absolute inset-0" aria-hidden="true" onClick={() => setIsSearchModalOpen(false)} />
-          <div style={newChatSheet.sheetStyle} className="relative w-full max-h-full sm:max-w-sm px-4 pt-2 pb-[calc(1rem+var(--root-safe-bottom))] sm:pt-4 rounded-t-hero sm:rounded-hero bg-surface border border-line flex flex-col gap-4 animate-fade-in">
-            {/* Barrita y título: deslizar hacia abajo cierra la hoja (en desktop es un diálogo con X). */}
-            <div {...newChatSheet.handleProps} className="-mx-4 -mt-2 px-4 pt-2 flex flex-col gap-3 touch-none sm:contents">
-            <span aria-hidden="true" className="self-center w-10 h-[5px] rounded-full bg-white/20 sm:hidden" />
-            <div className="flex items-center justify-between min-h-11">
-              <h3 id="new-chat-title" className="m-0 text-[17px] font-semibold">Nuevo chat</h3>
-              <button
-                type="button"
-                onClick={() => setIsSearchModalOpen(false)}
-                aria-label="Cerrar"
-                className="hidden sm:flex size-11 rounded-full items-center justify-center text-ink-2 hover:bg-white/10 hover:text-ink"
-              >
-                <X className="size-5" aria-hidden="true" />
-              </button>
-            </div>
-            </div>
-
-            <form onSubmit={handleSearchUsers} className="flex gap-2">
-              <label htmlFor="new-chat-search" className="sr-only">Buscar persona</label>
-              <input
-                id="new-chat-search"
-                type="search"
-                autoFocus
-                placeholder="Nombre o @usuario"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 min-w-0 h-12 px-3.5 rounded-control bg-bg border border-line-strong text-base text-ink [-webkit-text-fill-color:var(--color-ink)] caret-accent [color-scheme:dark] placeholder:text-ink-3 placeholder:[-webkit-text-fill-color:var(--color-ink-3)] focus:outline-none focus:border-accent"
-              />
-              <Button type="submit" variant="secondary" size="icon" className="size-12" aria-label="Buscar">
-                {isSearching ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : <Search className="size-5" aria-hidden="true" />}
-              </Button>
-            </form>
-
-            <div className="flex flex-col min-h-0 max-h-[40vh] overflow-y-auto -mx-2">
-              {searchResults.length === 0 && !isSearching && searchedQuery && searchedQuery === searchQuery && (
-                <p className="py-4 text-center text-sm text-ink-2">No encontramos a nadie con ese nombre.</p>
-              )}
-              {searchResults.map((u) => (
-                <div key={u.id} className="flex items-center gap-3 p-2 rounded-xl">
-                  <Avatar src={u.avatarUrl} fallback={u.name} className="size-10 rounded-full" />
-                  <span className="flex-1 min-w-0 flex flex-col">
-                    <span className="flex min-w-0 items-center gap-1">
-                      <span className="text-[15px] font-semibold truncate">{u.name}</span>
-                      {u.isKycVerified && <VerifiedBadge />}
-                    </span>
-                    <span className="text-[13px] text-ink-2 truncate">@{u.username}</span>
-                  </span>
-                  <Button size="sm" onClick={() => handleStartChat(u.id)}>Escribir</Button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>,
-        document.body,
-      )}
+      <NewChatSheet
+        open={isSearchModalOpen}
+        onClose={() => setIsSearchModalOpen(false)}
+        suggestions={suggestions}
+        search={searchUsers}
+        onSelect={handleStartChat}
+        currentUserId={currentUser?.id}
+      />
     </div>
   );
 }
