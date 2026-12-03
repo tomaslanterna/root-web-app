@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronLeft, ShieldCheck } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useFollowRequests } from "@/hooks/useFollowRequests";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Avatar } from "@/components/ui/Avatar";
 import { LoginRequired } from "@/components/ui/LoginRequired";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 /** /settings/follow-requests: quienes pidieron seguir tu perfil privado. */
 export default function FollowRequestsPage() {
@@ -62,7 +63,7 @@ export default function FollowRequestsPage() {
                   <span className="min-w-0 flex flex-col">
                     <span className="flex items-center gap-1 min-w-0">
                       <span className="truncate text-[15px] font-semibold">{r.name || r.username}</span>
-                      {r.isKycVerified && <ShieldCheck className="size-4 shrink-0 text-info" aria-label="Verificado" />}
+                      {r.isKycVerified && <VerifiedBadge size="md" />}
                     </span>
                     <span className="truncate text-[13px] text-ink-2">@{r.username}</span>
                   </span>

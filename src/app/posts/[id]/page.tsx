@@ -10,7 +10,6 @@ import {
   MessageCircle,
   Share2,
   Check,
-  BadgeCheck,
   Ban,
   Flag,
   MoreHorizontal,
@@ -27,6 +26,7 @@ import { ConfirmModal } from "@/components/ui/Modal";
 import { useBlockActions } from "@/hooks/useBlocks";
 import { PostDetailSkeleton } from "@/components/ui/PostDetailSkeleton";
 import { cn, copyTextToClipboard } from "@/lib/utils";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 export default function PostDetailPage({
   params,
@@ -275,7 +275,7 @@ export default function PostDetailPage({
             <p className="truncate text-xs font-black uppercase tracking-wider text-white group-hover:text-[#D4FF00] transition-colors flex items-center gap-1">
               <span className="truncate">{post.authorName || "Usuario"}</span>
               {post.isVerified && (
-                <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#D4FF00] fill-current" />
+                <VerifiedBadge />
               )}
             </p>
             <p className="tech-mono text-[9px] text-neutral-500">

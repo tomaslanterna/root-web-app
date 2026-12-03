@@ -1,10 +1,11 @@
 "use client";
 
-import { BadgeCheck, Heart, MessageCircle, Share2 } from "lucide-react";
+import { Heart, MessageCircle, Share2 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { isValidImageUrl } from "@/lib/utils";
 import type { AuthUser } from "@/types/auth";
 import type { Post } from "@/types/posts";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 interface PostPreviewProps {
   imageUrl: string;
@@ -31,7 +32,7 @@ export function PostPreview({ imageUrl, ratio, caption, user, profilePosts = [] 
           <div className="min-w-0">
             <p className="truncate text-xs font-black uppercase tracking-wider text-white flex items-center gap-1">
               <span className="truncate">{authorName}</span>
-              {user?.isKycVerified && <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#D4FF00] fill-current" aria-hidden="true" />}
+              {user?.isKycVerified && <VerifiedBadge />}
             </p>
             <p className="tech-mono text-[9px] text-neutral-500">Ahora</p>
           </div>

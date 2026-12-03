@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, Loader2, ShieldCheck, Users } from "lucide-react";
+import { ChevronRight, Loader2, Users } from "lucide-react";
 import { useFollowedAttendees } from "@/hooks/useFollowedAttendees";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Avatar } from "@/components/ui/Avatar";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 interface FollowedAttendeesModalProps {
   eventId: string;
@@ -84,7 +85,7 @@ export function FollowedAttendeesModal({ eventId, isOpen, onClose, totalGoingCou
                     <span className="flex min-w-0 items-center gap-1">
                       <span className="truncate text-[15px] font-semibold text-ink">{attendee.name}</span>
                       {attendee.isKycVerified && (
-                        <ShieldCheck className="size-4 shrink-0 text-accent" aria-label="Verificado" />
+                        <VerifiedBadge size="md" />
                       )}
                     </span>
                     <span className="truncate text-[13px] text-ink-2">@{attendee.username}</span>
