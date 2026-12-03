@@ -64,7 +64,7 @@ test("final style: darker pill, white labels, no halos", () => {
 
 test("like WhatsApp, a long press grabs the pill and releasing on a tab navigates", () => {
   const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
-  assert.match(drag, /const LONG_PRESS_MS = 250;/);
+  assert.match(drag, /const LONG_PRESS_MS = 350;/);
   assert.match(drag, /if \(index !== activeIndex\) onSelect\(index\);/);
   assert.match(nav, /data-dragging=\{drag \? "" : undefined\}/);
   assert.match(nav, /router\.push\(visibleMobileItems\[index\]\.href\);/);
@@ -73,7 +73,7 @@ test("like WhatsApp, a long press grabs the pill and releasing on a tab navigate
 
 test("WhatsApp lens: the bar grows, the pill turns into clear glass, magnifies and stays on the chosen tab", () => {
   const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
-  assert.match(drag, /const ACTIVE_DRAG_START_PX = 6;/);
+  assert.match(drag, /const ACTIVE_DRAG_START_PX = 8;/);
   assert.match(css, /\.root-nav\[data-dragging\] \{\s*scale: 1\.035;/);
   assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill::before \{\s*inset: -5px -4px;/);
   assert.match(nav, /setPendingIndex\(index\);/);
@@ -96,4 +96,11 @@ test("the lens follows the finger as one element: rAF, no React re-render per mo
   assert.match(drag, /node\.style\.setProperty\("--drag-x"/);
   assert.doesNotMatch(nav, /--drag-x|--mag|--drag-stretch/);
   assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill \{\s*translate: var\(--drag-x\) 0;\s*scale: 1;\s*[^}]*transition: none;/);
+});
+
+test("a plain tap navigates on pointerup without waiting for the click", () => {
+  const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
+  assert.match(drag, /const tap = \(node: HTMLElement, clientX: number\) => \{/);
+  assert.match(drag, /tap\(event\.currentTarget, event\.clientX\);/);
+  assert.match(drag, /else tap\(event\.currentTarget, touch\.clientX\);/);
 });
