@@ -77,8 +77,11 @@ export function useDanceSync() {
           `USE_DANCESYNC: Enviando ${currentSteps} pasos al servidor...`,
         );
         const pos = await requestLocation();
-        let lat = pos?.coords.latitude ?? lastKnownCoordsRef.current?.lat ?? event.latitude ?? null;
-        let lng = pos?.coords.longitude ?? lastKnownCoordsRef.current?.lng ?? event.longitude ?? null;
+        // Sin ubicación real se manda 0,0: los pasos se guardan pero el backend no los valida (no suman a
+        // medallas ni ranking). Antes se mandaban las coordenadas del propio evento y quedaban validados los
+        // pasos de cualquiera, estuviera donde estuviera.
+        const lat = pos?.coords.latitude ?? lastKnownCoordsRef.current?.lat ?? 0;
+        const lng = pos?.coords.longitude ?? lastKnownCoordsRef.current?.lng ?? 0;
 
         if (pos) {
           lastKnownCoordsRef.current = {
@@ -87,8 +90,6 @@ export function useDanceSync() {
             accuracy: pos.coords.accuracy ?? 0,
           };
         }
-
-        if (lat == null || lng == null) return;
 
         const eventStart = parseEventRealDate(event.date);
         const startTimeISO = !Number.isNaN(eventStart.getTime())
