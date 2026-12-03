@@ -53,7 +53,7 @@ function CreatePostContent() {
     setIsEnhancing(true);
     setPostError(null);
     try {
-      const res = await api.post("/v1/ai/enhance-text", { text: content });
+      const res = await api.post("/v1/ai/enhance-text", { text: content }, { timeout: 30000 }); // Gemini: el backend corta a los 20 s
       if (res.data?.enhanced_text) {
         setEnhancedContent(res.data.enhanced_text);
       }

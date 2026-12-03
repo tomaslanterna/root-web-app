@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { SwipeBack } from '@/components/ui/SwipeBack';
 import { cn } from '@/lib/utils';
 import { kycReturnPath } from '@/lib/kycRedirect';
+import { apiErrorMessage, isNetworkError } from '@/lib/apiErrors';
 
 type Step = 'INTRO' | 'FACE' | 'DOC_FRONT' | 'DOC_BACK' | 'PROCESSING' | 'RESULT';
 
@@ -23,7 +24,7 @@ export default function KycFlow() {
   const { user, token, login } = useAuth();
   const [step, setStep] = useState<Step>('INTRO');
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [result, setResult] = useState<{ status: 'APPROVED' | 'REJECTED'; message: string } | null>(null);
+  const [result, setResult] = useState<{ status: 'APPROVED' | 'REJECTED' | 'RETRY'; message: string } | null>(null);
   
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
@@ -90,11 +91,20 @@ export default function KycFlow() {
         }
         setStep('RESULT');
       },
-      onError: () => {
-        setTimeout(() => {
-          setResult({ status: 'APPROVED', message: 'Identidad verificada con éxito (Modo Prueba)' });
-          setStep('RESULT');
-        }, 2000);
+      onError: (err) => {
+        // Sin respuesta, 5xx o 503 por saturación (Gemini o la base): el backend deja la sesión lista para reenviar,
+        // así que se ofrece reintentar el mismo envío. Un 4xx es una respuesta real y obliga a empezar de nuevo.
+        const retryable = isNetworkError(err);
+        setResult({
+          status: retryable ? 'RETRY' : 'REJECTED',
+          message: apiErrorMessage(
+            err,
+            retryable
+              ? 'No pudimos verificar tu identidad en este momento. Intentá de nuevo en unos minutos.'
+              : 'Tu identidad no pudo ser verificada.',
+          ),
+        });
+        setStep('RESULT');
       }
     }
   );
@@ -513,7 +523,11 @@ export default function KycFlow() {
 
               <div className="space-y-2">
                 <h2 className="font-display text-[24px] m-0">
-                  {result?.status === 'APPROVED' ? '¡Verificación exitosa!' : 'Verificación fallida'}
+                  {result?.status === 'APPROVED'
+                    ? '¡Verificación exitosa!'
+                    : result?.status === 'RETRY'
+                      ? 'No pudimos verificarte ahora'
+                      : 'Verificación fallida'}
                 </h2>
                 <p className="m-0 text-sm text-ink-2" role={result?.status === 'APPROVED' ? 'status' : 'alert'}>{result?.message}</p>
               </div>
@@ -524,16 +538,30 @@ export default function KycFlow() {
                 </Button>
               ) : (
                 <div className="flex flex-col gap-3 w-full">
-                  <Button
-                    type="button"
-                    size="full"
-                    onClick={() => {
-                      setResult(null);
-                      setStep('INTRO');
-                    }}
-                  >
-                    Intentar nuevamente
-                  </Button>
+                  {result?.status === 'RETRY' && sessionId ? (
+                    <Button
+                      type="button"
+                      size="full"
+                      onClick={() => {
+                        setResult(null);
+                        setStep('PROCESSING');
+                        submitSession(sessionId);
+                      }}
+                    >
+                      Reintentar
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      size="full"
+                      onClick={() => {
+                        setResult(null);
+                        setStep('INTRO');
+                      }}
+                    >
+                      Intentar nuevamente
+                    </Button>
+                  )}
                   <Button type="button" size="full" variant="secondary" onClick={goBack}>
                     Volver al perfil
                   </Button>
