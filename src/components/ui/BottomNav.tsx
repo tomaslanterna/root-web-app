@@ -25,7 +25,7 @@ import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { setNavDirection } from "@/lib/navDirection";
 import { useSlidingPill } from "@/hooks/useSlidingPill";
-import { lensMagnification, useTabDrag } from "@/hooks/useTabDrag";
+import { useTabDrag } from "@/hooks/useTabDrag";
 import "./root-nav.css";
 
 const subscribeMounted = () => () => {};
@@ -297,8 +297,6 @@ export function BottomNav() {
         style={
           {
             "--i": pillIndex,
-            "--drag-x": drag ? `${drag.x}px` : undefined,
-            "--drag-stretch": drag ? drag.stretch.toFixed(3) : undefined,
           } as CSSProperties
         }
         {...dragHandlers}
@@ -308,8 +306,6 @@ export function BottomNav() {
           const isActive = index === activeMobileIndex;
           // Mientras se arrastra, se marca la pestaña que quedaría elegida al soltar.
           const isHighlighted = drag ? index === drag.index : pendingIndex !== null ? index === pendingIndex : isActive;
-          // Lo que queda debajo de la lupa se ve aumentado, más cuanto más cerca del centro.
-          const magnification = drag ? lensMagnification(drag, index) : 0;
           const Glyph = isHighlighted ? item.IconFill : item.Icon;
 
           return (
@@ -317,7 +313,6 @@ export function BottomNav() {
               key={item.label}
               draggable={false}
               data-drag-target={isHighlighted && (drag || pendingIndex !== null) ? "" : undefined}
-              style={{ "--mag": magnification.toFixed(3) } as CSSProperties}
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               onClick={() => setNavDirection(index < activeMobileIndex ? "back" : "forward")}
