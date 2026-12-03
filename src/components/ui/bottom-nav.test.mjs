@@ -26,7 +26,7 @@ test("the pill slides by tab index and stretches while moving", () => {
 });
 
 test("glass material keeps the design values and the WebKit prefix first", () => {
-  assert.match(css, /--root-glass-tint: rgba\(14, 14, 18, 0\.48\);/);
+  assert.match(css, /--root-glass-tint: rgba\(30, 30, 33, 0\.48\);/);
   assert.match(css, /-webkit-backdrop-filter: blur\(var\(--root-glass-blur\)\)[\s\S]*?\n\s*backdrop-filter: blur/);
   assert.match(css, /--root-nav-h: 68px;/);
   assert.match(css, /bottom: max\(var\(--root-nav-inset\), calc\(var\(--root-safe-bottom\) - 6px\)\);/);
@@ -52,4 +52,21 @@ test("like Instagram, the mobile bar shrinks while scrolling down and grows back
   assert.match(nav, /data-compact=\{!isVisible \? "" : undefined\}/);
   assert.match(css, /\.root-nav\[data-compact\] \{\s*left: calc\(50% - var\(--root-nav-compact-w\) \/ 2\);/);
   assert.match(css, /\.root-nav\[data-compact\] \.root-nav__item span \{\s*max-height: 0;\s*opacity: 0;/);
+});
+
+test("final style: darker pill, white labels, no halos", () => {
+  assert.match(css, /--root-pill-bg: rgba\(0, 0, 0, 0\.42\);/);
+  assert.match(css, /--root-label-idle: #ffffff;/);
+  assert.match(css, /--root-label-size: 11px;/);
+  assert.match(css, /--root-rim: linear-gradient\(90deg,/);
+  assert.doesNotMatch(css, /halo|drop-shadow/);
+});
+
+test("like WhatsApp, a long press grabs the pill and releasing on a tab navigates", () => {
+  const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
+  assert.match(drag, /const LONG_PRESS_MS = 250;/);
+  assert.match(drag, /if \(index !== activeIndex\) onSelect\(index\);/);
+  assert.match(nav, /data-dragging=\{drag \? "" : undefined\}/);
+  assert.match(nav, /router\.push\(visibleMobileItems\[index\]\.href\);/);
+  assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill \{\s*translate: var\(--drag-x\) 0;/);
 });

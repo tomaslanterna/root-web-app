@@ -25,6 +25,7 @@ import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { setNavDirection } from "@/lib/navDirection";
 import { useSlidingPill } from "@/hooks/useSlidingPill";
+import { useTabDrag } from "@/hooks/useTabDrag";
 import "./root-nav.css";
 
 const subscribeMounted = () => () => {};
@@ -155,6 +156,17 @@ export function BottomNav() {
   const { pillIndex, isMoving: isPillMoving } = useSlidingPill(activeMobileIndex);
   const { pillIndex: desktopPillIndex, isMoving: isDesktopPillMoving } = useSlidingPill(desktopActiveIndex);
 
+  // Como en WhatsApp: mantener apretado la barra agarra la píldora; al soltar sobre una pestaña se va a esa.
+  const { drag, handlers: dragHandlers } = useTabDrag({
+    count: visibleMobileItems.length,
+    padding: 6, // --root-nav-pad
+    activeIndex: activeMobileIndex,
+    onSelect: (index) => {
+      setNavDirection(index < activeMobileIndex ? "back" : "forward");
+      router.push(visibleMobileItems[index].href);
+    },
+  });
+
   if (!mounted || isAuthOrOnboarding) return null;
 
   return (
@@ -260,18 +272,26 @@ export function BottomNav() {
         // Como Instagram: al scrollear hacia abajo se achica (solo íconos, centrada); al subir vuelve a su tamaño.
         data-compact={!isVisible ? "" : undefined}
         data-moving={isPillMoving ? "" : undefined}
-        data-idle={activeMobileIndex < 0 ? "" : undefined}
+        data-idle={activeMobileIndex < 0 && !drag ? "" : undefined}
+        data-dragging={drag ? "" : undefined}
+        // El gesto lateral entre pestañas (TabSwipe) no tiene que dispararse al arrastrar la píldora.
+        data-no-swipe=""
         className="root-nav"
-        style={{ "--i": pillIndex } as CSSProperties}
+        style={{ "--i": pillIndex, "--drag-x": drag ? `${drag.x}px` : undefined } as CSSProperties}
+        {...dragHandlers}
       >
         <div className="root-nav__pill" aria-hidden="true" />
         {visibleMobileItems.map((item, index) => {
           const isActive = index === activeMobileIndex;
-          const Glyph = isActive ? item.IconFill : item.Icon;
+          // Mientras se arrastra, se marca la pestaña que quedaría elegida al soltar.
+          const isHighlighted = drag ? index === drag.index : isActive;
+          const Glyph = isHighlighted ? item.IconFill : item.Icon;
 
           return (
             <Link
               key={item.label}
+              draggable={false}
+              data-drag-target={drag && index === drag.index ? "" : undefined}
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               onClick={() => setNavDirection(index < activeMobileIndex ? "back" : "forward")}
