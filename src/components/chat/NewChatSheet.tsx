@@ -30,12 +30,12 @@ interface NewChatSheetProps {
 
 /** Cuánto hay que bajar la hoja (px) para que se cierre al soltar. */
 const DISMISS_DRAG = 120;
-const CLOSE_MS = 480;
+const CLOSE_MS = 200;
 const SEARCH_DELAY_MS = 300;
 const MIN_QUERY = 2;
 
 /**
- * "Nuevo chat" como en Mensajes de iOS, WhatsApp o Instagram: una hoja grande que sube con el fondo difuminado,
+ * "Nuevo chat" como en Mensajes de iOS, WhatsApp o Instagram: una hoja grande que aparece fija con el fondo difuminado,
  * el buscador arriba con el teclado ya abierto, sugerencias de gente con la que hablaste y resultados mientras
  * escribís (sin botón de buscar). Tocar a alguien abre el chat. Se cierra con "Cancelar", deslizando hacia abajo
  * desde el encabezado, tocando el fondo, con Escape o con el botón atrás.
@@ -72,7 +72,7 @@ function SheetContent({ open, onClose, suggestions, search, onSelect, currentUse
 
   useNativeBackHandler(open, onClose);
 
-  // Primero se pinta abajo y en el cuadro siguiente sube (si no, no hay animación de entrada).
+  // Primero se pinta transparente y en el cuadro siguiente aparece (si no, no hay fundido de entrada).
   useEffect(() => {
     const frame = requestAnimationFrame(() => setVisible(true));
     return () => cancelAnimationFrame(frame);
@@ -85,11 +85,16 @@ function SheetContent({ open, onClose, suggestions, search, onSelect, currentUse
       if (event.key === "Escape") onClose();
     };
     document.addEventListener("keydown", onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    // La página de atrás queda clavada: si no, en iOS el teclado la corre hacia arriba al abrir la hoja y hay que
+    // volver a bajarla. Con `position: fixed` en el body no hay nada que scrollear; al cerrar vuelve a donde estaba.
+    const body = document.body.style;
+    const previous = { position: body.position, top: body.top, width: body.width, overflow: body.overflow };
+    const scrollY = window.scrollY;
+    Object.assign(body, { position: "fixed", top: `-${scrollY}px`, width: "100%", overflow: "hidden" });
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previous;
+      Object.assign(body, previous);
+      window.scrollTo({ top: scrollY, behavior: "instant" });
     };
   }, [open, onClose]);
 
@@ -162,7 +167,8 @@ function SheetContent({ open, onClose, suggestions, search, onSelect, currentUse
         aria-labelledby="new-chat-title"
         className="new-chat__sheet text-ink"
         data-dragging={dragging || undefined}
-        style={{ "--new-chat-drag": `${drag}px` } as CSSProperties}
+        data-dragged={drag > 0 || undefined}
+        style={drag > 0 ? ({ translate: `0 ${drag}px` } as CSSProperties) : undefined}
       >
         <div {...dragHandlers} className="shrink-0 touch-none px-4 pt-2 sm:pt-4">
           <span aria-hidden="true" className="mx-auto block h-[5px] w-9 rounded-full bg-white/25 sm:hidden" />
