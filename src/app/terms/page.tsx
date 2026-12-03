@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, FileText, ShieldAlert, Sparkles, Users, Activity, Ticket, Ban, Trash2 } from "lucide-react";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { SwipeBack } from "@/components/ui/SwipeBack";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
 export default function TermsPage() {
   const goBack = useBackNavigation("/settings");
@@ -147,7 +148,7 @@ export default function TermsPage() {
             Tenés derecho a solicitar y ejecutar la eliminación de tu cuenta en cualquier momento desde los ajustes de tu perfil. Al eliminar tu cuenta se revocarán todos tus accesos y se borrarán tus datos asociados conforme a nuestra Política de Privacidad.
           </p>
           <p className="text-xs text-ink-3 m-0 pt-2">
-            Por consultas o denuncias legales, podés comunicarte con nuestro equipo en <span className="text-accent">soporte@emnetwork.root</span>.
+            Por consultas o denuncias legales, podés comunicarte con nuestro equipo en <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent underline-offset-2 hover:underline">{SUPPORT_EMAIL}</a>.
           </p>
         </section>
 

@@ -17,6 +17,7 @@ import { useRouter } from "next/navigation";
 import { ChatListSkeleton } from "@/components/chat/ChatSkeletons";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
+import { useSheetDragToClose } from "@/hooks/useSheetDragToClose";
 
 export function ChatList({ className, onBack, backButtonRef }: { className?: string; embedded?: boolean; onBack?: () => void; backButtonRef?: React.Ref<HTMLButtonElement> }) {
   const { squads } = useMatch();
@@ -34,6 +35,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
   } = useChatDirectory();
 
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
+  const newChatSheet = useSheetDragToClose(() => setIsSearchModalOpen(false));
   useNativeBackHandler(isSearchModalOpen, () => setIsSearchModalOpen(false));
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<ChatSearchUser[]>([]);
@@ -161,7 +163,8 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
         {isLoading ? (
           <ChatListSkeleton />
         ) : visibleChats.length === 0 ? (
-          <p className="mx-4 py-6 text-center text-[15px] text-ink-2">
+          // Si la carga falló ya se ve el aviso con Reintentar: decir "no tenés conversaciones" sería falso.
+          error ? null : <p className="mx-4 py-6 text-center text-[15px] text-ink-2">
             {query ? "No hay conversaciones con ese nombre." : "Todavía no tenés conversaciones."}
           </p>
         ) : (
@@ -219,17 +222,22 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
 
       {isSearchModalOpen && (
         <div role="dialog" aria-modal="true" aria-labelledby="new-chat-title" className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center sm:p-4 bg-black/75">
-          <div className="w-full sm:max-w-sm p-4 pb-[calc(1rem+var(--root-safe-bottom))] rounded-t-hero sm:rounded-hero bg-surface border border-line flex flex-col gap-4 animate-fade-in">
-            <div className="flex items-center justify-between">
+          <div className="absolute inset-0" aria-hidden="true" onClick={() => setIsSearchModalOpen(false)} />
+          <div style={newChatSheet.sheetStyle} className="relative w-full sm:max-w-sm px-4 pt-2 pb-[calc(1rem+var(--root-safe-bottom))] sm:pt-4 rounded-t-hero sm:rounded-hero bg-surface border border-line flex flex-col gap-4 animate-fade-in">
+            {/* Barrita y título: deslizar hacia abajo cierra la hoja (en desktop es un diálogo con X). */}
+            <div {...newChatSheet.handleProps} className="-mx-4 -mt-2 px-4 pt-2 flex flex-col gap-3 touch-none sm:contents">
+            <span aria-hidden="true" className="self-center w-10 h-[5px] rounded-full bg-white/20 sm:hidden" />
+            <div className="flex items-center justify-between min-h-11">
               <h3 id="new-chat-title" className="m-0 text-[17px] font-semibold">Nuevo chat</h3>
               <button
                 type="button"
                 onClick={() => setIsSearchModalOpen(false)}
                 aria-label="Cerrar"
-                className="size-11 rounded-full flex items-center justify-center text-ink-2 hover:bg-white/10 hover:text-ink"
+                className="hidden sm:flex size-11 rounded-full items-center justify-center text-ink-2 hover:bg-white/10 hover:text-ink"
               >
                 <X className="size-5" aria-hidden="true" />
               </button>
+            </div>
             </div>
 
             <form onSubmit={handleSearchUsers} className="flex gap-2">

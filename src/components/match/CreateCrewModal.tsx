@@ -278,7 +278,7 @@ export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: Crea
               type="button"
               onClick={requestClose}
               aria-label="Cerrar"
-              className="size-11 shrink-0 rounded-full bg-surface-2 text-ink-2 flex items-center justify-center hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              className="hidden md:flex size-11 shrink-0 rounded-full bg-surface-2 text-ink-2 items-center justify-center hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
             >
               <X className="size-5" aria-hidden="true" />
             </button>

@@ -1,12 +1,12 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Loader2, Send } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { ReportContentAction } from "@/components/communities/ReportContentAction";
 import { useWallComments } from "@/hooks/useCommunityWall";
 import { timeAgo } from "@/lib/afters";
-import { cn } from "@/lib/utils";
+import { MessageComposer } from "@/components/ui/MessageComposer";
 import { wallErrorMessage } from "./wallErrors";
 
 export interface WallCommentsHandle {
@@ -110,53 +110,21 @@ export const WallComments = forwardRef<WallCommentsHandle, WallCommentsProps>(fu
         </button>
       )}
 
-      <form onSubmit={submit} className="flex items-end gap-2">
-        <Avatar src={viewer.avatarUrl} fallback={viewer.name || "Vos"} className="size-8 shrink-0 rounded-full" size="sm" />
-        <div className="min-w-0 flex-1">
-          <div
-            className={cn(
-              "flex items-end rounded-2xl border bg-bg pl-3 pr-1 transition-colors",
-              sendError ? "border-danger/60" : "border-line focus-within:border-line-strong",
-            )}
-          >
-            <label className="min-w-0 flex-1">
-              <span className="sr-only">Escribí un comentario</span>
-              <textarea
-                ref={inputRef}
-                rows={1}
-                value={content}
-                maxLength={1000}
-                placeholder="Escribí un comentario…"
-                aria-invalid={Boolean(sendError)}
-                onChange={(event) => {
-                  setContent(event.target.value);
-                  if (sendError) setSendError(null);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                    event.preventDefault();
-                    void submit();
-                  }
-                }}
-                className="block max-h-32 w-full resize-none bg-transparent py-2.5 text-[15px] leading-snug text-ink placeholder:text-ink-3 focus:outline-none [field-sizing:content]"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={!content.trim() || isCommenting}
-              aria-label="Enviar comentario"
-              className="my-1 flex size-9 shrink-0 items-center justify-center rounded-xl text-accent transition-[opacity,transform] active:scale-95 disabled:opacity-30"
-            >
-              {isCommenting ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}
-            </button>
-          </div>
-          {sendError && (
-            <p role="alert" className="m-0 mt-1 pl-3 text-[13px] text-danger">
-              {sendError}
-            </p>
-          )}
-        </div>
-      </form>
+      <MessageComposer
+        inputRef={inputRef}
+        value={content}
+        onChange={(value) => {
+          setContent(value);
+          if (sendError) setSendError(null);
+        }}
+        onSubmit={() => void submit()}
+        placeholder="Escribí un comentario…"
+        label="Escribí un comentario"
+        sendLabel="Enviar comentario"
+        sending={isCommenting}
+        maxLength={1000}
+        error={sendError}
+      />
     </div>
   );
 });

@@ -38,6 +38,7 @@ import { ConfirmModal } from '@/components/ui/Modal';
 import { useAccountDeletion } from '@/hooks/useAccountDeletion';
 import { useNotificationPreferences } from '@/hooks/useNotifications';
 import type { NotificationPreferences } from '@/types/notifications';
+import { SUPPORT_EMAIL } from '@/lib/support';
 
 /** Palabra que hay que escribir para confirmar la eliminación de la cuenta. */
 const DELETE_CONFIRMATION_WORD = 'ELIMINAR';
@@ -501,7 +502,7 @@ export default function SettingsPage() {
                   Soporte
                 </span>
                 <span className="text-xs text-ink-2">
-                  Contactá a nuestro equipo por email
+                  {SUPPORT_EMAIL}
                 </span>
               </div>
             </div>

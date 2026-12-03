@@ -10,13 +10,26 @@ const API_BASE_URL =
   process.env.BACKEND_PUBLIC_API_URL ||
   "http://192.168.1.9:8080";
 
+/**
+ * Sin timeout, un backend saturado dejaba requests colgadas para siempre (y la pantalla cargando). 15 s por defecto;
+ * las subidas (FormData) tienen 60 s, como el ReadTimeout del backend, porque desde datos móviles tardan más.
+ * Las que pasan su propio `timeout` (push, fotos, KYC) lo mantienen. No hay reintentos automáticos: con el backend
+ * saturado, reintentar solo suma carga.
+ */
+export const DEFAULT_TIMEOUT_MS = 15_000;
+export const UPLOAD_TIMEOUT_MS = 60_000;
+
 export const api = axios.create({
   baseURL: API_BASE_URL,
 });
 
+const isUpload = (data: unknown) => typeof FormData !== "undefined" && data instanceof FormData;
+
 debugLog("Axios baseURL configured as:", api.defaults.baseURL);
 api.interceptors.request.use(
   (config) => {
+    // axios usa 0 ("sin límite") cuando nadie pasó uno.
+    if (!config.timeout) config.timeout = isUpload(config.data) ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
     if (typeof window !== "undefined") {
       const token = localStorage.getItem("root_jwt_token");
       if (token && config.headers && !config.headers.Authorization) {
@@ -35,6 +48,8 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Solo un 401 cierra la sesión. Un 429/503 (servidor saturado) nunca: se muestra "probá en unos segundos"
+    // (ver isServerBusyError en src/lib/apiErrors.ts) y no se reintenta solo.
     if (error.response && error.response.status === 401 && !error.config?.skipAuthRedirect) {
       if (typeof window !== "undefined" && !window.location.pathname.includes('/login') &&
           error.config?.headers?.Authorization === `Bearer ${localStorage.getItem('root_jwt_token')}`) {

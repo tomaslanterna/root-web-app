@@ -2,11 +2,28 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { api } from "@/lib/api";
 import type { NotificationPage, NotificationPreferences } from "@/types/notifications";
+import {
+  isPushStatusFresh,
+  parsePushRegistration,
+  parsePushStatus,
+  shouldRegisterPushDevice,
+  type PushRegistrationRecord,
+  type PushStatusRecord,
+} from "@/lib/pushRegistration";
 
 export type PushState = "unsupported" | "off" | "enabling" | "enabled" | "denied" | "error";
 const installationKey = "root_push_installation";
 const registeredKey = "root_push_native_registered";
 const preferenceKey = (userId: string) => `root_push_enabled_${userId}`;
+/** Último registro / estado exitoso, para no repetir el PUT y el GET en cada arranque (ver src/lib/pushRegistration.ts). */
+const registrationCacheKey = "root_push_registration";
+const statusCacheKey = "root_push_status";
+
+/** Se borra al cerrar sesión o desactivar: el próximo registro vuelve a ir al backend. */
+function forgetPushCache() {
+  localStorage.removeItem(registrationCacheKey);
+  localStorage.removeItem(statusCacheKey);
+}
 
 export function supportsNativePush() {
   const platform = Capacitor.getPlatform();
@@ -147,6 +164,8 @@ export class AndroidPushSession {
   private complete: (() => void) | undefined;
   private failed: ((error: Error) => void) | undefined;
   private enabling: Promise<void> | null = null;
+  /** Activación pedida por la persona (no la reanudación al abrir): siempre va al backend. */
+  private forceRegister = false;
 
   constructor(
     private jwt: string,
@@ -168,7 +187,13 @@ export class AndroidPushSession {
       // Serialize token rotations, preserving the authenticated session that initiated them.
       this.registrations = this.registrations.catch(() => undefined).then(async () => {
         if (this.stopped || !this.accepting) return;
-        await registerPushDevice(this.jwt, installationId(), value);
+        const next = { userId: this.userId, installationId: installationId(), token: value };
+        const known = parsePushRegistration(localStorage.getItem(registrationCacheKey));
+        if (this.forceRegister || shouldRegisterPushDevice(known, next, Date.now())) {
+          await registerPushDevice(this.jwt, next.installationId, value);
+          const record: PushRegistrationRecord = { ...next, at: Date.now() };
+          localStorage.setItem(registrationCacheKey, JSON.stringify(record));
+        }
         if (this.stopped || !this.accepting) return;
         localStorage.setItem(preferenceKey(this.userId), "true");
         this.update("enabled");
@@ -208,7 +233,8 @@ export class AndroidPushSession {
     this.update("enabling");
     try {
       await this.setup;
-      if (!await getPushAvailability(this.jwt)) throw new Error("El servidor todavía no tiene las notificaciones configuradas.");
+      this.forceRegister = prompt;
+      if (!await this.serverAvailable(prompt)) throw new Error("El servidor todavía no tiene las notificaciones configuradas.");
       if (this.stopped) return;
       let permission = await PushNotifications.checkPermissions();
       if (prompt && (permission.receive === "prompt" || permission.receive === "prompt-with-rationale")) {
@@ -236,6 +262,17 @@ export class AndroidPushSession {
     } finally { this.complete = undefined; this.failed = undefined; }
   }
 
+  /** GET /v1/push/status, salvo que hace menos de un día haya dado "configurado" para esta cuenta. */
+  private async serverAvailable(force: boolean): Promise<boolean> {
+    if (!force && isPushStatusFresh(parsePushStatus(localStorage.getItem(statusCacheKey)), this.userId, Date.now())) return true;
+    const enabled = await getPushAvailability(this.jwt);
+    if (enabled) {
+      const record: PushStatusRecord = { userId: this.userId, at: Date.now() };
+      localStorage.setItem(statusCacheKey, JSON.stringify(record));
+    } else localStorage.removeItem(statusCacheKey);
+    return enabled;
+  }
+
   async resume() {
     if (localStorage.getItem(preferenceKey(this.userId)) === "true") await this.enable(false);
   }
@@ -246,6 +283,7 @@ export class AndroidPushSession {
     await this.registrations.catch(() => undefined);
     const id = localStorage.getItem(installationKey);
     if (id) await removePushDevice(this.jwt, id);
+    forgetPushCache();
     localStorage.removeItem(preferenceKey(this.userId));
     localStorage.removeItem(registeredKey);
     // Server revocation is sufficient even if Google Play services is offline.
@@ -265,6 +303,7 @@ export class AndroidPushSession {
 
   async revokeForLogout() {
     await this.dispose(false);
+    forgetPushCache();
     await this.registrations.catch(() => undefined);
     const id = localStorage.getItem(installationKey);
     let revoked = false;
@@ -284,6 +323,8 @@ export async function revokePushForLogout() {
 }
 
 export async function clearUnownedNativePush() {
+  // Sin sesión (logout, 401): el próximo login tiene que volver a registrar el dispositivo.
+  forgetPushCache();
   if (!supportsNativePush() || !localStorage.getItem(registeredKey)) return;
   nativeReset = nativeReset.then(async () => {
     try {
