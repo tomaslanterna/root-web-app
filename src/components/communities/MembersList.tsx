@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  BadgeCheck,
   Crown,
   Loader2,
   Search,
@@ -19,6 +18,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useCommunityMembers } from "@/hooks/useCommunities";
 import type { Community, CommunityMember } from "@/types/communities";
 import { cn } from "@/lib/utils";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 interface MembersListProps {
   communityId: string;
@@ -160,9 +160,7 @@ export function MembersList({
                         {member.name}
                       </p>
                       {member.isKycVerified && (
-                        <span title="Usuario Verificado">
-                          <BadgeCheck className="h-3.5 w-3.5 shrink-0 text-[#D4FF00]" />
-                        </span>
+                        <VerifiedBadge />
                       )}
                     </div>
 

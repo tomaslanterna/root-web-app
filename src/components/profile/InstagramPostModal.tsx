@@ -9,12 +9,12 @@ import {
   MessageCircle,
   Share2,
   Bookmark,
-  Check,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { CommentSection } from "@/components/ui/CommentSection";
-import { cn, copyTextToClipboard } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import type { Post } from "@/types/posts";
+import { appUrl, shareLink } from "@/lib/share";
 
 interface InstagramPostModalProps {
   post: Post | null;
@@ -32,7 +32,6 @@ export function InstagramPostModal({
   const [isLiked, setIsLiked] = useState(false);
   const [likesDelta, setLikesDelta] = useState(0);
   const [showHeartBurst, setShowHeartBurst] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
   const lastTapRef = useRef<number>(0);
 
   if (!isOpen || !post) return null;
@@ -61,11 +60,7 @@ export function InstagramPostModal({
   };
 
   const handleShare = () => {
-    if (typeof window !== "undefined") {
-      void copyTextToClipboard(`${window.location.origin}/posts/${post.id}`);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
-    }
+    void shareLink({ title: "Publicación en root", url: appUrl(`/posts/${post.id}`) });
   };
 
   return (
@@ -217,13 +212,9 @@ export function InstagramPostModal({
                   onClick={handleShare}
                   className="p-1 text-neutral-300 hover:text-white transition-transform active:scale-90 relative"
                   aria-label="Compartir enlace"
-                  title="Copiar enlace"
+                  title="Compartir"
                 >
-                  {copiedLink ? (
-                    <Check className="h-6 w-6 text-[#D4FF00]" />
-                  ) : (
-                    <Share2 className="h-6 w-6" />
-                  )}
+                  <Share2 className="h-6 w-6" />
                 </button>
               </div>
             </div>

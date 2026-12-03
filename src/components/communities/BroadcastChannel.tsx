@@ -1,13 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Crown,
-  Lock,
   MessageSquare,
   Radio,
-  Send,
   Volume2,
   Loader2,
   SmilePlus,
@@ -15,8 +13,8 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useCommunityChat } from "@/hooks/useCommunities";
 import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { MessageComposer } from "@/components/ui/MessageComposer";
 
 const QUICK_REACTION_EMOJIS = ["🔥", "❤️", "⚡", "🙌", "🎧", "🚀", "👏", "🖤"];
 
@@ -69,8 +67,7 @@ export function BroadcastChannel({
     }
   }, [messages]);
 
-  const handleSend = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSend = async () => {
     const trimmed = inputText.trim();
     if (!trimmed || isSending) return;
 
@@ -99,9 +96,9 @@ export function BroadcastChannel({
 
   const getPlaceholder = () => {
     if (isRRPP) {
-      return "Enviar comunicado oficial como RRPP...";
+      return "Enviá un comunicado a la comunidad…";
     }
-    return "Escribí un mensaje en la comunidad...";
+    return "Escribí un mensaje…";
   };
 
   // Ocupa todo el alto de la tab: los mensajes scrollean adentro y la caja para escribir queda fija abajo.
@@ -110,34 +107,32 @@ export function BroadcastChannel({
       <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-4xl flex-1 flex-col px-4 sm:px-6 lg:max-w-none lg:px-0">
         <section
           data-testid="community-chat"
-          className="flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden rounded-2xl border-0 bg-[#111114] shadow-[0_16px_40px_-12px_rgba(0,0,0,0.7)] sm:rounded-3xl"
+          className="flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden"
         >
           {/* Header */}
-          <div className="shrink-0 flex flex-col gap-2.5 border-b border-white/[0.06] bg-[#0E1118]/80 p-3 sm:p-4 md:px-6 sm:flex-row sm:items-center sm:justify-between">
+          <div className="shrink-0 flex flex-col gap-2.5 border-b border-line py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-0 bg-[#D4FF00]/15 text-[#D4FF00] shadow-sm">
-                <Radio className="h-4 w-4 animate-pulse" />
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/12 text-accent">
+                <Radio className="size-[18px]" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h2 className="tech-label text-xs sm:text-sm text-white truncate">
-                    Canal de Difusión
-                  </h2>
+                  <h2 className="m-0 text-[15px] font-semibold text-ink truncate">Canal de difusión</h2>
                   {chatMode === "broadcast_only" ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-0 bg-yellow-500/15 px-2 py-0.5 tech-label text-[8px] sm:text-[9px] text-yellow-400">
-                      <Volume2 className="h-2.5 w-2.5" /> Solo Difusión
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-2">
+                      <Volume2 className="size-3" aria-hidden="true" /> Solo difusión
                     </span>
                   ) : (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border-0 bg-emerald-500/15 px-2 py-0.5 tech-label text-[8px] sm:text-[9px] text-emerald-400">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
-                      Chat Abierto
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                      <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                      Chat abierto
                     </span>
                   )}
                 </div>
-                <p className="text-[10px] sm:text-[11px] text-neutral-400 truncate">
+                <p className="m-0 mt-0.5 text-[13px] text-ink-3 truncate">
                   {chatMode === "broadcast_only"
-                    ? "Canal unidireccional administrado por RRPP"
-                    : "Chat abierto para miembros"}
+                    ? "Solo el RRPP publica acá"
+                    : "Todos los miembros pueden escribir"}
                 </p>
               </div>
             </div>
@@ -145,7 +140,7 @@ export function BroadcastChannel({
             {/* RRPP Controls: Mode Switch Toggle */}
             {isRRPP && (
               <div className="flex items-center justify-between sm:justify-end gap-2.5 rounded-xl border-0 bg-white/[0.04] px-2.5 py-1 sm:px-3 sm:py-1.5 shrink-0">
-                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-neutral-300">
+                <span className="text-xs font-medium text-ink-2">
                   {chatMode === "broadcast_only" ? "Abrir chat a miembros" : "Chat abierto a miembros"}
                 </span>
                 <button
@@ -179,22 +174,22 @@ export function BroadcastChannel({
           {/* Messages area */}
           <div
             ref={chatAreaRef}
-            className="flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain bg-gradient-to-b from-[#111114] to-[#0B0D10] p-3 space-y-3 sm:p-5"
+            className="flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain py-4 space-y-2"
           >
             {isLoading && messages.length === 0 ? (
               <div className="flex flex-1 items-center justify-center py-16">
                 <Loader2 className="h-7 w-7 animate-spin text-[#D4FF00]" />
               </div>
             ) : messages.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center text-center p-6 text-neutral-500 py-14">
-                <MessageSquare className="h-9 w-9 mb-2 text-neutral-600" />
-                <p className="text-xs font-black uppercase tracking-wider text-neutral-400">
-                  No hay mensajes en este canal
-                </p>
-                <p className="mt-1 text-[11px] text-neutral-500 max-w-xs">
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-14 text-center">
+                <span className="mb-1 flex size-14 items-center justify-center rounded-full bg-surface-2 text-ink-3">
+                  <MessageSquare className="size-6" aria-hidden="true" />
+                </span>
+                <p className="m-0 text-[15px] font-semibold text-ink">Todavía no hay mensajes</p>
+                <p className="m-0 max-w-xs text-[13px] text-ink-3">
                   {isRRPP
-                    ? "Inaugurá el canal compartiendo un primer comunicado para tus miembros."
-                    : "El RRPP aún no ha compartido mensajes en este canal."}
+                    ? "Compartí el primer comunicado con tus miembros."
+                    : "Cuando el RRPP publique algo, lo vas a ver acá."}
                 </p>
               </div>
             ) : (
@@ -207,41 +202,39 @@ export function BroadcastChannel({
                   <div
                     key={message.id}
                     className={cn(
-                      "flex w-fit min-w-0 max-w-[92%] items-start gap-2 sm:max-w-[78%] sm:gap-3",
+                      "flex w-fit min-w-0 max-w-[85%] items-start gap-2",
                       isMine ? "ml-auto flex-row-reverse" : "mr-auto",
                     )}
                   >
-                    <Avatar
-                      src={message.senderAvatar}
-                      fallback={message.senderName || "U"}
-                      username={message.senderUsername}
-                      size="sm"
-                      className="mt-0.5 shrink-0 h-7 w-7 sm:h-8 sm:w-8 ring-1 ring-white/10"
-                    />
+                    {!isMine && (
+                      <Avatar
+                        src={message.senderAvatar}
+                        fallback={message.senderName || "U"}
+                        username={message.senderUsername}
+                        size="sm"
+                        className="mt-0.5 size-7 shrink-0"
+                      />
+                    )}
 
-                    <div
-                      className={cn(
-                        "group relative rounded-2xl p-2.5 sm:p-3.5 shadow-md transition-all min-w-0 break-words",
-                        isMsgRRPP
-                          ? "border-0 bg-[#1A1F2B] text-white shadow-sm"
-                          : isMine
-                            ? "border-0 bg-[#1D2230] text-white shadow-sm"
-                            : "border-0 bg-[#16171D] text-neutral-200 shadow-sm",
-                      )}
-                    >
-                      {/* Sender Header */}
-                      <div className="mb-1 flex items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="truncate text-[11px] sm:text-xs font-black uppercase tracking-wider text-white">
-                            {message.senderName}
-                          </span>
-                          {isMsgRRPP && (
-                            <span className="shrink-0 inline-flex items-center gap-0.5 rounded-full bg-[#D4FF00]/20 px-1.5 py-0.2 text-[8px] font-black uppercase text-[#D4FF00]">
-                              <Crown className="h-2.5 w-2.5" /> RRPP
-                            </span>
-                          )}
-                        </div>
-                        <span className="shrink-0 tech-mono text-[8px] sm:text-[9px] text-neutral-500">
+                    <div className={cn("flex min-w-0 flex-col gap-1", isMine ? "items-end" : "items-start")}>
+                      <div
+                        className={cn(
+                          "min-w-0 break-words rounded-2xl px-4 py-2.5 text-sm",
+                          isMine ? "bg-[#D4FF00] font-medium text-black" : "border border-white/10 bg-[#14171F] text-white",
+                        )}
+                      >
+                        {!isMine && (
+                          <div className="mb-0.5 flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-[13px] font-semibold text-[#D4FF00]">{message.senderName}</span>
+                            {isMsgRRPP && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#D4FF00]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#D4FF00]">
+                                <Crown className="size-2.5" aria-hidden="true" /> RRPP
+                              </span>
+                            )}
+                          </div>
+                        )}
+                        <p className="m-0 whitespace-pre-wrap leading-relaxed">{message.content}</p>
+                        <span className={cn("mt-1 block text-right text-[11px] tabular-nums", isMine ? "text-black/55" : "text-ink-3")}>
                           {new Date(message.timestamp).toLocaleTimeString("es-AR", {
                             hour: "2-digit",
                             minute: "2-digit",
@@ -250,14 +243,9 @@ export function BroadcastChannel({
                         </span>
                       </div>
 
-                      {/* Message Content */}
-                      <p className="whitespace-pre-wrap text-xs sm:text-sm leading-relaxed text-neutral-200">
-                        {message.content}
-                      </p>
-
                       {/* Emoji Reactions for RRPP messages (sin línea divisoria) */}
                       {isMsgRRPP && message.reactions && message.reactions.length > 0 && (
-                        <div className="mt-2 flex flex-wrap items-center gap-1.5 relative">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           {message.reactions.map((reaction) => {
                             const hasReacted = Boolean(
                               user && reaction.users.includes(user.id),
@@ -373,56 +361,27 @@ export function BroadcastChannel({
       {/* Caja para escribir: al pie de la tab, siempre visible */}
       <footer
         data-testid="community-chat-footer"
-        className="liquid-glass-bar relative z-10 mt-3 w-full shrink-0 overflow-hidden shadow-[0_-12px_40px_rgba(0,0,0,0.8)] lg:mb-4 lg:rounded-3xl lg:shadow-none"
+        className="relative z-10 w-full shrink-0 border-t border-line bg-bg"
       >
-        {/* Liquid Glass: Specular top edge highlight */}
-        <div className="liquid-glass-specular" />
-
-        <div className="relative z-10 mx-auto w-full min-w-0 max-w-4xl px-3.5 pt-2.5 pb-[calc(0.75rem+var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:px-6 sm:py-3.5 lg:max-w-none lg:px-4">
+        <div className="mx-auto w-full min-w-0 max-w-4xl px-3 pt-3 pb-[calc(0.75rem+var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:px-6 lg:max-w-none lg:px-4">
           {error && (
             <p className="mb-2 text-xs font-bold text-red-400" role="alert">
               {error}
             </p>
           )}
 
-          {isInputDisabled ? (
-            <div
-              role="status"
-              data-testid="broadcast-only-notice"
-              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-black/30 px-4 py-3 text-center text-xs font-medium leading-relaxed text-neutral-400 sm:min-h-12 sm:rounded-2xl"
-            >
-              <Lock className="h-3.5 w-3.5 shrink-0 text-neutral-500" aria-hidden="true" />
-              <span>Solo el administrador puede enviar mensajes en este canal.</span>
-            </div>
-          ) : (
-            <form onSubmit={handleSend} className="relative flex items-center gap-2">
-              <div className="relative min-w-0 flex-1">
-                <input
-                  type="text"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  placeholder={getPlaceholder()}
-                  disabled={isSending}
-                  maxLength={1000}
-                  className="h-11 w-full rounded-xl border-0 bg-black/40 px-3 pr-9 text-xs font-medium text-white shadow-sm outline-none backdrop-blur-md transition-colors placeholder:text-neutral-500 focus:ring-1 focus:ring-[#D4FF00]/50 sm:h-12 sm:rounded-2xl sm:px-4 sm:text-sm"
-                />
-              </div>
-
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={!inputText.trim() || isSending}
-                className="h-11 shrink-0 px-3.5 sm:h-12 sm:px-5"
-              >
-                {isSending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-                <span className="hidden sm:inline">Enviar</span>
-              </Button>
-            </form>
-          )}
+          {/* La misma caja que en todos los chats; en solo difusión queda deshabilitada y el placeholder avisa por qué. */}
+          <MessageComposer
+            value={isInputDisabled ? "" : inputText}
+            onChange={setInputText}
+            onSubmit={() => void handleSend()}
+            placeholder={isInputDisabled ? "Solo el RRPP puede escribir acá" : getPlaceholder()}
+            label="Escribir mensaje en el canal"
+            sendLabel="Enviar mensaje"
+            sending={isSending}
+            disabled={isInputDisabled}
+            maxLength={1000}
+          />
         </div>
       </footer>
     </div>

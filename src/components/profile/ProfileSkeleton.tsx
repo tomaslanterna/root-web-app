@@ -19,8 +19,8 @@ export function ProfileSkeleton({ className, showBack = false, isMine = true }: 
       )}
     >
       {/* Header fijo idéntico al del perfil (sin latir) */}
-      <header className="sticky top-0 z-30 w-full bg-bg/95 backdrop-blur-md border-b border-line">
-        <div className="w-full max-w-3xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3">
+      <header className="sticky top-0 z-30 w-full bg-bg/95 backdrop-blur-md border-b border-line lg:static lg:border-b-0 lg:bg-transparent lg:backdrop-blur-none">
+        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:px-0 lg:pt-2 lg:pb-6">
           {showBack && <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />}
           <h1 className="font-display text-[32px] m-0 flex-1 min-w-0">Perfil</h1>
           <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />
@@ -32,12 +32,12 @@ export function ProfileSkeleton({ className, showBack = false, isMine = true }: 
       <div className="flex flex-1 flex-col animate-pulse">
 
       {/* Info de usuario: Avatar circular (88px) + Detalles */}
-      <div className="w-full max-w-3xl mx-auto px-4 pt-5 flex items-center gap-[18px]">
+      <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-5 flex items-center gap-[18px] md:gap-10 md:pt-6 lg:px-0 lg:pt-4 lg:gap-0">
         {/* Avatar con anillo */}
-        <div className="relative size-[88px] shrink-0 rounded-full overflow-hidden bg-surface-2 ring-2 ring-accent/30 ring-offset-[3px] ring-offset-bg" />
+        <div className="relative size-[88px] shrink-0 rounded-full overflow-hidden bg-surface-2 md:size-[128px] lg:size-[150px] lg:mx-[70px] ring-2 ring-accent/30 ring-offset-[3px] ring-offset-bg" />
 
         {/* Datos de usuario */}
-        <div className="min-w-0 flex-1 flex flex-col gap-2">
+        <div className="min-w-0 flex-1 flex flex-col gap-2 md:gap-4">
           <div className="flex flex-col gap-1">
             <div className="h-6 w-36 rounded-md bg-white/10" />
             <div className="h-4 w-24 rounded-md bg-white/5" />
@@ -54,24 +54,24 @@ export function ProfileSkeleton({ className, showBack = false, isMine = true }: 
       </div>
 
       {/* Pestañas (Posts / Insignias) */}
-      <div className="mt-6 w-full max-w-3xl mx-auto">
-        <div role="tablist" className="flex border-b border-line">
-          <div className="flex-1 h-12 flex items-center justify-center text-accent shadow-[inset_0_-2px_0_var(--color-accent)]">
+      <div className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] md:mt-10">
+        <div role="tablist" className="flex border-b border-line md:justify-center md:gap-16">
+          <div className="flex-1 h-12 flex items-center justify-center text-accent shadow-[inset_0_-2px_0_var(--color-accent)] md:flex-none md:w-32">
             <div className="size-5 rounded bg-accent/40" />
           </div>
-          <div className="flex-1 h-12 flex items-center justify-center text-ink-3">
+          <div className="flex-1 h-12 flex items-center justify-center text-ink-3 md:flex-none md:w-24">
             <div className="size-5 rounded bg-white/10" />
           </div>
         </div>
       </div>
 
       {/* Grilla de publicaciones: 3 por fila, formato vertical 9:16 tal cual ProfilePostsGrid */}
-      <div className="w-full max-w-3xl mx-auto pt-0.5">
-        <div className="grid grid-cols-3 gap-0.5">
+      <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] pt-0.5 md:pt-1">
+        <div className="grid grid-cols-3 gap-0.5 md:gap-1">
           {Array.from({ length: 9 }).map((_, i) => (
             <div
               key={i}
-              className="relative aspect-[9/16] overflow-hidden bg-surface-2"
+              className="relative aspect-[9/16] overflow-hidden bg-surface-2 md:aspect-[3/4]"
             />
           ))}
         </div>

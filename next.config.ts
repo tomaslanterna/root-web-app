@@ -99,6 +99,15 @@ const nextConfig: NextConfig = {
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
     BACKEND_PUBLIC_API_URL: process.env.BACKEND_PUBLIC_API_URL,
   },
+  // Reventa de entradas apagada para el lanzamiento (ver src/lib/features.ts): la pantalla sigue en el código
+  // pero no se puede abrir. Se prende con NEXT_PUBLIC_TRANSFERS_ENABLED=true y redeploy.
+  async redirects() {
+    if (process.env.NEXT_PUBLIC_TRANSFERS_ENABLED === "true") return [];
+    return [
+      { source: "/transfers", destination: "/events", permanent: false },
+      { source: "/transfers/:path*", destination: "/events", permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

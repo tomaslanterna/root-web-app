@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, ChevronRight, Image, Moon, Users, X } from "lucide-react";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
+import { useSheetDragToClose } from "@/hooks/useSheetDragToClose";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { cn } from "@/lib/utils";
 import { getOverlayRoot } from "@/components/ui/Modal";
@@ -36,6 +37,7 @@ export function QuickActionMenu({ isOpen, onClose }: QuickActionMenuProps) {
   const router = useRouter();
   const requireKyc = useRequireKyc();
   useNativeBackHandler(isOpen, onClose);
+  const sheet = useSheetDragToClose(onClose);
   if (!isOpen) return null;
   // Fuera del árbol de la página (que tiene transform): así queda arriba de la barra inferior.
   const overlayRoot = getOverlayRoot();
@@ -51,13 +53,16 @@ export function QuickActionMenu({ isOpen, onClose }: QuickActionMenuProps) {
     <div role="dialog" aria-modal="true" aria-labelledby="quick-actions-title" className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center sm:p-4 bg-black/70 animate-fade-in">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 w-full max-w-md px-4 pt-2.5 pb-[calc(1.75rem+var(--root-safe-bottom))] rounded-t-[28px] sm:rounded-hero sm:pb-5 bg-surface border-t sm:border border-line-strong flex flex-col gap-3.5 text-ink shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
+      <div style={sheet.sheetStyle} className="relative z-10 w-full max-w-md px-4 pt-2.5 pb-[calc(1.75rem+var(--root-safe-bottom))] rounded-t-[28px] sm:rounded-hero sm:pb-5 bg-surface border-t sm:border border-line-strong flex flex-col gap-3.5 text-ink shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
+        {/* Barrita y título: deslizar hacia abajo cierra la hoja (en desktop es un diálogo con X). */}
+        <div {...sheet.handleProps} className="-mx-4 -mt-2.5 px-4 pt-2.5 flex flex-col gap-3.5 touch-none sm:contents">
         <span aria-hidden="true" className="self-center w-10 h-[5px] rounded-full bg-white/15 sm:hidden" />
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between min-h-11">
           <h2 id="quick-actions-title" className="font-display text-[22px] m-0">¿Qué querés subir?</h2>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="size-11 rounded-full bg-surface-2 border border-line-strong flex items-center justify-center hover:bg-[#23272D] transition-colors">
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="hidden sm:flex size-11 rounded-full bg-surface-2 border border-line-strong items-center justify-center hover:bg-[#23272D] transition-colors">
             <X className="size-5" aria-hidden="true" />
           </button>
+        </div>
         </div>
 
         <ul className="m-0 p-0 list-none flex flex-col gap-2.5">

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Share2, Bookmark, Search, Check } from "lucide-react";
+import { ArrowLeft, Share2, Bookmark, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 
@@ -21,7 +21,6 @@ interface DetailHeaderProps {
   onShare?: () => void;
   onSave?: () => void;
   isSaved?: boolean;
-  isCopied?: boolean;
   showSave?: boolean;
   showShare?: boolean;
   className?: string;
@@ -48,7 +47,6 @@ export function DetailHeader({
   onShare,
   onSave,
   isSaved = false,
-  isCopied = false,
   showSave = true,
   showShare = true,
   isSearch = false,
@@ -165,19 +163,10 @@ export function DetailHeader({
         <button
           type="button"
           onClick={onShare}
-          className={cn(
-            "w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer",
-            isCopied
-              ? "bg-[#D4FF00]/15 border-[#D4FF00]/50 text-[#D4FF00]"
-              : "bg-black/40 border-white/10 text-white hover:bg-white/10"
-          )}
+          className="w-10 h-10 rounded-full backdrop-blur-md border flex items-center justify-center transition-colors cursor-pointer bg-black/40 border-white/10 text-white hover:bg-white/10"
           aria-label="Compartir"
         >
-          {isCopied ? (
-            <Check className="w-4 h-4 text-[#D4FF00] stroke-[2.5]" />
-          ) : (
-            <Share2 className="w-4 h-4" />
-          )}
+          <Share2 className="w-4 h-4" />
         </button>
       )}
     </div>

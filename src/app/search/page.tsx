@@ -10,6 +10,7 @@ import { EventCard } from "@/components/ui/EventCard";
 import { CommunityCard } from "@/components/communities/CommunityCard";
 import { SearchResultsSkeleton } from "@/components/search/SearchResultsSkeleton";
 import { TabIndicator } from "@/components/ui/TabIndicator";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 type TabType = "usuarios" | "eventos" | "comunidades";
 
@@ -206,9 +207,12 @@ export default function SearchPage() {
                       )}
                     </div>
                     <div className="min-w-0 flex-1 flex flex-col gap-0.5">
-                      <h3 className="font-semibold text-ink text-[15px] leading-snug truncate m-0 group-hover:text-accent transition-colors">
-                        {user.name}
-                      </h3>
+                      <span className="flex min-w-0 items-center gap-1">
+                        <h3 className="min-w-0 font-semibold text-ink text-[15px] leading-snug truncate m-0 group-hover:text-accent transition-colors">
+                          {user.name}
+                        </h3>
+                        {user.isKycVerified && <VerifiedBadge />}
+                      </span>
                       <p className="text-xs text-ink-3 font-medium tracking-wide m-0 truncate">
                         @{user.username}
                       </p>

@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import { useMutation } from "@/hooks/useMutation";
 import { getPostDetail } from "@/services/postDetail";
-import { MOCK_POSTS } from "@/lib/mocks";
 import { api } from "@/lib/api";
 import type { Post } from "@/types/posts";
 
@@ -57,11 +56,7 @@ export function usePostDetail(id: string) {
         return;
       }
 
-      // 3. Fallback a MOCK_POSTS
-      const mockFound = MOCK_POSTS.find((p) => p.id === id);
-      if (mockFound) {
-        setPost(mockFound);
-      }
+      // Sin copia local: la pantalla muestra "No pudimos encontrar la publicación" (nunca datos de ejemplo).
       setHasLoaded(true);
     },
   });
@@ -110,10 +105,6 @@ export function usePostDetail(id: string) {
           return;
         }
 
-        const mockFound = MOCK_POSTS.find((p) => p.id === id);
-        if (mockFound) {
-          setPost(mockFound);
-        }
         setHasLoaded(true);
       })();
       return;

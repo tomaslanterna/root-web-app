@@ -11,7 +11,7 @@ const services = read("../../../services/communities.ts");
 
 test("el muro solo deja publicar texto", () => {
   assert.doesNotMatch(composer, /type="file"|ImagePlus|accept="image|FormData|headerImageUrl/);
-  assert.match(composer, /<textarea/);
+  assert.match(composer, /<MessageComposer/); // caja de texto compartida (textarea), sin adjuntos
   assert.match(services, /createCommunityWallPost\(communityId: string, content: string\)[\s\S]*?\{ content \}/);
   assert.doesNotMatch(wall, /CommunityAnnouncementComposer/);
 });

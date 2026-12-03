@@ -1,13 +1,12 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { debugLog } from "@/lib/debugLog";
-import { App } from "@capacitor/app";
-import { Capacitor } from "@capacitor/core";
 import { useLocation } from "./useLocation";
 import { usePedometer } from "./usePedometer";
 import { syncDance } from "@/services/presence";
 import type { LiveEvent } from "@/services/presence";
 import { useMutation } from "./useMutation";
 import { isClearlyOutside } from "@/lib/venuePresence";
+import { watchAppVisibility } from "@/lib/appVisibility";
 
 /**
  * Convierte la fecha del evento guardada en la DB a su instante real en -03:00.
@@ -25,6 +24,15 @@ export function parseEventRealDate(raw: string | Date): Date {
 }
 
 const DB_FORCE_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
+/**
+ * Cada cuánto se mandan al backend los pasos acumulados (POST /v1/dance/sync). El sensor sigue contando en local y el
+ * contador en pantalla y la Live Activity muestran esos pasos al instante; acá solo se decide cada cuánto se avisa.
+ * El backend suma deltas (con tope por ritmo desde el inicio de la fiesta), así que mandar 30 s juntos da lo mismo
+ * que mandar seis veces 5 s. No bajarlo sin pensar en la carga: con una fiesta grande son miles de teléfonos.
+ */
+export const DANCE_SYNC_INTERVAL_MS = 30 * 1000;
+/** Al volver a la app llegan juntos visibilitychange, focus y appStateChange: un solo sync. */
+const RESUME_SYNC_DEBOUNCE_MS = 1000;
 
 export function useDanceSync() {
   const { requestLocation } = useLocation();
@@ -145,36 +153,17 @@ export function useDanceSync() {
     }
   }, [pollHealthSteps, syncToBackend]);
 
-  // Forzar validación de HealthKit y sincronización a la DB al volver a la app y cada 5 minutos
-  useEffect(() => {
-    const handleVisibilityOrFocus = () => {
-      if (document.visibilityState === "visible") {
-        void forceValidateAndSync();
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
-    window.addEventListener("focus", handleVisibilityOrFocus);
-
-    let appStateListener: { remove: () => Promise<void> } | null = null;
-    if (Capacitor.isNativePlatform()) {
-      void App.addListener("appStateChange", ({ isActive }) => {
-        if (isActive) {
-          void forceValidateAndSync();
-        }
-      }).then((handle) => {
-        appStateListener = handle;
-      });
-    }
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
-      window.removeEventListener("focus", handleVisibilityOrFocus);
-      if (appStateListener) {
-        void appStateListener.remove();
-      }
-    };
-  }, [forceValidateAndSync]);
+  // Forzar validación de HealthKit y sincronización a la DB al volver a la app (y cada 5 minutos, más abajo).
+  useEffect(
+    () =>
+      watchAppVisibility(
+        (visible) => {
+          if (visible) void forceValidateAndSync();
+        },
+        { debounceMs: RESUME_SYNC_DEBOUNCE_MS },
+      ),
+    [forceValidateAndSync],
+  );
 
   const startDanceSession = useCallback(
     async (
@@ -265,7 +254,7 @@ export function useDanceSync() {
       };
 
       void checkAndToggleTracking();
-      syncInterval.current = setInterval(checkAndToggleTracking, 5000);
+      syncInterval.current = setInterval(checkAndToggleTracking, DANCE_SYNC_INTERVAL_MS);
       dbForceSyncInterval.current = setInterval(() => {
         void forceValidateAndSync();
       }, DB_FORCE_SYNC_INTERVAL_MS);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ShieldCheck, Lock, Eye, HeartPulse, Camera, MapPin, KeyRound } from "lucide-react";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { SwipeBack } from "@/components/ui/SwipeBack";
+import { SUPPORT_EMAIL } from "@/lib/support";
 
 export default function PrivacyPage() {
   const goBack = useBackNavigation("/settings");
@@ -133,7 +134,7 @@ export default function PrivacyPage() {
             Toda la comunicación entre tu dispositivo y nuestros servidores utiliza cifrado TLS/HTTPS. Las contraseñas se almacenan mediante funciones hash criptográficas seguras y los datos sensibles se resguardan en servidores con acceso restringido.
           </p>
           <p className="text-xs text-ink-3 m-0 pt-2">
-            Para dudas sobre el tratamiento de tus datos personales o ejercer tus derechos de acceso o cancelación, contactanos a <span className="text-accent">soporte@emnetwork.root</span>.
+            Para dudas sobre el tratamiento de tus datos personales o ejercer tus derechos de acceso o cancelación, contactanos a <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent underline-offset-2 hover:underline">{SUPPORT_EMAIL}</a>.
           </p>
         </section>
 

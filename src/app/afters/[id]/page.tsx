@@ -17,7 +17,6 @@ import {
   PartyPopper,
   Pencil,
   Share,
-  ShieldCheck,
   Ticket,
   Trash2,
   UserPlus,
@@ -39,6 +38,8 @@ import { apiErrorMessage, apiErrorStatus } from "@/lib/apiErrors";
 import { cn, copyTextToClipboard, isValidImageUrl } from "@/lib/utils";
 import type { AfterDetail } from "@/types/afters";
 import { eventPath } from "@/lib/eventPath";
+import { appUrl, shareLink } from "@/lib/share";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 const roundButton =
   "size-11 rounded-full bg-bg/60 border border-white/15 text-ink flex items-center justify-center backdrop-blur-sm hover:bg-bg transition-colors focus-visible:outline-2 focus-visible:outline-accent";
@@ -131,18 +132,8 @@ export default function AfterDetailPage({ params }: { params: Promise<{ id: stri
   const count = attendeesOf(after);
   const eventBanner = after.event && isValidImageUrl(after.event.image) ? after.event.image.trim() : null;
 
-  const share = async () => {
-    const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: after.name, text: `${after.name} · ${after.zone}`, url });
-        return;
-      } catch {
-        // si se cancela, se copia el link
-      }
-    }
-    if (await copyTextToClipboard(url)) setToast("Enlace copiado");
-  };
+  const share = () =>
+    shareLink({ title: after.name, text: `${after.name} · ${after.zone}`, url: appUrl(`/afters/${after.id}`) });
 
   const copyAddress = async () => {
     if (after.address && (await copyTextToClipboard(after.address))) setToast("Dirección copiada");
@@ -250,7 +241,7 @@ export default function AfterDetailPage({ params }: { params: Promise<{ id: stri
       <span className="flex-1 min-w-0 flex flex-col gap-0.5">
         <span className="font-semibold inline-flex items-center gap-1.5 truncate">
           {after.host.name}
-          {after.host.isKycVerified && <ShieldCheck className="size-4 shrink-0 text-info" aria-label="Identidad verificada" />}
+          {after.host.isKycVerified && <VerifiedBadge size="md" />}
         </span>
         <span className="text-[13px] text-ink-2 truncate">{after.isOfficial ? "Oficial" : "Organiza"} · @{after.host.username}</span>
       </span>

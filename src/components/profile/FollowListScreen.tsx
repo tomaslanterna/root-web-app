@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ShieldCheck } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useFollowList } from "@/hooks/useFollowList";
 import { SwipeBack } from "@/components/ui/SwipeBack";
@@ -12,6 +12,7 @@ import { RootLoader } from "@/components/ui/RootLoader";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import type { FollowListKind, FollowListUser } from "@/types/follows";
 import { TabIndicator } from "@/components/ui/TabIndicator";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 interface FollowListScreenProps {
   username: string;
@@ -181,7 +182,7 @@ function FollowRow({ user, isSelf, isLoggedIn, isPending, onToggle, onLogin }: F
           <span className="flex items-center gap-1 min-w-0">
             <span className="truncate text-[15px] font-semibold">{user.name || user.username}</span>
             {user.isKycVerified && (
-              <ShieldCheck className="size-4 shrink-0 text-info" aria-label="Verificado" />
+              <VerifiedBadge size="md" />
             )}
           </span>
           <span className="truncate text-[13px] text-ink-2">@{user.username}</span>
