@@ -7,8 +7,7 @@ import { Camera, CheckCircle2, XCircle, Loader2, ScanFace, ArrowRight, RefreshCc
 import { kycApi } from '@/services/kyc';
 import { useMutation } from '@/hooks/useMutation';
 import { useAuth } from '@/context/AuthContext';
-import { Button } from '@/components/ui/Button';
-import { SwipeBack } from '@/components/ui/SwipeBack';
+import { Button } from '@/components/ui/Button';import { SwipeBack } from '@/components/ui/SwipeBack';
 import { cn } from '@/lib/utils';
 import { kycReturnPath } from '@/lib/kycRedirect';
 import { apiErrorMessage, isNetworkError } from '@/lib/apiErrors';
@@ -25,6 +24,8 @@ export default function KycFlow() {
   const [step, setStep] = useState<Step>('INTRO');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [result, setResult] = useState<{ status: 'APPROVED' | 'REJECTED' | 'RETRY'; message: string } | null>(null);
+  // Error al subir una foto: se muestra debajo de los botones y se limpia al repetir o reintentar.
+  const [uploadError, setUploadError] = useState<string | null>(null);
   
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [scanProgress, setScanProgress] = useState(0);
@@ -45,14 +46,22 @@ export default function KycFlow() {
   // --- Mutations ---
   const { mutate: createSession } = useMutation(
     async () => {
-      const data = await kycApi.createSession(user?.id as string);
+      const data = await kycApi.createSession();
       return data;
     },
     {
       onSuccess: (data) => setSessionId(data.sessionId),
+      // Sin sesión KYC no hay dónde subir las fotos: se corta acá y se ofrece empezar de nuevo, en vez de seguir
+      // con una sesión inventada que hace fallar cada subida sin avisar. (Un 401 con token lo resuelve el
+      // interceptor de axios, que cierra la sesión y manda a /login.)
       onError: (err) => {
-        console.error("Session creation failed, falling back to mock", err);
-        setSessionId("mock_session_" + Date.now());
+        stopCamera();
+        setSessionId(null);
+        setResult({
+          status: 'RETRY',
+          message: apiErrorMessage(err, 'No pudimos empezar la verificación. Revisá tu conexión y probá de nuevo.'),
+        });
+        setStep('RESULT');
       }
     }
   );
@@ -252,13 +261,20 @@ export default function KycFlow() {
   };
 
   const handleStart = () => {
+    setSessionId(null);
+    setUploadError(null);
     setStep('FACE');
     startCamera('user');
-    createSession({}); // Runs in background while UI asks for permissions
+    // Corre en segundo plano mientras se pide el permiso de cámara; si falla, onError lleva al resultado.
+    createSession({}).catch(() => {});
   };
+
+  const uploadErrorMessage = (err: unknown) =>
+    apiErrorMessage(err, 'No pudimos subir la foto. Revisá tu conexión y probá de nuevo.');
 
   const handleContinueFace = async () => {
     if (sessionId && currentBlob) {
+      setUploadError(null);
       try {
         await uploadFace({ id: sessionId, blob: currentBlob });
         setFacePreview(null);
@@ -266,7 +282,7 @@ export default function KycFlow() {
         setStep('DOC_FRONT');
         startCamera('environment');
       } catch (err) {
-        console.error("Failed to upload face:", err);
+        setUploadError(uploadErrorMessage(err));
       }
     }
   };
@@ -275,7 +291,8 @@ export default function KycFlow() {
     if (sessionId && currentBlob) {
       const optimizedFile = new File([currentBlob], 'document.jpg', { type: 'image/jpeg' });
       const currentStep = step;
-      
+      setUploadError(null);
+
       try {
         await uploadDoc({ id: sessionId, docStep: currentStep, file: optimizedFile });
         setCurrentBlob(null);
@@ -284,16 +301,17 @@ export default function KycFlow() {
           startCamera('environment');
         } else {
           setStep('PROCESSING');
-          submitSession(sessionId);
+          submitSession(sessionId).catch(() => {});
         }
       } catch (err) {
-        console.error("Failed to upload document:", err);
+        setUploadError(uploadErrorMessage(err));
       }
     }
   };
 
   const retakePhoto = () => {
     setCurrentBlob(null);
+    setUploadError(null);
     if (step === 'FACE') {
       setFacePreview(null);
       startCamera('user');
@@ -387,10 +405,11 @@ export default function KycFlow() {
                     <Button type="button" variant="secondary" onClick={retakePhoto} className="flex-1">
                       <RefreshCcw className="size-4" aria-hidden="true" /> Repetir
                     </Button>
-                    <Button type="button" onClick={handleContinueFace} disabled={isUploadingFace} className="flex-1">
-                      {isUploadingFace ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <>Continuar <ArrowRight className="size-4" aria-hidden="true" /></>}
+                    <Button type="button" onClick={handleContinueFace} disabled={isUploadingFace || !sessionId} className="flex-1">
+                      {isUploadingFace || !sessionId ? <Loader2 className="size-4 animate-spin" aria-label="Subiendo" /> : <>Continuar <ArrowRight className="size-4" aria-hidden="true" /></>}
                     </Button>
                   </div>
+                  {uploadError && <p className="m-0 text-sm text-danger text-center" role="alert">{uploadError}</p>}
                 </div>
               ) : isCameraActive ? (
                 <div className="flex flex-col items-center gap-5">
@@ -456,10 +475,11 @@ export default function KycFlow() {
                     <Button type="button" variant="secondary" onClick={retakePhoto} className="flex-1">
                       <RefreshCcw className="size-4" aria-hidden="true" /> Repetir
                     </Button>
-                    <Button type="button" onClick={handleContinueDoc} disabled={isUploadingDoc} className="flex-1">
-                      {isUploadingDoc ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <>Continuar <ArrowRight className="size-4" aria-hidden="true" /></>}
+                    <Button type="button" onClick={handleContinueDoc} disabled={isUploadingDoc || !sessionId} className="flex-1">
+                      {isUploadingDoc || !sessionId ? <Loader2 className="size-4 animate-spin" aria-label="Subiendo" /> : <>Continuar <ArrowRight className="size-4" aria-hidden="true" /></>}
                     </Button>
                   </div>
+                  {uploadError && <p className="m-0 text-sm text-danger text-center" role="alert">{uploadError}</p>}
                 </div>
               ) : isCameraActive ? (
                 <div className="flex flex-col items-center gap-5 w-full">
@@ -545,7 +565,7 @@ export default function KycFlow() {
                       onClick={() => {
                         setResult(null);
                         setStep('PROCESSING');
-                        submitSession(sessionId);
+                        submitSession(sessionId).catch(() => {});
                       }}
                     >
                       Reintentar
