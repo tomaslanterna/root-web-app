@@ -4,6 +4,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from "@/context/AuthContext";
 import { useMutation } from "@/hooks/useMutation";
 import { chatApi, connectChatSocket, type ChatRealtimeEvent } from "@/services/chat";
+import { randomDelay } from "@/lib/backoff";
+
+/**
+ * Después de una reconexión cada suscriptor (matches, chat abierto, bandeja) se entera del `ready` con su propia espera
+ * de 0–3 s: si el servidor se reinició, miles de clientes no piden todo en el mismo segundo. El primer `ready` llega
+ * sin espera.
+ */
+const RECONNECT_REFETCH_JITTER_MS = 3_000;
 
 type Listener = (event: ChatRealtimeEvent) => void;
 const ChatRealtimeContext = createContext<{
@@ -25,12 +33,24 @@ export function ChatRealtimeProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => {
     if (!token || !userId) return;
-    return connectChatSocket(token, (event) => {
+    const staggered = new Set<ReturnType<typeof setTimeout>>();
+    const disconnect = connectChatSocket(token, (event) => {
       if (event.type === "message.created" && event.message.sender_id !== userId) {
         void acknowledge({ chatId: event.chat_id, ids: [event.message.id] }).catch(() => undefined);
       }
-      for (const listener of listeners.current) listener(event);
+      for (const listener of listeners.current) {
+        if (event.type !== "ready" || !event.reconnect) { listener(event); continue; }
+        const timer = setTimeout(() => {
+          staggered.delete(timer);
+          if (listeners.current.has(listener)) listener(event);
+        }, randomDelay(RECONNECT_REFETCH_JITTER_MS));
+        staggered.add(timer);
+      }
     }, setState, () => { void logoutRef.current().catch(() => undefined); });
+    return () => {
+      staggered.forEach(clearTimeout);
+      disconnect();
+    };
   }, [token, userId, acknowledge]);
   const visibleState = token ? state : "disconnected";
   const value = useMemo(() => ({ subscribe, state: visibleState }), [subscribe, visibleState]);
