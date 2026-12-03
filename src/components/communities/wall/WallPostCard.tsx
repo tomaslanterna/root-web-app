@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import type { WallPost } from "@/types/communities";
 import { ReactionPicker } from "./ReactionPicker";
 import { WallComments, type WallCommentsHandle } from "./WallComments";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 interface WallPostCardProps {
   post: WallPost;
@@ -62,7 +63,10 @@ export function WallPostCard({ post, viewer, canPin, isPinning, onPin, onLike, o
         />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-[15px] font-semibold">{post.authorName || "Miembro de la comunidad"}</span>
+            <span className="flex min-w-0 items-center gap-1">
+              <span className="truncate text-[15px] font-semibold">{post.authorName || "Miembro de la comunidad"}</span>
+              {post.isVerified && <VerifiedBadge />}
+            </span>
             {post.authorRole === "RRPP" && <span className="label-mono shrink-0 text-accent">RRPP</span>}
           </span>
           <span className="text-[13px] text-ink-3">

@@ -27,6 +27,7 @@ import { ConfirmModal } from "@/components/ui/Modal";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { isNetworkError } from "@/lib/apiErrors";
 import { appUrl, shareLink } from "@/lib/share";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 interface ProfileUser extends AuthUser { followers?: string[]; following?: string[] }
 
@@ -423,7 +424,10 @@ export default function UserProfilePage() {
         <div className="min-w-0 flex-1 flex flex-col gap-2 md:gap-4">
           <div className="flex flex-col gap-1">
             <div className="flex min-w-0 items-center gap-5">
-              <h2 className="m-0 text-[22px] font-bold truncate md:text-2xl">{profileUser.name}</h2>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <h2 className="m-0 min-w-0 text-[22px] font-bold truncate md:text-2xl">{profileUser.name}</h2>
+                {profileUser.isKycVerified && <VerifiedBadge size="lg" />}
+              </span>
               {!isMyProfile && !isBlocked && (
                 <div className="hidden shrink-0 md:flex gap-2">{followActions("h-9 px-6")}</div>
               )}
@@ -434,9 +438,7 @@ export default function UserProfilePage() {
             </span>
             <span className="mt-1 flex flex-wrap gap-1.5">
               <span className="label-mono px-2 py-1 rounded-full bg-surface-2 text-ink-2">{roleLabel}</span>
-              {profileUser.isKycVerified ? (
-                <span className="label-mono px-2 py-1 rounded-full bg-info/12 text-info">Verificado</span>
-              ) : (
+              {!profileUser.isKycVerified && (
                 <span className="label-mono px-2 py-1 rounded-full bg-surface-2 text-ink-3">Sin verificar</span>
               )}
             </span>

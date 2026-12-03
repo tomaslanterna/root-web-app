@@ -13,6 +13,7 @@ import type { EventComment } from "@/types/events";
 import { Avatar } from "./Avatar";
 import { Button } from "./Button";
 import { MessageComposer } from "@/components/ui/MessageComposer";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 interface CommentSectionProps {
   targetId: string;
@@ -228,7 +229,10 @@ export function CommentSection({
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2 mb-1">
-                    <span className="min-w-0 truncate text-sm font-bold text-neutral-200">{comment.authorName || "Usuario"}</span>
+                    <span className="flex min-w-0 items-center gap-1">
+                      <span className="min-w-0 truncate text-sm font-bold text-neutral-200">{comment.authorName || "Usuario"}</span>
+                      {comment.isVerified && <VerifiedBadge />}
+                    </span>
                     <span className="shrink-0 flex items-center gap-1">
                       <span className="tech-mono text-[10px] text-neutral-500">
                         {formattedTime}

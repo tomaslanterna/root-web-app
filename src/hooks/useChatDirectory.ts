@@ -15,7 +15,7 @@ import { TRANSFERS_ENABLED } from "@/lib/features";
 let directoryCache: { userId: string; chats: ChatInfo[] } | null = null;
 const cachedChats = (userId?: string) => (userId && directoryCache?.userId === userId ? directoryCache.chats : undefined);
 
-export interface ChatSearchUser { id: string; name: string; username: string; avatarUrl?: string }
+export interface ChatSearchUser { id: string; name: string; username: string; avatarUrl?: string; isKycVerified?: boolean }
 
 export function useChatDirectory() {
   const { user } = useAuth();

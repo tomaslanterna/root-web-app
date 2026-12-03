@@ -18,6 +18,7 @@ import { ReportSheet } from "@/components/ui/ReportSheet";
 import { ConfirmModal } from "@/components/ui/Modal";
 import { useBlockActions } from "@/hooks/useBlocks";
 import type { ReportTarget } from "@/types/moderation";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 /** Mantener presionado un mensaje ajeno este tiempo abre "Denunciar mensaje". */
 const LONG_PRESS_MS = 500;
@@ -167,7 +168,10 @@ export function ChatConversation({ chatId }: { chatId: string }) {
                 Crew · <span className="num-display text-xs text-[#D4FF00]">{chatInfo.participants?.length ?? 0}</span> <span className="tech-label text-[9px] text-neutral-400">integrantes</span>
               </span>
             ) : (
-              otherUser?.name
+              <>
+                {otherUser?.name}
+                {otherUser?.isKycVerified && <VerifiedBadge className="ml-1" />}
+              </>
             )}
           </p>
           )}

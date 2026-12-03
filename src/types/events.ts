@@ -90,6 +90,8 @@ export interface EventComment {
   authorName: string;
   authorUsername: string;
   authorAvatar?: string;
+  /** El autor tiene la identidad verificada (KYC): se muestra el tick. */
+  isVerified?: boolean;
   content: string;
   timestamp: string;
 }

@@ -8,6 +8,7 @@ import { useWallComments } from "@/hooks/useCommunityWall";
 import { timeAgo } from "@/lib/afters";
 import { MessageComposer } from "@/components/ui/MessageComposer";
 import { wallErrorMessage } from "./wallErrors";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 export interface WallCommentsHandle {
   focusComposer: () => void;
@@ -83,7 +84,10 @@ export const WallComments = forwardRef<WallCommentsHandle, WallCommentsProps>(fu
                 />
                 <div className="min-w-0 flex-1">
                   <div className="inline-block max-w-full rounded-2xl bg-surface-2 px-3 py-2">
-                    <p className="m-0 text-[13px] font-semibold leading-tight text-ink">{item.authorName}</p>
+                    <p className="m-0 flex items-center gap-1 text-[13px] font-semibold leading-tight text-ink">
+                      <span className="min-w-0 truncate">{item.authorName}</span>
+                      {item.isVerified && <VerifiedBadge />}
+                    </p>
                     <p className="m-0 mt-0.5 whitespace-pre-wrap break-words text-[15px] leading-snug text-ink">{item.content}</p>
                   </div>
                   <div className="mt-0.5 flex items-center gap-2 pl-3 text-[12px] text-ink-3">

@@ -20,6 +20,7 @@ import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
 import { useSheetDragToClose } from "@/hooks/useSheetDragToClose";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 export function ChatList({ className, onBack, backButtonRef }: { className?: string; embedded?: boolean; onBack?: () => void; backButtonRef?: React.Ref<HTMLButtonElement> }) {
   const { squads } = useMatch();
@@ -196,6 +197,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
                   <span className="flex justify-between items-baseline gap-2">
                     <span className="text-base font-semibold truncate">
                       {title}
+                      {chat.type !== "CREWS" && otherUser?.isKycVerified && <VerifiedBadge className="ml-1" />}
                       {chat.type !== "CREWS" && otherUser?.username && (
                         <span className="font-normal text-ink-3"> @{otherUser.username}</span>
                       )}
@@ -272,7 +274,10 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
                 <div key={u.id} className="flex items-center gap-3 p-2 rounded-xl">
                   <Avatar src={u.avatarUrl} fallback={u.name} className="size-10 rounded-full" />
                   <span className="flex-1 min-w-0 flex flex-col">
-                    <span className="text-[15px] font-semibold truncate">{u.name}</span>
+                    <span className="flex min-w-0 items-center gap-1">
+                      <span className="text-[15px] font-semibold truncate">{u.name}</span>
+                      {u.isKycVerified && <VerifiedBadge />}
+                    </span>
                     <span className="text-[13px] text-ink-2 truncate">@{u.username}</span>
                   </span>
                   <Button size="sm" onClick={() => handleStartChat(u.id)}>Escribir</Button>
