@@ -520,8 +520,8 @@
    - la barra entera se agranda un poco;
    - la píldora oscura se vuelve una lupa de vidrio claro, más grande que la barra (sobresale arriba y abajo), con el
      borde brillante y un reflejo de color en los costados;
-   - la lupa sigue al dedo y se estira en la dirección en que se mueve, según la velocidad (--drag-stretch);
-   - lo que queda debajo de la lupa se ve aumentado (--mag por pestaña, de 0 a 1) y la pestaña elegida va en lima;
+   - la lupa es un solo elemento que sigue al dedo sin transición (useTabDrag escribe --drag-x una vez por cuadro);
+   - la pestaña que queda debajo de la lupa se ve aumentada y en lima;
    - al soltar, en ~150 ms (como WhatsApp) la lupa vuelve a la pestaña elegida, se achica y se oscurece, y la barra
      recupera su tamaño. */
 .root-nav {
@@ -555,9 +555,10 @@
 }
 .root-nav[data-dragging] .root-nav__pill {
   translate: var(--drag-x) 0;
-  scale: calc(1 + var(--drag-stretch, 0)) calc(1 - var(--drag-stretch, 0) * 0.35);
-  /* sigue al dedo con un mínimo de suavizado, como un líquido */
-  transition: translate 70ms ease-out, scale 140ms ease-out;
+  scale: 1;
+  /* pegada al dedo: cualquier transición acá la hace ir detrás y parece que se traba o se duplica */
+  transition: none;
+  will-change: translate;
 }
 .root-nav[data-dragging] .root-nav__pill::before {
   inset: -5px -4px;
@@ -571,9 +572,9 @@
 .root-nav__item span {
   transition: scale 140ms ease-out, opacity 240ms ease, max-height 420ms ease-out;
 }
-.root-nav[data-dragging] .root-nav__item svg,
-.root-nav[data-dragging] .root-nav__item span {
-  scale: calc(1 + var(--mag, 0) * 0.18);
+.root-nav[data-dragging] .root-nav__item[data-drag-target] svg,
+.root-nav[data-dragging] .root-nav__item[data-drag-target] span {
+  scale: 1.15;
 }
 .root-nav[data-choosing] .root-nav__item[aria-current="page"] {
   color: var(--root-label-idle);
@@ -598,8 +599,8 @@
   .root-nav__item svg {
     transition: none;
   }
-  .root-nav[data-dragging] .root-nav__item svg,
-  .root-nav[data-dragging] .root-nav__item span {
+  .root-nav[data-dragging] .root-nav__item[data-drag-target] svg,
+  .root-nav[data-dragging] .root-nav__item[data-drag-target] span {
     scale: 1;
   }
 }

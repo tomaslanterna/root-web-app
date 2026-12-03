@@ -6,8 +6,6 @@ const LONG_PRESS_MS = 250;
 const MOVE_TOLERANCE_PX = 10;
 /** Sobre la pestaña activa no hace falta esperar: deslizar en horizontal ya agarra la píldora (como en iOS). */
 const ACTIVE_DRAG_START_PX = 6;
-/** Estiramiento máximo de la lupa al moverla rápido (fracción del ancho). */
-const MAX_STRETCH = 0.2;
 
 interface TabDragOptions {
   /** Cantidad de pestañas (slots iguales). */
@@ -20,39 +18,32 @@ interface TabDragOptions {
 }
 
 export interface TabDragState {
-  /** Desplazamiento de la lupa en px desde el borde izquierdo del primer slot. */
-  x: number;
   /** Pestaña que quedaría elegida si se suelta ahora. */
   index: number;
-  /** Ancho de un slot en px. */
-  slot: number;
-  /** Estiramiento por velocidad, de 0 a MAX_STRETCH. */
-  stretch: number;
-}
-
-/** Cuánto agrandar la pestaña `index` según lo cerca que está del centro de la lupa (0 lejos, 1 justo debajo). */
-export function lensMagnification(drag: TabDragState, index: number) {
-  const distance = Math.abs(drag.x - index * drag.slot);
-  return Math.max(0, 1 - distance / drag.slot);
 }
 
 /**
  * Gesto de la tab bar de WhatsApp: mantener apretado sobre la barra (o deslizar desde la pestaña activa) "agarra" la
  * píldora, que se vuelve una lupa de vidrio y sigue al dedo; al soltar vuelve a ser la píldora oscura sobre la pestaña
  * de debajo y se navega a esa. Un toque normal sigue funcionando como siempre (los links no se enteran).
+ *
+ * Para que la lupa siga al dedo sin trabarse, su posición no pasa por React: se escribe directo en `--drag-x` de la
+ * barra, una vez por cuadro (requestAnimationFrame). React solo se entera al agarrar, al soltar y cuando cambia la
+ * pestaña que quedaría elegida.
  */
 export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOptions) {
   const [drag, setDrag] = useState<TabDragState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const stillTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const frame = useRef(0);
+  const pendingX = useRef(0);
+  const nodeRef = useRef<HTMLElement | null>(null);
   const start = useRef<{ x: number; y: number; id: number; onActive: boolean } | null>(null);
-  const last = useRef<{ x: number; t: number; v: number }>({ x: 0, t: 0, v: 0 });
   const lastIndex = useRef(-1);
   const dragging = useRef(false);
   const suppressClick = useRef(false);
 
   const measure = useCallback(
-    (node: HTMLElement, clientX: number, stretch = 0): TabDragState => {
+    (node: HTMLElement, clientX: number) => {
       const rect = node.getBoundingClientRect();
       // La barra se agranda un poco mientras se arrastra (scale): se mide sin esa escala.
       const scale = node.offsetWidth ? rect.width / node.offsetWidth : 1;
@@ -61,29 +52,39 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
       const rel = (clientX - rect.left) / scale - padding;
       const index = Math.min(count - 1, Math.max(0, Math.floor(rel / slot)));
       const x = Math.min(inner - slot, Math.max(0, rel - slot / 2));
-      return { x, index, slot, stretch };
+      return { x, index };
     },
     [count, padding],
   );
 
-  const tick = (index: number) => {
-    if (index === lastIndex.current) return;
-    lastIndex.current = index;
-    navigator.vibrate?.(5);
-  };
+  // Un cuadro: mueve la lupa y, solo si cambió la pestaña de debajo, avisa a React (y vibra en Android).
+  const paint = useCallback(() => {
+    frame.current = 0;
+    const node = nodeRef.current;
+    if (!node || !dragging.current) return;
+    const { x, index } = measure(node, pendingX.current);
+    node.style.setProperty("--drag-x", `${x}px`);
+    if (index !== lastIndex.current) {
+      lastIndex.current = index;
+      navigator.vibrate?.(5);
+      setDrag({ index });
+    }
+  }, [measure]);
 
   const reset = useCallback(() => {
     clearTimeout(timer.current);
-    clearTimeout(stillTimer.current);
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
     start.current = null;
     dragging.current = false;
+    lastIndex.current = -1;
     setDrag(null);
   }, []);
 
   useEffect(
     () => () => {
       clearTimeout(timer.current);
-      clearTimeout(stillTimer.current);
+      cancelAnimationFrame(frame.current);
     },
     [],
   );
@@ -91,16 +92,19 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
   const beginDrag = (node: HTMLElement, pointerId: number, clientX: number) => {
     clearTimeout(timer.current);
     dragging.current = true;
+    nodeRef.current = node;
     try {
       node.setPointerCapture(pointerId);
     } catch {
       // El puntero ya no existe: no pasa nada, el gesto sigue con los eventos que lleguen.
     }
-    last.current = { x: clientX, t: performance.now(), v: 0 };
-    const state = measure(node, clientX);
-    lastIndex.current = state.index;
+    // La primera posición se pinta ya, antes de que React marque la barra como "arrastrando".
+    const { x, index } = measure(node, clientX);
+    node.style.setProperty("--drag-x", `${x}px`);
+    pendingX.current = clientX;
+    lastIndex.current = index;
     navigator.vibrate?.(8);
-    setDrag(state);
+    setDrag({ index });
   };
 
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
@@ -118,12 +122,11 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
 
   const onPointerMove = (event: PointerEvent<HTMLElement>) => {
     if (!start.current || event.pointerId !== start.current.id) return;
-    const node = event.currentTarget;
     if (!dragging.current) {
       const dx = event.clientX - start.current.x;
       const dy = event.clientY - start.current.y;
       if (start.current.onActive && Math.abs(dx) > ACTIVE_DRAG_START_PX && Math.abs(dx) > Math.abs(dy)) {
-        beginDrag(node, event.pointerId, event.clientX);
+        beginDrag(event.currentTarget, event.pointerId, event.clientX);
         return;
       }
       if (Math.hypot(dx, dy) > MOVE_TOLERANCE_PX) {
@@ -132,20 +135,8 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
       }
       return;
     }
-    // Velocidad suavizada: cuanto más rápido se mueve, más se estira la lupa (y vuelve a redondearse al parar).
-    const now = performance.now();
-    const dt = Math.max(1, now - last.current.t);
-    const v = 0.7 * last.current.v + 0.3 * ((event.clientX - last.current.x) / dt);
-    last.current = { x: event.clientX, t: now, v };
-    const stretch = Math.min(MAX_STRETCH, Math.abs(v) * 0.08);
-    const state = measure(node, event.clientX, stretch);
-    tick(state.index);
-    setDrag(state);
-    clearTimeout(stillTimer.current);
-    stillTimer.current = setTimeout(() => {
-      last.current.v = 0;
-      setDrag((current) => (current ? { ...current, stretch: 0 } : current));
-    }, 80);
+    pendingX.current = event.clientX;
+    if (!frame.current) frame.current = requestAnimationFrame(paint);
   };
 
   // Suelta la lupa: vuelve enseguida a ser la píldora oscura (en WhatsApp tarda ~150 ms) y navega si cambió de pestaña.
