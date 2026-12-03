@@ -522,8 +522,8 @@
      borde brillante y un reflejo de color en los costados;
    - la lupa sigue al dedo y se estira en la dirección en que se mueve, según la velocidad (--drag-stretch);
    - lo que queda debajo de la lupa se ve aumentado (--mag por pestaña, de 0 a 1) y la pestaña elegida va en lima;
-   - al soltar, la lupa vuelve con el spring a la pestaña elegida, sigue de vidrio un instante (data-settling) y se
-     oscurece otra vez. */
+   - al soltar, en ~150 ms (como WhatsApp) la lupa vuelve a la pestaña elegida, se achica y se oscurece, y la barra
+     recupera su tamaño. */
 .root-nav {
   touch-action: none;
   -webkit-touch-callout: none;
@@ -543,11 +543,15 @@
     left 560ms var(--root-spring), right 560ms var(--root-spring), height 420ms ease-out;
 }
 .root-nav:not([data-dragging]) {
-  transition: translate 200ms ease-out, opacity 200ms ease-out, scale 420ms var(--root-spring),
+  transition: translate 200ms ease-out, opacity 200ms ease-out, scale 180ms ease-out,
     left 560ms var(--root-spring), right 560ms var(--root-spring), height 420ms ease-out;
 }
 .root-nav__pill::before {
-  transition: inset 260ms var(--root-squash), background-color 220ms ease, box-shadow 220ms ease;
+  transition: inset 160ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+/* Al soltar la lupa, la píldora llega a su pestaña en ~180 ms en vez del spring largo de los toques. */
+.root-nav[data-choosing]:not([data-dragging]) .root-nav__pill {
+  transition: translate 180ms cubic-bezier(0.2, 0.9, 0.3, 1), scale 160ms ease-out;
 }
 .root-nav[data-dragging] .root-nav__pill {
   translate: var(--drag-x) 0;
@@ -555,14 +559,12 @@
   /* sigue al dedo con un mínimo de suavizado, como un líquido */
   transition: translate 70ms ease-out, scale 140ms ease-out;
 }
-.root-nav[data-dragging] .root-nav__pill::before,
-.root-nav[data-settling] .root-nav__pill::before {
+.root-nav[data-dragging] .root-nav__pill::before {
   inset: -5px -4px;
   background: var(--root-lens-bg);
   box-shadow: var(--root-lens-edges);
 }
-.root-nav[data-compact][data-dragging] .root-nav__pill::before,
-.root-nav[data-compact][data-settling] .root-nav__pill::before {
+.root-nav[data-compact][data-dragging] .root-nav__pill::before {
   inset: -4px -2px;
 }
 .root-nav__item svg,
@@ -602,8 +604,7 @@
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .root-nav[data-dragging] .root-nav__pill::before,
-  .root-nav[data-settling] .root-nav__pill::before {
+  .root-nav[data-dragging] .root-nav__pill::before {
     background: #3a3b42;
     box-shadow: none;
   }

@@ -76,8 +76,18 @@ test("WhatsApp lens: the bar grows, the pill turns into clear glass, magnifies a
   assert.match(drag, /const ACTIVE_DRAG_START_PX = 6;/);
   assert.match(drag, /export function lensMagnification/);
   assert.match(css, /\.root-nav\[data-dragging\] \{\s*scale: 1\.035;/);
-  assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill::before,\s*\.root-nav\[data-settling\] \.root-nav__pill::before \{\s*inset: -5px -4px;/);
+  assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill::before \{\s*inset: -5px -4px;/);
   assert.match(css, /scale: calc\(1 \+ var\(--mag, 0\) \* 0\.18\);/);
   assert.match(nav, /setPendingIndex\(index\);/);
   assert.match(nav, /useSlidingPill\(pendingIndex \?\? activeMobileIndex\)/);
+});
+
+test("releasing the lens is fast like WhatsApp and never leaves it hanging", () => {
+  const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(drag, /SETTLE_MS|settling/);
+  assert.doesNotMatch(css, /data-settling/);
+  assert.match(drag, /onTouchEnd,/);
+  assert.match(drag, /if \(dragging\.current\) finish\(event\.currentTarget, event\.clientX\);/);
+  assert.match(css, /transition: inset 160ms ease-out/);
+  assert.match(nav, /cancelDrag\(\);/);
 });
