@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { debugLog } from "@/lib/debugLog";
+import { Capacitor } from "@capacitor/core";
 import { useLocation } from "./useLocation";
 import { usePedometer } from "./usePedometer";
 import { syncDance } from "@/services/presence";
@@ -67,6 +68,10 @@ export function useDanceSync() {
     async (event: LiveEvent, currentSteps: number, allowZero = false) => {
       if (currentSteps === 0 && !allowZero) {
         return; // No steps, do nothing quietly
+      }
+      // Fuera de la app nativa solo se crea la sesión (0 pasos): la web no tiene sensor y no suma al ranking.
+      if (currentSteps > 0 && !Capacitor.isNativePlatform()) {
+        return;
       }
       if (isSyncingRef.current) {
         return;
