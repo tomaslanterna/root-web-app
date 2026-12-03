@@ -159,4 +159,4 @@ export const AFTER_MAX_GENRES = 5;
 export const AFTER_MAX_DAYS_AHEAD = 7;
 export const AFTER_COVER_MAX_BYTES = 8 * 1024 * 1024;
 
-export const AFTER_GENRES = ["Techno", "Hard Techno", "Minimal", "House", "Afro House", "Tech House", "Melodic Techno", "Cachengue", "Reggaetón"] as const;
+export const AFTER_GENRES = ["Techno", "Hard Techno", "Minimal", "House", "Afro House", "Tech House", "Melodic Techno"] as const;
