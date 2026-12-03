@@ -7,7 +7,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import {
   ArrowUpRight,
-  Check,
   ChevronDown,
   ChevronLeft,
   Loader2,
@@ -21,12 +20,14 @@ import { EventLiveRankingCard } from "@/components/events/EventLiveRankingModal"
 import { EventRRPPsSection } from "@/components/events/EventRRPPsSection";
 import { CommentSection } from "@/components/ui/CommentSection";
 import { EventAttendanceVote } from "@/components/ui/EventAttendanceVote";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { isNetworkError } from "@/lib/apiErrors";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { useMutation } from "@/hooks/useMutation";
 import { eventsApi, knownEventId } from "@/services/events";
 import type { Event, RSVPResponse } from "@/types/events";
-import { cn, copyTextToClipboard } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { badgeReviewHref } from "@/lib/badgeReviewLink";
 import { TabIndicator } from "@/components/ui/TabIndicator";
@@ -36,6 +37,8 @@ import { AdmittingPill } from "@/components/match/TempCrewCards";
 import type { TempCrewEventRef } from "@/types/tempCrews";
 import { AFTERS_ANCHOR, EventAftersSection } from "@/components/afters/EventAftersSection";
 import { useCanonicalEventUrl } from "@/hooks/useEventId";
+import { appUrl, shareLink } from "@/lib/share";
+import { eventPath } from "@/lib/eventPath";
 
 const fallbackBanner =
   "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?q=80&w=1200&auto=format&fit=crop";
@@ -53,7 +56,6 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   const [event, setEvent] = useState<Event | null>(() => openedEvents.get(eventId) ?? null);
   const [hasLoaded, setHasLoaded] = useState(() => openedEvents.has(eventId));
   const [isAttendeesOpen, setIsAttendeesOpen] = useState(false);
-  const [copiedShare, setCopiedShare] = useState(false);
   const [isTicketsExpanded, setIsTicketsExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<"info" | "venue" | "rules">("info");
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -90,6 +92,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
     }
   };
 
+  const [loadFailedOffline, setLoadFailedOffline] = useState(false);
+  // Si el póster no carga (sin red, URL vencida) se deja el fondo liso en vez del ícono roto con el texto alternativo.
+  const [bannerFailed, setBannerFailed] = useState(false);
   const { mutate: fetchEvent } = useMutation<Event, string>(
     async (id) => {
       const response = await eventsApi.getEventById(id);
@@ -102,9 +107,13 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         openedEvents.set(response.id, response);
         if (response.slug) openedEvents.set(response.slug, response);
         setEvent(response);
+        setLoadFailedOffline(false);
         setHasLoaded(true);
       },
-      onError: () => setHasLoaded(true),
+      onError: (error) => {
+        setLoadFailedOffline(isNetworkError(error));
+        setHasLoaded(true);
+      },
     },
   );
 
@@ -115,26 +124,12 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   // Link viejo con el UUID: la URL pasa a /events/<slug> apenas llega el evento.
   useCanonicalEventUrl(eventId, event);
 
-  const handleShare = async () => {
-    if (typeof window === "undefined") return;
-    const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: event?.title || "Evento en Root",
-          text: `Mirá este evento: ${event?.title}`,
-          url,
-        });
-        return;
-      } catch {
-        // Fallback to clipboard
-      }
-    }
-    const copied = await copyTextToClipboard(url);
-    if (copied) {
-      setCopiedShare(true);
-      setTimeout(() => setCopiedShare(false), 2500);
-    }
+  const handleShare = () => {
+    void shareLink({
+      title: event?.title || "Evento en root",
+      text: event?.title ? `Mirá este evento: ${event.title}` : undefined,
+      url: appUrl(event ? eventPath(event) : window.location.pathname),
+    });
   };
 
   let googleMapsUrl = "#";
@@ -198,23 +193,14 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
   if (!event) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-bg p-6 text-center text-ink">
-        <p className="text-lg font-semibold">No encontramos este evento</p>
-        <p className="max-w-xs text-sm text-ink-2">
-          Es posible que el evento haya concluido o el enlace ya no se encuentre disponible.
-        </p>
-        <div className="flex gap-2">
-          <Link
-            href="/events"
-            className="h-11 px-4 rounded-control bg-surface-2 border border-line-strong text-sm font-semibold flex items-center hover:bg-[#23272D] transition-colors"
-          >
-            Volver a eventos
-          </Link>
-          <Button size="sm" onClick={() => void fetchEvent(eventId)}>
-            Reintentar
-          </Button>
-        </div>
-      </div>
+      <ErrorState
+        kind={loadFailedOffline ? "network" : "not_found"}
+        notFoundTitle="No encontramos este evento"
+        notFoundText="Puede que el evento ya haya terminado o que el link ya no esté disponible."
+        onRetry={() => void fetchEvent(eventId).catch(() => undefined)}
+        backLabel="Volver a eventos"
+        backHref="/events"
+      />
     );
   }
 
@@ -316,12 +302,6 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="min-h-screen bg-bg text-ink pb-16 md:pb-20">
-      {copiedShare && (
-        <div role="status" className="fixed top-[calc(1.5rem+var(--root-safe-top))] left-1/2 -translate-x-1/2 z-50 h-11 px-5 rounded-full bg-accent text-on-accent text-sm font-semibold flex items-center gap-2 animate-fade-in">
-          <Check className="size-4" aria-hidden="true" /> Enlace copiado
-        </div>
-      )}
-
       <SwipeBack onBack={goBack} />
 
       {/* Header fijo: volver y compartir quedan arriba mientras se hace scroll */}
@@ -370,7 +350,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         {/* Escritorio: póster completo y radar fijos en el lateral izquierdo. */}
         <aside data-dsk className="hidden lg:flex flex-col gap-4 col-start-1 row-start-1 row-end-[40] self-start sticky top-28">
           <div className="relative aspect-[4/5] rounded-hero overflow-hidden bg-surface-2 border border-line">
-            <Image src={banner} alt={`Póster de ${event.title}`} fill sizes="420px" className="object-cover object-center" />
+            {!bannerFailed && <Image src={banner} alt={`Póster de ${event.title}`} fill sizes="420px" className="object-cover object-center" onError={() => setBannerFailed(true)} />}
           </div>
           {renderRadar("event-radar-desktop", "p-4 rounded-card bg-surface border border-line flex flex-col gap-3.5")}
         </aside>
@@ -381,14 +361,15 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
           aria-label={`Póster de ${event.title}`}
           className="relative h-[470px] md:h-[520px] md:rounded-hero overflow-hidden bg-surface-2 lg:hidden"
         >
-          <Image
+          {!bannerFailed && <Image
             src={banner}
             alt={event.title}
             fill
             priority
             sizes="(max-width: 768px) 100vw, 768px"
             className="object-cover object-center"
-          />
+            onError={() => setBannerFailed(true)}
+          />}
         </div>
 
         {/* Identidad */}

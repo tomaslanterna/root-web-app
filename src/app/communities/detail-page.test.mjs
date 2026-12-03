@@ -93,12 +93,12 @@ test("community chat stays inside the responsive app column", () => {
   assert.doesNotMatch(broadcastChannel, /fixed bottom-0 inset-x-0/);
 });
 
-test("broadcast-only chat renders one notice instead of a disabled composer", () => {
-  assert.match(broadcastChannel, /data-testid="broadcast-only-notice"/);
-  assert.equal(
-    broadcastChannel.match(/Solo el administrador puede enviar mensajes en este canal\./g)?.length,
-    1,
+test("broadcast-only chat shows the same composer as every chat, disabled, with the notice as placeholder", () => {
+  assert.equal(broadcastChannel.match(/<MessageComposer/g)?.length, 1);
+  assert.match(broadcastChannel, /disabled=\{isInputDisabled\}/);
+  assert.match(
+    broadcastChannel,
+    /placeholder=\{isInputDisabled \? "Solo el RRPP puede escribir acá" : getPlaceholder\(\)\}/,
   );
-  assert.match(broadcastChannel, /isInputDisabled \? \(/);
-  assert.match(broadcastChannel, /\) : \(\s*<form onSubmit=\{handleSend\}/);
+  assert.doesNotMatch(broadcastChannel, /broadcast-only-notice/);
 });

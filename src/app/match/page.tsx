@@ -209,7 +209,7 @@ export default function MatchPage() {
             )}
 
             {totalMyCrews === 0 ? (
-              <p className="mt-7 text-center text-[15px] text-ink-2">
+              squadsError ? null : <p className="mt-7 text-center text-[15px] text-ink-2">
                 Todavía no tenés crews. Creá una con tus amigos o sumate a una desde Explorar.
               </p>
             ) : (

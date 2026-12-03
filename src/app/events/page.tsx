@@ -62,8 +62,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
  const genreOptions = [
    { id: "all", label: "Todas las categorías" },
    { id: "Electrónica", label: "Electrónica" },
-   { id: "Cachengue", label: "Cachengue" },
-   { id: "Reggaetón", label: "Reggaetón" },
    { id: "Otros", label: "Otros" },
  ];
 

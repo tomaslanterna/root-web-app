@@ -32,6 +32,8 @@ const MatchContext = createContext<MatchContextType | undefined>(undefined);
 const STORAGE_KEYS = { VIBE_PROFILE: "root_vibe_profile", SWIPES: "root_event_swipes" };
 const NO_SWIPES: Record<string, SwipeDirection> = {};
 const NO_SQUADS: EventSquad[] = [];
+/** Un `ready` del WebSocket que llega a menos de esto de una carga exitosa (o con una en curso) no vuelve a pedir. */
+const READY_DEDUPE_MS = 5_000;
 
 export function MatchProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -80,6 +82,7 @@ export function MatchProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     let running = false;
     let requested = false;
+    let lastSuccessAt = 0;
     const synchronize = async () => {
       if (running) { requested = true; return; }
       running = true;
@@ -87,12 +90,15 @@ export function MatchProvider({ children }: { children: React.ReactNode }) {
         do {
           requested = false;
           const data = await getMatches(undefined);
+          lastSuccessAt = Date.now();
           if (active) setSnapshot({ userId, data });
         } while (active && requested);
       } catch { /* Exposed as squadsError, with a retry action. */ }
       finally { running = false; }
     };
     const unsubscribe = subscribe((event) => {
+      // Al abrir, la carga inicial y el primer `ready` del WebSocket salían juntos: GET /v1/crews/matches ×2.
+      if (event.type === "ready" && (running || Date.now() - lastSuccessAt < READY_DEDUPE_MS)) return;
       if (event.type === "ready" || event.type === "resync" || event.type === "chat.created") void synchronize();
     });
     const onVisible = () => { if (document.visibilityState === "visible") void synchronize(); };

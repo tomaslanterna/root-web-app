@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Capacitor } from "@capacitor/core";
 import { ChatList } from "@/app/chat/ChatList";
 import { useAuth } from "@/context/AuthContext";
 import { LoginRequired } from "@/components/ui/LoginRequired";
@@ -32,7 +33,10 @@ export function ChatInbox({ overlay = false, presentation }: { overlay?: boolean
     setClosing(true);
   };
   const { ref, distance, dragging } = useHorizontalSwipe(1, !!user && !closing && interactive, close,
-    presentation ? { onProgress: presentation.onProgress, onCancel: presentation.onCancel } : undefined);
+    presentation ? { onProgress: presentation.onProgress, onCancel: presentation.onCancel } : undefined,
+    // En la app de iPhone se vuelve deslizando desde el borde izquierdo, como en el resto de las pantallas
+    // (SwipeBack): sin esto el borde no hacía nada y solo quedaba la flecha.
+    { edges: Capacitor.getPlatform() === "ios" });
   useNativeBackHandler(interactive, close);
   useEffect(() => {
     if (!overlay || !interactive) return;

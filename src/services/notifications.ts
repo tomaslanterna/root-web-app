@@ -1,11 +1,29 @@
 import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { api } from "@/lib/api";
+import type { NotificationPage, NotificationPreferences } from "@/types/notifications";
+import {
+  isPushStatusFresh,
+  parsePushRegistration,
+  parsePushStatus,
+  shouldRegisterPushDevice,
+  type PushRegistrationRecord,
+  type PushStatusRecord,
+} from "@/lib/pushRegistration";
 
 export type PushState = "unsupported" | "off" | "enabling" | "enabled" | "denied" | "error";
 const installationKey = "root_push_installation";
 const registeredKey = "root_push_native_registered";
 const preferenceKey = (userId: string) => `root_push_enabled_${userId}`;
+/** Último registro / estado exitoso, para no repetir el PUT y el GET en cada arranque (ver src/lib/pushRegistration.ts). */
+const registrationCacheKey = "root_push_registration";
+const statusCacheKey = "root_push_status";
+
+/** Se borra al cerrar sesión o desactivar: el próximo registro vuelve a ir al backend. */
+function forgetPushCache() {
+  localStorage.removeItem(registrationCacheKey);
+  localStorage.removeItem(statusCacheKey);
+}
 
 export function supportsNativePush() {
   const platform = Capacitor.getPlatform();
@@ -30,7 +48,12 @@ function installationId() {
 
 const headers = (jwt: string) => ({ Authorization: `Bearer ${jwt}` });
 export async function getPushAvailability(jwt: string): Promise<boolean> {
-  const { data } = await api.get<{ enabled: boolean }>("/v1/push/status", { headers: headers(jwt), timeout: 10000, skipAuthRedirect: true });
+  const { data } = await api.get<{ enabled: boolean }>("/v1/push/status", {
+    headers: headers(jwt),
+    params: { platform: Capacitor.getPlatform() },
+    timeout: 10000,
+    skipAuthRedirect: true,
+  });
   return data.enabled;
 }
 export async function registerPushDevice(jwt: string, id: string, token: string): Promise<void> {
@@ -41,33 +64,36 @@ export async function removePushDevice(jwt: string, id: string): Promise<void> {
   await api.delete(`/v1/push/devices/${id}`, { headers: headers(jwt), timeout: 10000, skipAuthRedirect: true });
 }
 
-export function notificationChatPath(data: unknown, userId: string): string | null {
-  if (!data || typeof data !== "object") return null;
-  const payload = data as Record<string, unknown>;
-  if (payload.type !== "chat.message" || payload.recipient_id !== userId || typeof payload.chat_id !== "string") return null;
-  if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(payload.chat_id)) return null;
-  return `/chat/${payload.chat_id}`;
+export async function getNotifications(offset = 0, limit = 30): Promise<NotificationPage> {
+  const { data } = await api.get<NotificationPage>("/v1/notifications", { params: { offset, limit } });
+  return data;
 }
 
-/** Push types whose tap opens a screen in the app. Title/body come from the backend as-is. */
-export type PushNotificationType =
-  | "chat.message"
-  | "user.birthday"
-  | "crew.join_request"
-  | "crew.join_request.accepted"
-  | "crew.join_request.rejected"
-  | "after.join_request"
-  | "after.join_request.accepted"
-  | "after.join_request.rejected"
-  | "after.notice"
-  | "event_submission.published"
-  | "event_submission.rejected";
+export async function markNotificationRead(id: string): Promise<void> {
+  await api.patch(`/v1/notifications/${encodeURIComponent(id)}/read`);
+}
 
-const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+export async function markAllNotificationsRead(): Promise<void> {
+  await api.post("/v1/notifications/read-all");
+}
+
+export async function getNotificationPreferences(): Promise<NotificationPreferences> {
+  const { data } = await api.get<NotificationPreferences>("/v1/users/me/notification-preferences");
+  return data;
+}
+
+export async function updateNotificationPreferences(preferences: NotificationPreferences): Promise<NotificationPreferences> {
+  const { data } = await api.put<NotificationPreferences>("/v1/users/me/notification-preferences", preferences);
+  return data;
+}
+
+const uuidPattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
+const isUuid = (value: unknown): value is string => typeof value === "string" && uuidPattern.test(value);
 
 /** Solicitudes de crews temporales: abre la crew (quien la creó ve ahí la lista de solicitudes). */
 function crewPath(payload: Record<string, unknown>): string | null {
-  return typeof payload.crew_id === "string" && UUID_PATTERN.test(payload.crew_id) ? `/crews/${payload.crew_id}` : null;
+  return isUuid(payload.crew_id) ? `/crews/${payload.crew_id}` : null;
 }
 
 /** Afters: abre el detalle (el host ve ahí las solicitudes). El push nunca trae la dirección. */
@@ -75,23 +101,28 @@ function afterPath(payload: Record<string, unknown>): string | null {
   // data.url viene armado por el backend; solo se acepta si es exactamente /afters/<uuid>.
   if (typeof payload.url === "string" && /^\/afters\/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(payload.url)) return payload.url;
   const id = typeof payload.after_id === "string" ? payload.after_id : payload.id;
-  return typeof id === "string" && UUID_PATTERN.test(id) ? `/afters/${id}` : null;
+  return isUuid(id) ? `/afters/${id}` : null;
 }
 
+/**
+ * Pantalla que abre una notificación (push o centro de notificaciones).
+ * Solo navega si la notificación es para el usuario actual y los ids son UUID válidos.
+ */
 export function notificationPath(data: unknown, userId: string): string | null {
   if (!data || typeof data !== "object") return null;
   const payload = data as Record<string, unknown>;
-  if (payload.recipient_id !== userId) return null;
-  const type = payload.type as PushNotificationType | undefined;
+  const type = payload.type;
+  if (payload.recipient_id !== userId || typeof type !== "string") return null;
   switch (type) {
     case "chat.message":
-      return notificationChatPath(payload, userId);
+      return isUuid(payload.chat_id) ? `/chat/${payload.chat_id}` : null;
     case "user.birthday":
-      // /profile resolves the signed-in user's current username (data.username may be stale).
+      // /profile resuelve el username actual del usuario (data.username puede estar desactualizado).
       return "/profile";
     case "crew.join_request":
     case "crew.join_request.accepted":
     case "crew.join_request.rejected":
+      // Crews temporales: abre la crew (quien la creó ve ahí la lista de solicitudes).
       return crewPath(payload);
     case "after.join_request":
     case "after.join_request.accepted":
@@ -101,9 +132,24 @@ export function notificationPath(data: unknown, userId: string): string | null {
     case "event_submission.published":
     case "event_submission.rejected":
       return "/events/submissions";
-    default:
-      return null;
+    case "social.follow":
+      return typeof payload.username === "string" && /^[a-z0-9._-]{2,40}$/i.test(payload.username)
+        ? `/profile/${encodeURIComponent(payload.username)}?from=notifications`
+        : null;
+    case "kyc.status":
+      return "/settings";
   }
+  if (type.startsWith("event.") && isUuid(payload.event_id)) return `/events/${payload.event_id}?origin=%2Fnotifications`;
+  if (type.startsWith("post.") && isUuid(payload.post_id)) return `/posts/${payload.post_id}`;
+  if (type.startsWith("crew.") && isUuid(payload.squad_id)) return `/chat/squad/${payload.squad_id}`;
+  if (type.startsWith("community.") && isUuid(payload.community_id)) return `/communities/${payload.community_id}?origin=%2Fnotifications`;
+  if (type.startsWith("transfer.") && isUuid(payload.transfer_id)) return `/transfers/${payload.transfer_id}`;
+  return null;
+}
+
+export function notificationChatPath(data: unknown, userId: string): string | null {
+  const path = notificationPath(data, userId);
+  return path?.startsWith("/chat/") && !path.startsWith("/chat/squad/") ? path : null;
 }
 
 let currentSession: AndroidPushSession | null = null;
@@ -118,6 +164,8 @@ export class AndroidPushSession {
   private complete: (() => void) | undefined;
   private failed: ((error: Error) => void) | undefined;
   private enabling: Promise<void> | null = null;
+  /** Activación pedida por la persona (no la reanudación al abrir): siempre va al backend. */
+  private forceRegister = false;
 
   constructor(
     private jwt: string,
@@ -139,7 +187,13 @@ export class AndroidPushSession {
       // Serialize token rotations, preserving the authenticated session that initiated them.
       this.registrations = this.registrations.catch(() => undefined).then(async () => {
         if (this.stopped || !this.accepting) return;
-        await registerPushDevice(this.jwt, installationId(), value);
+        const next = { userId: this.userId, installationId: installationId(), token: value };
+        const known = parsePushRegistration(localStorage.getItem(registrationCacheKey));
+        if (this.forceRegister || shouldRegisterPushDevice(known, next, Date.now())) {
+          await registerPushDevice(this.jwt, next.installationId, value);
+          const record: PushRegistrationRecord = { ...next, at: Date.now() };
+          localStorage.setItem(registrationCacheKey, JSON.stringify(record));
+        }
         if (this.stopped || !this.accepting) return;
         localStorage.setItem(preferenceKey(this.userId), "true");
         this.update("enabled");
@@ -160,7 +214,11 @@ export class AndroidPushSession {
     this.handles.push(await PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
       if (this.stopped) return;
       const path = notificationPath(notification.data, this.userId);
-      if (path) this.openChat(path);
+      if (path) {
+        const id = notification.data?.notification_id;
+        if (isUuid(id)) void markNotificationRead(id).catch(() => undefined);
+        this.openChat(path);
+      }
     }));
   }
 
@@ -175,7 +233,8 @@ export class AndroidPushSession {
     this.update("enabling");
     try {
       await this.setup;
-      if (!await getPushAvailability(this.jwt)) throw new Error("El servidor todavía no tiene las notificaciones configuradas.");
+      this.forceRegister = prompt;
+      if (!await this.serverAvailable(prompt)) throw new Error("El servidor todavía no tiene las notificaciones configuradas.");
       if (this.stopped) return;
       let permission = await PushNotifications.checkPermissions();
       if (prompt && (permission.receive === "prompt" || permission.receive === "prompt-with-rationale")) {
@@ -187,7 +246,7 @@ export class AndroidPushSession {
         return;
       }
       if (Capacitor.getPlatform() === "android") {
-        await PushNotifications.createChannel({ id: "root_messages", name: "Mensajes", description: "Mensajes de tus chats y squads", importance: 4, visibility: 0, vibration: true });
+        await PushNotifications.createChannel({ id: "root_messages", name: "Notificaciones", description: "Mensajes, eventos y novedades de root", importance: 4, visibility: 0, vibration: true });
       }
       if (this.stopped) return;
       this.accepting = true;
@@ -203,6 +262,17 @@ export class AndroidPushSession {
     } finally { this.complete = undefined; this.failed = undefined; }
   }
 
+  /** GET /v1/push/status, salvo que hace menos de un día haya dado "configurado" para esta cuenta. */
+  private async serverAvailable(force: boolean): Promise<boolean> {
+    if (!force && isPushStatusFresh(parsePushStatus(localStorage.getItem(statusCacheKey)), this.userId, Date.now())) return true;
+    const enabled = await getPushAvailability(this.jwt);
+    if (enabled) {
+      const record: PushStatusRecord = { userId: this.userId, at: Date.now() };
+      localStorage.setItem(statusCacheKey, JSON.stringify(record));
+    } else localStorage.removeItem(statusCacheKey);
+    return enabled;
+  }
+
   async resume() {
     if (localStorage.getItem(preferenceKey(this.userId)) === "true") await this.enable(false);
   }
@@ -213,6 +283,7 @@ export class AndroidPushSession {
     await this.registrations.catch(() => undefined);
     const id = localStorage.getItem(installationKey);
     if (id) await removePushDevice(this.jwt, id);
+    forgetPushCache();
     localStorage.removeItem(preferenceKey(this.userId));
     localStorage.removeItem(registeredKey);
     // Server revocation is sufficient even if Google Play services is offline.
@@ -232,6 +303,7 @@ export class AndroidPushSession {
 
   async revokeForLogout() {
     await this.dispose(false);
+    forgetPushCache();
     await this.registrations.catch(() => undefined);
     const id = localStorage.getItem(installationKey);
     let revoked = false;
@@ -251,6 +323,8 @@ export async function revokePushForLogout() {
 }
 
 export async function clearUnownedNativePush() {
+  // Sin sesión (logout, 401): el próximo login tiene que volver a registrar el dispositivo.
+  forgetPushCache();
   if (!supportsNativePush() || !localStorage.getItem(registeredKey)) return;
   nativeReset = nativeReset.then(async () => {
     try {

@@ -68,6 +68,8 @@
 	<string>Root necesita leer tus pasos para sumar puntos en la fiesta.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Root necesita sincronizar tus pasos.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Usamos tu ubicación solo mientras usás la app, para mostrarte si estás en un evento en vivo y adaptar tu feed.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string
     >Necesitamos tu ubicación para mostrarte si estás en un evento en vivo y adaptar tu feed.</string>

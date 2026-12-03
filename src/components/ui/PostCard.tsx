@@ -3,11 +3,12 @@
 import * as React from "react";
 import { Card } from "./Card";
 import { Avatar } from "./Avatar";
-import { BadgeCheck, ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "lucide-react";
 import type { Post } from "@/types/posts";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 
 interface PostCardProps {
   post: Post;
@@ -87,7 +88,7 @@ export function PostCard({ post, variant = "light" }: PostCardProps) {
             <p className="flex items-center gap-1 text-xs text-neutral-300 font-normal">
               {post.authorName || "Usuario Desconocido"}
               {post.isVerified ? (
-                <BadgeCheck className="w-3.5 h-3.5 text-black fill-[#D4FF00]" />
+                <VerifiedBadge />
               ) : (
                 <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
               )}

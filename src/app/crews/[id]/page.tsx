@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { matchApi } from "@/services/match";
 import { useAuth } from "@/context/AuthContext";
@@ -10,6 +10,8 @@ import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight, Clock3, Loader2, Lock, MessageSquare, Plus, Share2, UserPlus } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Avatar } from "@/components/ui/Avatar";
+import { ErrorState } from "@/components/ui/ErrorState";
+import { isNetworkError } from "@/lib/apiErrors";
 import { Button } from "@/components/ui/Button";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { cn } from "@/lib/utils";
@@ -25,9 +27,10 @@ import { tempCrewsApi } from "@/services/tempCrews";
 import { isDemoTempCrewId, isTempCrewsDemo, tempCrewsDemo } from "@/services/tempCrewsDemo";
 import { AdmittingPill, EventMiniCard, TempCrewRequestCard, TemporalTag, freeSpots, freeSpotsLabel } from "@/components/match/TempCrewCards";
 import { JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
-import { copyTextToClipboard } from "@/lib/utils";
+
 import type { TempCrewDetailExtras, TempCrewSummary } from "@/types/tempCrews";
 import { eventPath } from "@/lib/eventPath";
+import { appUrl, shareLink } from "@/lib/share";
 
 interface LeaderboardEntry {
   userId: string;
@@ -60,7 +63,6 @@ const FALLBACK_EVENT_IMAGE =
 
 export default function CrewDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const goBack = useBackNavigation("/match");
   const { user } = useAuth();
   const [view, setView] = useState<"ranking" | "members">("ranking");
@@ -75,6 +77,7 @@ export default function CrewDetailPage() {
   const [availableEvents, setAvailableEvents] = useState<any[]>([]);
   const [isAddEventOpen, setIsAddEventOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailedOffline, setLoadFailedOffline] = useState(false);
 
   const enrichCrewEventsImages = useCallback(async (eventsList: any[]) => {
     return Promise.all(
@@ -122,6 +125,7 @@ export default function CrewDetailPage() {
         api.get(`/v1/crews/${id}/events`),
       ]);
       const crewData: CrewData = crewRes.data;
+      setLoadFailedOffline(false);
       const rawEvList: any[] = eventsRes.data?.data || crewData.events || [];
       const evList = await enrichCrewEventsImages(rawEvList);
       setCrew(crewData);
@@ -139,6 +143,7 @@ export default function CrewDetailPage() {
       }
     } catch (err) {
       console.error("Error fetching crew data:", err);
+      setLoadFailedOffline(isNetworkError(err));
       setCrew(null);
     } finally {
       setIsLoading(false);
@@ -286,10 +291,14 @@ export default function CrewDetailPage() {
 
   if (!crew) {
     return (
-      <div className="min-h-[100dvh] bg-bg text-ink flex flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="text-lg font-semibold">No encontramos esta crew</p>
-        <Button variant="secondary" onClick={() => router.push("/match")}>Volver a crews</Button>
-      </div>
+      <ErrorState
+        kind={loadFailedOffline ? "network" : "not_found"}
+        notFoundTitle="No encontramos esta crew"
+        notFoundText="Puede que se haya disuelto o que el link ya no sea válido."
+        onRetry={() => { setIsLoading(true); void loadCrewData(); }}
+        backLabel="Volver a crews"
+        backHref="/match"
+      />
     );
   }
 
@@ -329,18 +338,8 @@ export default function CrewDetailPage() {
     setCrew((prev) => (prev?.tempCrew ? { ...prev, tempCrew: { ...prev.tempCrew, isAdmitting: next } } : prev));
     void saveAdmitting({ crewId: String(id), isAdmitting: next }).catch(() => undefined);
   };
-  const shareCrew = async () => {
-    const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: crew.name, text: `Sumate a ${crew.name} en Root`, url });
-        return;
-      } catch {
-        // se copia el link
-      }
-    }
-    if (await copyTextToClipboard(url)) setTempToast("Link copiado");
-  };
+  const shareCrew = () =>
+    shareLink({ title: crew.name, text: `Sumate a ${crew.name} en root`, url: appUrl(window.location.pathname) });
   const endedNotice = temp?.eventEnded ? "El evento terminó. La crew sigue acá, con su chat y sus pasos, pero ya no admite gente." : "";
   // En escritorio la crew temporal va en dos columnas; en mobile los envoltorios no cambian nada (display: contents).
   const leftColumnClass = temp ? "contents lg:flex lg:flex-col lg:col-start-1 lg:row-start-2 lg:self-start lg:sticky lg:top-28" : "contents";

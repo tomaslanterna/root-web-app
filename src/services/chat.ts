@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { fullJitterDelay, randomDelay, WS_RECONNECT_BACKOFF } from "@/lib/backoff";
 
 export type MessageType = "text" | "image" | "system";
 export type MessageDeliveryStatus = "sending" | "sent" | "delivered" | "read" | "failed";
@@ -22,7 +23,7 @@ export interface SendMessageRequest {
   client_message_id?: string;
 }
 
-export interface ChatParticipant { id: string; name: string; username?: string; avatarUrl?: string }
+export interface ChatParticipant { id: string; name: string; username?: string; avatarUrl?: string; isKycVerified?: boolean }
 export interface ChatInfo {
   id: string;
   type: "DIRECT" | "TRANSFER" | "CREWS";
@@ -42,7 +43,9 @@ export interface ChatInfo {
 }
 
 export type ChatRealtimeEvent =
-  | { type: "ready" | "resync" }
+  /** `reconnect`: no es el primer `ready` de esta conexión (volvió después de un corte). */
+  | { type: "ready"; reconnect?: boolean }
+  | { type: "resync" }
   | { type: "chat.created"; chat_id: string }
   | { type: "message.created" | "message.updated"; chat_id: string; message: ChatMessage };
 
@@ -85,8 +88,14 @@ export const chatApi = {
   },
 };
 
+/** La conexión tiene que durar esto después del `ready` para que la espera de reconexión vuelva a empezar de cero. */
+export const WS_STABLE_RESET_MS = 30_000;
+/** Al volver la red, cada cliente espera 0–3 s: si se cayó la red de un boliche, no reconectan todos a la vez. */
+export const WS_ONLINE_JITTER_MS = 3_000;
+
 // A single provider owns this connection. Authentication is the first frame,
 // never a URL parameter, so access logs cannot contain the bearer token.
+// Reconnection uses full jitter (see src/lib/backoff.ts): after a server restart thousands of clients must spread out.
 export function connectChatSocket(
   token: string,
   onEvent: (event: ChatRealtimeEvent) => void,
@@ -96,9 +105,12 @@ export function connectChatSocket(
   let stopped = false;
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
+  let stable: ReturnType<typeof setTimeout> | undefined;
   let attempts = 0;
+  let readyCount = 0;
   const open = () => {
     if (stopped) return;
+    retry = undefined;
     const url = new URL(api.defaults.baseURL || window.location.origin, window.location.origin);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.pathname = `${url.pathname.replace(/\/$/, "")}/v1/chats/ws`;
@@ -111,28 +123,39 @@ export function connectChatSocket(
       if (stopped) return;
       try {
         const event: ChatRealtimeEvent = JSON.parse(data);
-        if (event.type === "ready") { attempts = 0; onState("connected"); }
-        if (["ready", "resync", "chat.created", "message.created", "message.updated"].includes(event.type)) onEvent(event);
+        if (event.type === "ready") {
+          onState("connected");
+          // La espera vuelve a cero solo si la conexión aguanta: un servidor que acepta y se cae enseguida no
+          // tiene que recibir reconexiones cada vez más seguidas.
+          clearTimeout(stable);
+          stable = setTimeout(() => { attempts = 0; stable = undefined; }, WS_STABLE_RESET_MS);
+          onEvent({ type: "ready", reconnect: readyCount++ > 0 });
+          return;
+        }
+        if (["resync", "chat.created", "message.created", "message.updated"].includes(event.type)) onEvent(event);
       } catch { connection.close(1002, "Invalid event"); }
     };
     connection.onclose = ({ code }) => {
       if (stopped) return;
+      clearTimeout(stable);
+      stable = undefined;
       onState("disconnected");
       if (code === 4401) { stopped = true; onExpired(); return; }
-      retry = setTimeout(open, Math.min(30000, 1000 * 2 ** Math.min(attempts++, 5)) + Math.random() * 500);
+      retry = setTimeout(open, fullJitterDelay(attempts++, WS_RECONNECT_BACKOFF));
     };
     connection.onerror = () => connection.close();
   };
   const online = () => {
     if (socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) return;
     clearTimeout(retry);
-    open();
+    retry = setTimeout(open, randomDelay(WS_ONLINE_JITTER_MS));
   };
   window.addEventListener("online", online);
   open();
   return () => {
     stopped = true;
     clearTimeout(retry);
+    clearTimeout(stable);
     window.removeEventListener("online", online);
     if (socket) { socket.onclose = null; socket.onmessage = null; socket.close(); }
   };
