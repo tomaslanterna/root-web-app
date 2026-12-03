@@ -22,6 +22,7 @@ import { GlobalPullToRefresh } from "@/components/ui/GlobalPullToRefresh";
 import { PageTransition } from "@/components/PageTransition";
 import { NavigationTracker } from "@/components/NavigationTracker";
 import { TabSwipe } from "@/components/TabSwipe";
+import { ToastHost } from "@/components/ui/ToastHost";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -68,6 +69,7 @@ export default function RootLayout({
         <ServiceWorkerRegister />
         <CapacitorSetup />
         <ContentProtection />
+        <ToastHost />
         <GoogleOAuthProvider clientId={process.env.GOOGLE_CLIENT_ID || ""} locale="es">
           <ThemeProvider>
             <AuthProvider>

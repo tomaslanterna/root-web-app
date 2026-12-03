@@ -7,7 +7,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import {
   ArrowUpRight,
-  Check,
   ChevronDown,
   ChevronLeft,
   Loader2,
@@ -28,7 +27,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { useMutation } from "@/hooks/useMutation";
 import { eventsApi, knownEventId } from "@/services/events";
 import type { Event, RSVPResponse } from "@/types/events";
-import { cn, copyTextToClipboard } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { badgeReviewHref } from "@/lib/badgeReviewLink";
 import { TabIndicator } from "@/components/ui/TabIndicator";
@@ -38,6 +37,8 @@ import { AdmittingPill } from "@/components/match/TempCrewCards";
 import type { TempCrewEventRef } from "@/types/tempCrews";
 import { AFTERS_ANCHOR, EventAftersSection } from "@/components/afters/EventAftersSection";
 import { useCanonicalEventUrl } from "@/hooks/useEventId";
+import { appUrl, shareLink } from "@/lib/share";
+import { eventPath } from "@/lib/eventPath";
 
 const fallbackBanner =
   "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?q=80&w=1200&auto=format&fit=crop";
@@ -55,7 +56,6 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   const [event, setEvent] = useState<Event | null>(() => openedEvents.get(eventId) ?? null);
   const [hasLoaded, setHasLoaded] = useState(() => openedEvents.has(eventId));
   const [isAttendeesOpen, setIsAttendeesOpen] = useState(false);
-  const [copiedShare, setCopiedShare] = useState(false);
   const [isTicketsExpanded, setIsTicketsExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<"info" | "venue" | "rules">("info");
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -124,26 +124,12 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   // Link viejo con el UUID: la URL pasa a /events/<slug> apenas llega el evento.
   useCanonicalEventUrl(eventId, event);
 
-  const handleShare = async () => {
-    if (typeof window === "undefined") return;
-    const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: event?.title || "Evento en Root",
-          text: `Mirá este evento: ${event?.title}`,
-          url,
-        });
-        return;
-      } catch {
-        // Fallback to clipboard
-      }
-    }
-    const copied = await copyTextToClipboard(url);
-    if (copied) {
-      setCopiedShare(true);
-      setTimeout(() => setCopiedShare(false), 2500);
-    }
+  const handleShare = () => {
+    void shareLink({
+      title: event?.title || "Evento en root",
+      text: event?.title ? `Mirá este evento: ${event.title}` : undefined,
+      url: appUrl(event ? eventPath(event) : window.location.pathname),
+    });
   };
 
   let googleMapsUrl = "#";
@@ -316,12 +302,6 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="min-h-screen bg-bg text-ink pb-16 md:pb-20">
-      {copiedShare && (
-        <div role="status" className="fixed top-[calc(1.5rem+var(--root-safe-top))] left-1/2 -translate-x-1/2 z-50 h-11 px-5 rounded-full bg-accent text-on-accent text-sm font-semibold flex items-center gap-2 animate-fade-in">
-          <Check className="size-4" aria-hidden="true" /> Enlace copiado
-        </div>
-      )}
-
       <SwipeBack onBack={goBack} />
 
       {/* Header fijo: volver y compartir quedan arriba mientras se hace scroll */}

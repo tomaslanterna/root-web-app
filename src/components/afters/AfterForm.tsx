@@ -451,7 +451,8 @@ export function AfterForm({ initialEventId = null, editing = null }: AfterFormPr
       <div className="flex flex-col gap-2">
         <span id={`${ids}-music`} className="text-sm font-semibold">Música</span>
         <div role="group" aria-labelledby={`${ids}-music`} className="flex gap-2 flex-wrap">
-          {AFTER_GENRES.map((genre) => {
+          {/* Un after viejo puede traer un género que ya no se ofrece (Root es solo electrónica): se muestra para poder sacarlo. */}
+          {[...AFTER_GENRES, ...genres.filter((g) => !(AFTER_GENRES as readonly string[]).includes(g))].map((genre) => {
             const on = genres.includes(genre);
             return (
               <button
