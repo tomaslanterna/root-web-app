@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { PasswordInput } from "@/components/ui/PasswordInput";
-import { Loader2, LifeBuoy, ChevronLeft } from "lucide-react";
+import { Loader2, Mail, ArrowUpRight, ChevronLeft } from "lucide-react";
 import { GoogleLogin, CredentialResponse } from "@react-oauth/google";
 import { useLogin } from "@/hooks/useLogin";
 import Image from "next/image";
@@ -198,7 +198,7 @@ export default function LoginPage() {
             />
           </div>
 
-          <div className="my-4 max-md:[@media(max-height:760px)]:my-3 flex items-center gap-3">
+          <div className="my-4 max-md:[@media(max-height:760px)]:my-2.5 flex items-center gap-3">
             <span className="flex-1 h-px bg-white/10" />
             <span className="label-mono text-ink-3">o con tu email</span>
             <span className="flex-1 h-px bg-white/10" />
@@ -265,7 +265,7 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <p className="mt-4 max-md:[@media(max-height:760px)]:mt-3 mb-0 text-center text-[15px] text-ink-2">
+          <p className="mt-4 max-md:[@media(max-height:760px)]:mt-2.5 mb-0 text-center text-[15px] text-ink-2">
             ¿No tenés cuenta?{" "}
             <Link
               href="/register"
@@ -276,20 +276,16 @@ export default function LoginPage() {
           </p>
 
           {/* Soporte: pie aparte, separado del flujo de ingreso */}
-          <footer className="mt-5 pt-4 max-md:[@media(max-height:760px)]:mt-3 max-md:[@media(max-height:760px)]:pt-3 md:mt-4 md:pt-3 border-t border-line">
+          <footer className="mt-4 pt-3 max-md:[@media(max-height:760px)]:mt-3 max-md:[@media(max-height:760px)]:pt-2.5 md:mt-4 md:pt-3 border-t border-line flex flex-col items-center gap-1.5 max-md:[@media(max-height:760px)]:gap-1">
+            <span className="text-[11px] md:text-xs text-ink-3">¿Problemas para entrar? Escribinos</span>
+            {/* Se ve como botón (color de marca + ícono de mail y flecha): al tocarlo abre el mail para escribir. */}
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
-              className="group mx-auto w-fit flex items-center gap-3 rounded-control px-1 py-1 focus-visible:outline-2 focus-visible:outline-accent"
+              className="group inline-flex max-w-full items-center gap-2 h-8 max-md:[@media(max-height:760px)]:h-7 md:h-9 px-3 rounded-full border border-accent/35 bg-accent/10 text-accent hover:bg-accent/15 hover:border-accent/60 active:scale-[0.97] transition-[background-color,border-color,transform] duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <span className="size-8 md:size-9 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center text-ink-3 group-hover:text-accent transition-colors">
-                <LifeBuoy className="size-4 md:size-[18px]" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex flex-col leading-tight">
-                <span className="text-[11px] md:text-xs text-ink-3">¿Problemas para entrar? Escribinos</span>
-                <span className="text-[13px] md:text-sm font-medium text-ink-2 truncate group-hover:text-accent transition-colors">
-                  {SUPPORT_EMAIL}
-                </span>
-              </span>
+              <Mail className="size-3.5 md:size-4 shrink-0" aria-hidden="true" />
+              <span className="text-[13px] md:text-sm font-semibold truncate">{SUPPORT_EMAIL}</span>
+              <ArrowUpRight className="size-3.5 md:size-4 shrink-0 opacity-80 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
             </a>
           </footer>
         </div>
