@@ -27,9 +27,10 @@ import { tempCrewsApi } from "@/services/tempCrews";
 import { isDemoTempCrewId, isTempCrewsDemo, tempCrewsDemo } from "@/services/tempCrewsDemo";
 import { AdmittingPill, EventMiniCard, TempCrewRequestCard, TemporalTag, freeSpots, freeSpotsLabel } from "@/components/match/TempCrewCards";
 import { JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
-import { copyTextToClipboard } from "@/lib/utils";
+
 import type { TempCrewDetailExtras, TempCrewSummary } from "@/types/tempCrews";
 import { eventPath } from "@/lib/eventPath";
+import { appUrl, shareLink } from "@/lib/share";
 
 interface LeaderboardEntry {
   userId: string;
@@ -337,18 +338,8 @@ export default function CrewDetailPage() {
     setCrew((prev) => (prev?.tempCrew ? { ...prev, tempCrew: { ...prev.tempCrew, isAdmitting: next } } : prev));
     void saveAdmitting({ crewId: String(id), isAdmitting: next }).catch(() => undefined);
   };
-  const shareCrew = async () => {
-    const url = window.location.href;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: crew.name, text: `Sumate a ${crew.name} en Root`, url });
-        return;
-      } catch {
-        // se copia el link
-      }
-    }
-    if (await copyTextToClipboard(url)) setTempToast("Link copiado");
-  };
+  const shareCrew = () =>
+    shareLink({ title: crew.name, text: `Sumate a ${crew.name} en root`, url: appUrl(window.location.pathname) });
   const endedNotice = temp?.eventEnded ? "El evento terminó. La crew sigue acá, con su chat y sus pasos, pero ya no admite gente." : "";
   // En escritorio la crew temporal va en dos columnas; en mobile los envoltorios no cambian nada (display: contents).
   const leftColumnClass = temp ? "contents lg:flex lg:flex-col lg:col-start-1 lg:row-start-2 lg:self-start lg:sticky lg:top-28" : "contents";

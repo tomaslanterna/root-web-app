@@ -9,7 +9,6 @@ import {
   Heart,
   MessageCircle,
   Share2,
-  Check,
   BadgeCheck,
   Ban,
   Flag,
@@ -26,7 +25,8 @@ import { ReportSheet } from "@/components/ui/ReportSheet";
 import { ConfirmModal } from "@/components/ui/Modal";
 import { useBlockActions } from "@/hooks/useBlocks";
 import { PostDetailSkeleton } from "@/components/ui/PostDetailSkeleton";
-import { cn, copyTextToClipboard } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { appUrl, shareLink } from "@/lib/share";
 
 export default function PostDetailPage({
   params,
@@ -46,7 +46,6 @@ export default function PostDetailPage({
   const [likesCount, setLikesCount] = useState(0);
   const [isLiking, setIsLiking] = useState(false);
   const [showHeartBurst, setShowHeartBurst] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
   const lastTapRef = useRef<number>(0);
   const [showActions, setShowActions] = useState(false);
   const [showReport, setShowReport] = useState(false);
@@ -128,11 +127,7 @@ export default function PostDetailPage({
   };
 
   const handleShare = () => {
-    if (typeof window !== "undefined") {
-      void copyTextToClipboard(window.location.href);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
-    }
+    void shareLink({ title: "Publicación en root", url: appUrl(`/posts/${post?.id ?? id}`) });
   };
 
   const requireLogin = (action: () => void) => () => {
@@ -231,13 +226,6 @@ export default function PostDetailPage({
 
   return (
     <div className="min-h-[100dvh] bg-[#0B0D10] text-white flex flex-col pb-[calc(6.5rem+var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-32 relative">
-      {/* Toast Feedback de Compartir */}
-      {copiedLink && (
-        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 rounded-full bg-[#D4FF00] px-5 py-2.5 text-xs font-black tracking-wide text-neutral-950 shadow-2xl shadow-[#D4FF00]/40 animate-in fade-in slide-in-from-top-4 duration-200">
-          ✓ Enlace copiado al portapapeles
-        </div>
-      )}
-
       {/* Header superior: volver, autor con su info y compartir en una sola fila.
           Barra sólida que ocupa su propio lugar (sin degradé encima de la publicación). */}
       <DetailHeader
@@ -248,7 +236,6 @@ export default function PostDetailPage({
         showShare={true}
         onBack={() => router.back()}
         onShare={handleShare}
-        isCopied={copiedLink}
         rightActions={!isMyPost && (
           <button
             type="button"
@@ -352,11 +339,7 @@ export default function PostDetailPage({
                   className="p-1 text-neutral-300 hover:text-white transition-transform active:scale-90 cursor-pointer"
                   aria-label="Compartir"
                 >
-                  {copiedLink ? (
-                    <Check className="h-6 w-6 text-[#D4FF00]" />
-                  ) : (
-                    <Share2 className="h-6 w-6" />
-                  )}
+                  <Share2 className="h-6 w-6" />
                 </button>
               </div>
 
