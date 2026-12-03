@@ -5,20 +5,28 @@ import vm from "node:vm";
 import { webcrypto } from "node:crypto";
 import ts from "typescript";
 
-function runtime({ platform = "android", android, configured = true, permission = "granted", put, remove, unregister } = {}) {
+function loadLib(name) {
+  const exported = {};
+  const source = fs.readFileSync(new URL(`../lib/${name}.ts`, import.meta.url), "utf8");
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: exported, JSON, Number, Boolean });
+  return exported;
+}
+const pushRegistration = loadLib("pushRegistration");
+
+function runtime({ platform = "android", android, configured = true, permission = "granted", put, remove, unregister, storage = new Map(), userId = "user-a", token = "abcdefghijklmnopqrstuvwxyz" } = {}) {
   const resolvedPlatform = android === false ? "web" : platform;
-  const listeners = new Map(), storage = new Map(), calls = [], states = [], paths = [];
+  const listeners = new Map(), calls = [], states = [], paths = [], gets = [];
   const push = {
     addListener: async (key, fn) => { listeners.set(key, fn); return { remove: async () => listeners.delete(key) }; },
     checkPermissions: async () => ({ receive: permission }),
     requestPermissions: async () => { calls.push(["permission"]); return { receive: "granted" }; },
     createChannel: async (channel) => calls.push(["channel", channel]),
-    register: async () => queueMicrotask(() => listeners.get("registration")?.({ value: "abcdefghijklmnopqrstuvwxyz" })),
+    register: async () => queueMicrotask(() => listeners.get("registration")?.({ value: token })),
     unregister: async () => { calls.push(["unregister"]); await unregister?.(); },
     removeAllDeliveredNotifications: async () => calls.push(["clear"]),
   };
   const api = {
-    get: async () => ({ data: { enabled: configured } }),
+    get: async (...args) => { gets.push(args); return { data: { enabled: configured } }; },
     put: async (...args) => { calls.push(["put", ...args]); await put?.(); },
     delete: async (...args) => { calls.push(["delete", ...args]); await remove?.(); },
   };
@@ -27,12 +35,12 @@ function runtime({ platform = "android", android, configured = true, permission 
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   vm.runInNewContext(compiled, {
     exports: exportsObject,
-    require: key => key === "@capacitor/core" ? { Capacitor: { isNativePlatform: () => resolvedPlatform !== "web", getPlatform: () => resolvedPlatform, isPluginAvailable: () => resolvedPlatform !== "web" } } : key === "@capacitor/push-notifications" ? { PushNotifications: push } : { api },
+    require: key => key === "@capacitor/core" ? { Capacitor: { isNativePlatform: () => resolvedPlatform !== "web", getPlatform: () => resolvedPlatform, isPluginAvailable: () => resolvedPlatform !== "web" } } : key === "@capacitor/push-notifications" ? { PushNotifications: push } : key === "@/lib/pushRegistration" ? pushRegistration : { api },
     crypto: webcrypto, Uint8Array, setTimeout, clearTimeout,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
   });
-  const session = new exportsObject.AndroidPushSession("jwt-user-a", "user-a", (state, error) => states.push([state, error]), path => paths.push(path));
-  return { session, listeners, calls, states, paths, storage, ...exportsObject };
+  const session = new exportsObject.AndroidPushSession(`jwt-${userId}`, userId, (state, error) => states.push([state, error]), path => paths.push(path));
+  return { session, listeners, calls, states, paths, storage, gets, ...exportsObject };
 }
 
 test("Android opt-in requests permission, creates channel and registers JWT-bound installation", async () => {
@@ -183,4 +191,106 @@ test("unauthenticated startup clears native push without repeated revocation aft
   assert.equal(r.calls.filter(call => call[0] === "unregister").length, 1);
   await r.clearUnownedNativePush();
   assert.equal(r.calls.filter(call => call[0] === "unregister").length, 1);
+});
+
+const puts = r => r.calls.filter(call => call[0] === "put").length;
+
+test("cold start with the same token and account skips status GET and device PUT", async () => {
+  const storage = new Map();
+  const first = runtime({ storage });
+  await first.session.enable();
+  assert.equal(puts(first), 1);
+  assert.equal(first.gets.length, 1);
+  await first.session.dispose();
+  // Otro arranque en frío: misma instalación, mismo token, misma cuenta.
+  const second = runtime({ storage });
+  await second.session.resume();
+  assert.equal(puts(second), 0);
+  assert.equal(second.gets.length, 0);
+  assert.equal(second.states.at(-1)[0], "enabled");
+  // Y un `online` (vuelve a llamar a resume) tampoco le pega al backend.
+  await second.session.resume();
+  assert.equal(puts(second), 0);
+  assert.equal(second.gets.length, 0);
+  await second.session.dispose();
+});
+
+test("a new token or another account registers again", async () => {
+  const storage = new Map();
+  const first = runtime({ storage });
+  await first.session.enable();
+  await first.session.dispose();
+  const rotated = runtime({ storage, token: "rotated-abcdefghijklmnopqrstuvwxyz" });
+  await rotated.session.resume();
+  assert.equal(puts(rotated), 1);
+  await rotated.session.dispose();
+  storage.set("root_push_enabled_user-b", "true");
+  const other = runtime({ storage, userId: "user-b", token: "rotated-abcdefghijklmnopqrstuvwxyz" });
+  await other.session.resume();
+  assert.equal(puts(other), 1);
+  assert.equal(other.gets.length, 1);
+  await other.session.dispose();
+});
+
+test("explicit opt-in always reaches the backend even with a fresh cache", async () => {
+  const storage = new Map();
+  const first = runtime({ storage });
+  await first.session.enable();
+  await first.session.dispose();
+  const second = runtime({ storage });
+  await second.session.enable();
+  assert.equal(puts(second), 1);
+  assert.equal(second.gets.length, 1);
+  await second.session.dispose();
+});
+
+test("logout and disable forget the cache so the next registration goes to the backend", async () => {
+  const storage = new Map();
+  const first = runtime({ storage });
+  await first.session.enable();
+  await first.revokePushForLogout();
+  assert.equal(storage.has("root_push_registration"), false);
+  assert.equal(storage.has("root_push_status"), false);
+  const again = runtime({ storage });
+  await again.session.enable();
+  await again.session.disable();
+  assert.equal(storage.has("root_push_registration"), false);
+  await again.session.dispose();
+  storage.set("root_push_registration", "{}");
+  storage.set("root_push_status", "{}");
+  await again.clearUnownedNativePush();
+  assert.equal(storage.has("root_push_registration"), false);
+  assert.equal(storage.has("root_push_status"), false);
+});
+
+test("unconfigured status is not cached", async () => {
+  const storage = new Map();
+  const r = runtime({ storage, configured: false });
+  await assert.rejects(r.session.enable(), /notificaciones/);
+  assert.equal(storage.has("root_push_status"), false);
+  await r.session.dispose();
+});
+
+test("re-registration decision: token, account, installation and 24 h", () => {
+  const { shouldRegisterPushDevice, isPushStatusFresh, parsePushRegistration, parsePushStatus, PUSH_CACHE_TTL_MS } = pushRegistration;
+  const now = 1_800_000_000_000;
+  const record = { userId: "u1", installationId: "i1", token: "t1", at: now - 1000 };
+  const same = { userId: "u1", installationId: "i1", token: "t1" };
+  assert.equal(shouldRegisterPushDevice(null, same, now), true);
+  assert.equal(shouldRegisterPushDevice(record, same, now), false);
+  assert.equal(shouldRegisterPushDevice(record, { ...same, token: "t2" }, now), true);
+  assert.equal(shouldRegisterPushDevice(record, { ...same, userId: "u2" }, now), true);
+  assert.equal(shouldRegisterPushDevice(record, { ...same, installationId: "i2" }, now), true);
+  assert.equal(shouldRegisterPushDevice({ ...record, at: now - PUSH_CACHE_TTL_MS }, same, now), true);
+  assert.equal(shouldRegisterPushDevice({ ...record, at: now - PUSH_CACHE_TTL_MS + 1 }, same, now), false);
+  // Un reloj que vuelve para atrás no deja el caché vigente para siempre.
+  assert.equal(shouldRegisterPushDevice({ ...record, at: now + 60_000 }, same, now), true);
+  assert.equal(isPushStatusFresh({ userId: "u1", at: now - 1000 }, "u1", now), true);
+  assert.equal(isPushStatusFresh({ userId: "u1", at: now - 1000 }, "u2", now), false);
+  assert.equal(isPushStatusFresh({ userId: "u1", at: now - PUSH_CACHE_TTL_MS }, "u1", now), false);
+  assert.equal(isPushStatusFresh(null, "u1", now), false);
+  assert.equal(parsePushRegistration("no es json"), null);
+  assert.equal(parsePushRegistration(JSON.stringify({ userId: "u1", token: "t1", at: 1 })), null);
+  assert.deepEqual({ ...parsePushRegistration(JSON.stringify(record)) }, record);
+  assert.equal(parsePushStatus(JSON.stringify({ userId: "u1", at: "ayer" })), null);
 });
