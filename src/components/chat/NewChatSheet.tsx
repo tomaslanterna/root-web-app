@@ -37,8 +37,8 @@ const MIN_QUERY = 2;
 /**
  * "Nuevo chat" como en Mensajes de iOS, WhatsApp o Instagram: una hoja grande que aparece fija con el fondo difuminado,
  * el buscador arriba con el teclado ya abierto, sugerencias de gente con la que hablaste y resultados mientras
- * escribís (sin botón de buscar). Tocar a alguien abre el chat. Se cierra con "Cancelar", deslizando hacia abajo
- * desde el encabezado, tocando el fondo, con Escape o con el botón atrás.
+ * escribís (sin botón de buscar). Tocar a alguien abre el chat. Se cierra con "Cancelar" (en escritorio, la X), deslizando
+ * hacia abajo desde el encabezado, tocando el fondo, con Escape o con el botón atrás.
  */
 export function NewChatSheet(props: NewChatSheetProps) {
   const [rendered, setRendered] = useState(props.open);
@@ -176,11 +176,22 @@ function SheetContent({ open, onClose, suggestions, search, onSelect, currentUse
             <button
               type="button"
               onClick={onClose}
-              className="absolute left-0 -ml-2 flex h-11 items-center rounded-full px-2 text-[16px] leading-none text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              className="absolute left-0 -ml-2 flex h-11 items-center rounded-full px-2 text-[16px] leading-none text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:hidden"
             >
               Cancelar
             </button>
             <h2 id="new-chat-title" className="m-0 text-[17px] font-semibold leading-none tracking-[-0.01em]">Nuevo chat</h2>
+            {/* En pantallas anchas es un diálogo centrado: se cierra con la X de la derecha, como los demás diálogos de
+                escritorio (o con Escape o clic afuera). En el celular queda "Cancelar" a la izquierda, como en iOS. */}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar"
+              title="Cerrar (Esc)"
+              className="absolute right-0 -mr-1 hidden size-9 items-center justify-center rounded-full bg-white/[0.08] text-ink-2 shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12)] transition-colors hover:bg-white/[0.14] hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:flex"
+            >
+              <X className="size-[18px]" aria-hidden="true" />
+            </button>
           </div>
         </div>
 

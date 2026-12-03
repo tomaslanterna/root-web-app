@@ -164,7 +164,17 @@ export function BottomNav() {
 
   // Píldoras de selección (root-nav.css): una para la barra de abajo y otra para la cápsula de escritorio.
   const { pillIndex, isMoving: isPillMoving } = useSlidingPill(pendingIndex ?? activeMobileIndex);
-  const { pillIndex: desktopPillIndex, isMoving: isDesktopPillMoving } = useSlidingPill(desktopActiveIndex);
+  // Escritorio, igual que el toque en la barra de abajo: al apretar una pestaña la píldora va ahí en el acto, sin
+  // esperar a que cargue la ruta. Se descarta cuando la ruta llega o si la navegación no termina.
+  const [desktopPendingIndex, setDesktopPendingIndex] = useState<number | null>(null);
+  if (desktopPendingIndex !== null && desktopActiveIndex === desktopPendingIndex) setDesktopPendingIndex(null);
+  useEffect(() => {
+    if (desktopPendingIndex === null) return;
+    const timer = setTimeout(() => setDesktopPendingIndex(null), 3000);
+    return () => clearTimeout(timer);
+  }, [desktopPendingIndex]);
+  const desktopShownIndex = desktopPendingIndex ?? desktopActiveIndex;
+  const { pillIndex: desktopPillIndex, isMoving: isDesktopPillMoving } = useSlidingPill(desktopShownIndex);
 
   // Como en WhatsApp: mantener apretado la barra agarra la píldora; al soltar sobre una pestaña se va a esa.
   const { drag, cancel: cancelDrag, handlers: dragHandlers } = useTabDrag({
@@ -208,19 +218,27 @@ export function BottomNav() {
               aria-label="Navegación principal"
               className="root-topnav__tabs"
               data-moving={isDesktopPillMoving ? "" : undefined}
-              data-idle={desktopActiveIndex < 0 ? "" : undefined}
+              data-choosing={desktopPendingIndex !== null ? "" : undefined}
+              data-idle={desktopShownIndex < 0 ? "" : undefined}
               style={{ "--i": desktopPillIndex } as CSSProperties}
             >
               <div className="root-nav__pill" aria-hidden="true" />
               {desktopCenterItems.map((item, index) => {
                 const isActive = index === desktopActiveIndex;
-                const Glyph = isActive ? item.IconFill : item.Icon;
+                const isHighlighted = index === desktopShownIndex;
+                const Glyph = isHighlighted ? item.IconFill : item.Icon;
 
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     aria-current={isActive ? "page" : undefined}
+                    data-drag-target={isHighlighted && desktopPendingIndex !== null ? "" : undefined}
+                    onPointerDown={(event) => {
+                      // Solo el clic principal sin teclas: Cmd/Ctrl/Shift abren en otra pestaña y la píldora no se mueve.
+                      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      if (index !== desktopActiveIndex) setDesktopPendingIndex(index);
+                    }}
                     className="root-topnav__item"
                   >
                     <Glyph aria-hidden="true" />

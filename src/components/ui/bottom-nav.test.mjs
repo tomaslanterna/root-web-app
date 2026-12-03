@@ -104,3 +104,11 @@ test("a plain tap navigates on pointerup without waiting for the click", () => {
   assert.match(drag, /tap\(event\.currentTarget, event\.clientX\);/);
   assert.match(drag, /else tap\(event\.currentTarget, touch\.clientX\);/);
 });
+
+test("desktop top bar matches the mobile tap: the pill moves on press and hover shows a lens preview", () => {
+  assert.match(nav, /useSlidingPill\(desktopShownIndex\)/);
+  assert.match(nav, /onPointerDown=\{\(event\) => \{[\s\S]*?event\.metaKey \|\| event\.ctrlKey[\s\S]*?setDesktopPendingIndex\(index\)/);
+  assert.match(nav, /data-choosing=\{desktopPendingIndex !== null \? "" : undefined\}/);
+  assert.match(css, /\.root-topnav__item:hover:not\(\[aria-current="page"\]\)::before \{/);
+  assert.match(css, /\.root-topnav__tabs\[data-choosing\] \.root-topnav__item\[data-drag-target\] \{\s*color: var\(--root-lime\);/);
+});
