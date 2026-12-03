@@ -25,7 +25,7 @@ import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { setNavDirection } from "@/lib/navDirection";
 import { useSlidingPill } from "@/hooks/useSlidingPill";
-import { useTabDrag } from "@/hooks/useTabDrag";
+import { lensMagnification, useTabDrag } from "@/hooks/useTabDrag";
 import "./root-nav.css";
 
 const subscribeMounted = () => () => {};
@@ -152,17 +152,28 @@ export function BottomNav() {
 
   const desktopActiveIndex = desktopCenterItems.findIndex((item) => isItemActive(item.href));
 
+  // Al soltar la píldora arrastrada sobre otra pestaña, queda ahí mientras la ruta cambia (si no, volvería un instante
+  // a la pestaña vieja). Se descarta cuando la ruta ya llegó o si la navegación no termina.
+  const [pendingIndex, setPendingIndex] = useState<number | null>(null);
+  if (pendingIndex !== null && activeMobileIndex === pendingIndex) setPendingIndex(null);
+  useEffect(() => {
+    if (pendingIndex === null) return;
+    const timer = setTimeout(() => setPendingIndex(null), 3000);
+    return () => clearTimeout(timer);
+  }, [pendingIndex]);
+
   // Píldoras de selección (root-nav.css): una para la barra de abajo y otra para la cápsula de escritorio.
-  const { pillIndex, isMoving: isPillMoving } = useSlidingPill(activeMobileIndex);
+  const { pillIndex, isMoving: isPillMoving } = useSlidingPill(pendingIndex ?? activeMobileIndex);
   const { pillIndex: desktopPillIndex, isMoving: isDesktopPillMoving } = useSlidingPill(desktopActiveIndex);
 
   // Como en WhatsApp: mantener apretado la barra agarra la píldora; al soltar sobre una pestaña se va a esa.
-  const { drag, handlers: dragHandlers } = useTabDrag({
+  const { drag, settling: isPillSettling, handlers: dragHandlers } = useTabDrag({
     count: visibleMobileItems.length,
     padding: 6, // --root-nav-pad
     activeIndex: activeMobileIndex,
     onSelect: (index) => {
       setNavDirection(index < activeMobileIndex ? "back" : "forward");
+      setPendingIndex(index);
       router.push(visibleMobileItems[index].href);
     },
   });
@@ -274,24 +285,35 @@ export function BottomNav() {
         data-moving={isPillMoving ? "" : undefined}
         data-idle={activeMobileIndex < 0 && !drag ? "" : undefined}
         data-dragging={drag ? "" : undefined}
+        data-choosing={drag || pendingIndex !== null ? "" : undefined}
+        data-settling={isPillSettling && !drag ? "" : undefined}
         // El gesto lateral entre pestañas (TabSwipe) no tiene que dispararse al arrastrar la píldora.
         data-no-swipe=""
         className="root-nav"
-        style={{ "--i": pillIndex, "--drag-x": drag ? `${drag.x}px` : undefined } as CSSProperties}
+        style={
+          {
+            "--i": pillIndex,
+            "--drag-x": drag ? `${drag.x}px` : undefined,
+            "--drag-stretch": drag ? drag.stretch.toFixed(3) : undefined,
+          } as CSSProperties
+        }
         {...dragHandlers}
       >
         <div className="root-nav__pill" aria-hidden="true" />
         {visibleMobileItems.map((item, index) => {
           const isActive = index === activeMobileIndex;
           // Mientras se arrastra, se marca la pestaña que quedaría elegida al soltar.
-          const isHighlighted = drag ? index === drag.index : isActive;
+          const isHighlighted = drag ? index === drag.index : pendingIndex !== null ? index === pendingIndex : isActive;
+          // Lo que queda debajo de la lupa se ve aumentado, más cuanto más cerca del centro.
+          const magnification = drag ? lensMagnification(drag, index) : 0;
           const Glyph = isHighlighted ? item.IconFill : item.Icon;
 
           return (
             <Link
               key={item.label}
               draggable={false}
-              data-drag-target={drag && index === drag.index ? "" : undefined}
+              data-drag-target={isHighlighted && (drag || pendingIndex !== null) ? "" : undefined}
+              style={{ "--mag": magnification.toFixed(3) } as CSSProperties}
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               onClick={() => setNavDirection(index < activeMobileIndex ? "back" : "forward")}

@@ -515,28 +515,96 @@
   }
 }
 
-/* Root: como en WhatsApp, mantener apretado agarra la píldora (useTabDrag): sigue al dedo sin animación, un poco más
-   grande, y al soltar vuelve con el spring a la pestaña elegida. La pestaña que quedaría elegida se ve en lima. */
+/* Root: como en WhatsApp (video de referencia de Emil, 2026-12-03). Mantener apretado la barra, o deslizar desde la
+   pestaña activa, agarra la píldora (useTabDrag):
+   - la barra entera se agranda un poco;
+   - la píldora oscura se vuelve una lupa de vidrio claro, más grande que la barra (sobresale arriba y abajo), con el
+     borde brillante y un reflejo de color en los costados;
+   - la lupa sigue al dedo y se estira en la dirección en que se mueve, según la velocidad (--drag-stretch);
+   - lo que queda debajo de la lupa se ve aumentado (--mag por pestaña, de 0 a 1) y la pestaña elegida va en lima;
+   - al soltar, la lupa vuelve con el spring a la pestaña elegida, sigue de vidrio un instante (data-settling) y se
+     oscurece otra vez. */
 .root-nav {
   touch-action: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+  --root-lens-bg: rgba(255, 255, 255, 0.07);
+  --root-lens-edges: inset 0 1px 1px rgba(255, 255, 255, 0.5),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.14),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.28),
+    inset 3px 0 3px -2px rgba(255, 110, 150, 0.45),
+    inset -3px 0 3px -2px rgba(90, 200, 255, 0.45),
+    0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.root-nav[data-dragging] {
+  scale: 1.035;
+  transition: translate 200ms ease-out, opacity 200ms ease-out, scale 320ms var(--root-spring),
+    left 560ms var(--root-spring), right 560ms var(--root-spring), height 420ms ease-out;
+}
+.root-nav:not([data-dragging]) {
+  transition: translate 200ms ease-out, opacity 200ms ease-out, scale 420ms var(--root-spring),
+    left 560ms var(--root-spring), right 560ms var(--root-spring), height 420ms ease-out;
+}
+.root-nav__pill::before {
+  transition: inset 260ms var(--root-squash), background-color 220ms ease, box-shadow 220ms ease;
 }
 .root-nav[data-dragging] .root-nav__pill {
   translate: var(--drag-x) 0;
-  scale: 1.1;
-  transition: scale var(--root-dur-squash) var(--root-squash);
+  scale: calc(1 + var(--drag-stretch, 0)) calc(1 - var(--drag-stretch, 0) * 0.35);
+  /* sigue al dedo con un mínimo de suavizado, como un líquido */
+  transition: translate 70ms ease-out, scale 140ms ease-out;
 }
-.root-nav[data-dragging] .root-nav__item[aria-current="page"] {
+.root-nav[data-dragging] .root-nav__pill::before,
+.root-nav[data-settling] .root-nav__pill::before {
+  inset: -5px -4px;
+  background: var(--root-lens-bg);
+  box-shadow: var(--root-lens-edges);
+}
+.root-nav[data-compact][data-dragging] .root-nav__pill::before,
+.root-nav[data-compact][data-settling] .root-nav__pill::before {
+  inset: -4px -2px;
+}
+.root-nav__item svg,
+.root-nav__item span {
+  transition: scale 140ms ease-out, opacity 240ms ease, max-height 420ms ease-out;
+}
+.root-nav[data-dragging] .root-nav__item svg,
+.root-nav[data-dragging] .root-nav__item span {
+  scale: calc(1 + var(--mag, 0) * 0.18);
+}
+.root-nav[data-choosing] .root-nav__item[aria-current="page"] {
   color: var(--root-label-idle);
 }
-.root-nav[data-dragging] .root-nav__item[data-drag-target] {
+.root-nav[data-choosing] .root-nav__item[data-drag-target] {
   color: var(--root-lime);
 }
 @media (prefers-reduced-motion: reduce) {
+  .root-nav[data-dragging] {
+    scale: 1;
+  }
+  .root-nav[data-dragging],
+  .root-nav:not([data-dragging]),
+  .root-nav__item span {
+    transition: opacity 200ms ease-out;
+  }
   .root-nav[data-dragging] .root-nav__pill {
     scale: 1;
     transition: none;
+  }
+  .root-nav__pill::before,
+  .root-nav__item svg {
+    transition: none;
+  }
+  .root-nav[data-dragging] .root-nav__item svg,
+  .root-nav[data-dragging] .root-nav__item span {
+    scale: 1;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .root-nav[data-dragging] .root-nav__pill::before,
+  .root-nav[data-settling] .root-nav__pill::before {
+    background: #3a3b42;
+    box-shadow: none;
   }
 }

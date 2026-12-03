@@ -70,3 +70,14 @@ test("like WhatsApp, a long press grabs the pill and releasing on a tab navigate
   assert.match(nav, /router\.push\(visibleMobileItems\[index\]\.href\);/);
   assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill \{\s*translate: var\(--drag-x\) 0;/);
 });
+
+test("WhatsApp lens: the bar grows, the pill turns into clear glass, magnifies and stays on the chosen tab", () => {
+  const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
+  assert.match(drag, /const ACTIVE_DRAG_START_PX = 6;/);
+  assert.match(drag, /export function lensMagnification/);
+  assert.match(css, /\.root-nav\[data-dragging\] \{\s*scale: 1\.035;/);
+  assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill::before,\s*\.root-nav\[data-settling\] \.root-nav__pill::before \{\s*inset: -5px -4px;/);
+  assert.match(css, /scale: calc\(1 \+ var\(--mag, 0\) \* 0\.18\);/);
+  assert.match(nav, /setPendingIndex\(index\);/);
+  assert.match(nav, /useSlidingPill\(pendingIndex \?\? activeMobileIndex\)/);
+});
