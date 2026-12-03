@@ -38,7 +38,7 @@ export interface EventSubmissionInput {
   rightsConfirmed: true;
 }
 
-export const EVENT_SUBMISSION_GENRES = ["Techno", "House", "Tech House", "Melodic Techno", "Afro House", "Hard Techno", "Cachengue", "Reggaetón"] as const;
+export const EVENT_SUBMISSION_GENRES = ["Techno", "House", "Tech House", "Melodic Techno", "Afro House", "Hard Techno"] as const;
 
 export const SUBMITTER_ROLE_LABELS: Record<EventSubmitterRole, string> = {
   organizer: "Organizo el evento",

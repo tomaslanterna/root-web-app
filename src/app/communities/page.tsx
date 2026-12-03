@@ -159,7 +159,7 @@ export default function CommunitiesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1.5 text-sm font-semibold">Estilo
                   <select value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} className="h-12 w-full rounded-xl border border-line-strong bg-bg px-3 text-ink outline-none focus:border-accent">
-                    <option value="electrónica">Electrónica</option><option value="cachengue">Cachengue</option><option value="reggaetón">Reggaetón</option><option value="general">General</option>
+                    <option value="electrónica">Electrónica</option><option value="general">General</option>
                   </select>
                 </label>
                 <label className="block space-y-1.5 text-sm font-semibold">Zona
