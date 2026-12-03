@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { debugLog } from "@/lib/debugLog";
+import { Capacitor } from "@capacitor/core";
 import { useLocation } from "./useLocation";
 import { usePedometer } from "./usePedometer";
 import { syncDance } from "@/services/presence";
