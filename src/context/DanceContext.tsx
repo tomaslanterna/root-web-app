@@ -32,6 +32,12 @@ const EVENT_BOUNDARY_DELAY_MS = 500;
 const EVENT_BOUNDARY_JITTER_MS = 20 * 1000;
 /** Al volver a primer plano. */
 const RESUME_JITTER_MS = 2 * 1000;
+/**
+ * En segundo plano solo se sigue chequeando si hay una fiesta en vivo hoy (en Android es lo que detecta la llegada al
+ * lugar con el celular en el bolsillo y pasa la notificación a "EN VIVO"), y mucho más espaciado que a la vista.
+ */
+const LIVE_STATUS_BACKGROUND_INTERVAL_MS = 3 * 60 * 1000;
+const LIVE_STATUS_BACKGROUND_JITTER_MS = 30 * 1000;
 
 interface DanceContextProps {
   liveEvent: LiveEvent | null;
@@ -176,21 +182,35 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, startDanceSession, stopDanceSession, loadLiveStatus]);
 
+  // Para decidir, sin re-crear el timer, si hay que seguir chequeando en segundo plano.
+  const liveEventRef = React.useRef(liveEvent);
   useEffect(() => {
-    // Validar ubicación y horario cada ~1 minuto (60 s + 0–10 s de azar en cada vuelta), solo con la app a la vista.
-    // En segundo plano se pausa aunque haya un evento en vivo: con miles de teléfonos en el bolsillo era carga constante
-    // sobre /live-status. Al volver a primer plano se chequea enseguida (con 0–2 s de azar). Los pasos en pantalla de
-    // bloqueo los actualiza el código nativo y no dependen de esto.
+    liveEventRef.current = liveEvent;
+  }, [liveEvent]);
+
+  useEffect(() => {
+    // Validar ubicación y horario cada ~1 minuto (60 s + 0–10 s de azar en cada vuelta) con la app a la vista.
+    // En segundo plano: sin fiesta en vivo hoy se pausa (no se pide GPS ni /live-status); con fiesta, cada ~3 min con
+    // azar, porque en Android es lo que detecta la llegada al lugar con el celular en el bolsillo. Al volver a primer
+    // plano se chequea enseguida (con 0–2 s de azar). Los pasos en pantalla de bloqueo los actualiza el código nativo.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const pause = () => {
       clearTimeout(timer);
       timer = undefined;
     };
+    const nextDelay = () =>
+      isDocumentHidden()
+        ? LIVE_STATUS_BACKGROUND_INTERVAL_MS + randomDelay(LIVE_STATUS_BACKGROUND_JITTER_MS)
+        : LIVE_STATUS_INTERVAL_MS + randomDelay(LIVE_STATUS_INTERVAL_JITTER_MS);
     const schedule = (delayMs: number) => {
       pause();
       timer = setTimeout(() => {
+        if (isDocumentHidden() && !liveEventRef.current) {
+          timer = undefined;
+          return;
+        }
         void checkLiveStatus();
-        schedule(LIVE_STATUS_INTERVAL_MS + randomDelay(LIVE_STATUS_INTERVAL_JITTER_MS));
+        schedule(nextDelay());
       }, delayMs);
     };
     // Al abrir (o al cambiar la sesión), en el momento.
@@ -198,6 +218,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     const unwatch = watchAppVisibility(
       (visible) => {
         if (visible) schedule(randomDelay(RESUME_JITTER_MS));
+        else if (liveEventRef.current) schedule(nextDelay());
         else pause();
       },
       { debounceMs: 300 },
