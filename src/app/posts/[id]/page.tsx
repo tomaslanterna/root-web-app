@@ -226,16 +226,16 @@ export default function PostDetailPage({
 
   return (
     <div className="min-h-[100dvh] bg-[#0B0D10] text-white flex flex-col pb-[calc(6.5rem+var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:pb-32 relative">
-      {/* Header superior: volver, autor con su info y compartir en una sola fila.
+      {/* Header superior: volver, autor con su info y el menú ⋯ en una sola fila. Compartir está una sola vez,
+          en la barra de acciones debajo de la publicación.
           Barra sólida que ocupa su propio lugar (sin degradé encima de la publicación). */}
       <DetailHeader
         position="sticky"
         className="max-w-xl"
         showBrand={false}
         showSave={false}
-        showShare={true}
+        showShare={false}
         onBack={() => router.back()}
-        onShare={handleShare}
         rightActions={!isMyPost && (
           <button
             type="button"
