@@ -453,6 +453,7 @@ export default function UserProfilePage() {
           <ProfilePhotoSheet
             isOpen={showPhotoSheet}
             onClose={() => setShowPhotoSheet(false)}
+            currentPhoto={avatarSrc}
             onChange={(updated) => setProfileUser((prev) => (prev ? { ...prev, avatarUrl: updated.avatarUrl } : prev))}
           />
         )}
