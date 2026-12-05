@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Check, ChevronRight, Loader2, Trash2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useProfilePhoto } from "@/hooks/useProfilePhoto";
+import { useCurrentProfilePhoto, useProfilePhoto } from "@/hooks/useProfilePhoto";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { compressImageToJpeg } from "@/lib/compressImage";
@@ -14,15 +14,21 @@ interface ProfilePhotoSheetProps {
   onClose: () => void;
   /** Se llama con el usuario actualizado después de guardar o quitar la foto. */
   onChange?: (user: AuthUser) => void;
+  /** URL de la foto que ya se está mostrando (en el perfil), para no esperar a que llegue la actual. */
+  currentPhoto?: string;
 }
 
 /**
  * Hoja "Foto de Perfil" de la cuenta con sesión: elegir otra foto de la galería (se comprime a JPEG antes de
  * subirla) o quitar la actual, con un paso de confirmación. Se abre desde Ajustes y tocando la foto en tu perfil.
  */
-export function ProfilePhotoSheet({ isOpen, onClose, onChange }: ProfilePhotoSheetProps) {
+export function ProfilePhotoSheet({ isOpen, onClose, onChange, currentPhoto }: ProfilePhotoSheetProps) {
   const { user } = useAuth();
   const { uploadPhoto, removePhoto, uploading, removing } = useProfilePhoto();
+  // La foto actual con una URL que se puede cargar (la de la sesión puede ser una clave de S3 o una URL vencida).
+  const savedPhoto = useCurrentProfilePhoto(isOpen, currentPhoto);
+  // Si la imagen no carga, se muestra la inicial en vez de una imagen rota.
+  const [brokenPhoto, setBrokenPhoto] = useState<string | null>(null);
   // Vista previa de la foto elegida (data URL); vacía = se muestra la actual.
   const [preview, setPreview] = useState("");
   // Archivo ya comprimido listo para subir.
@@ -44,6 +50,7 @@ export function ProfilePhotoSheet({ isOpen, onClose, onChange }: ProfilePhotoShe
       setSaved(false);
       setError(null);
       setConfirmRemove(false);
+      setBrokenPhoto(null);
     }
   }
 
@@ -51,7 +58,8 @@ export function ProfilePhotoSheet({ isOpen, onClose, onChange }: ProfilePhotoShe
     if (closeTimer.current) clearTimeout(closeTimer.current);
   }, []);
 
-  const shownPhoto = preview || user?.avatarUrl || "";
+  const shownPhoto = preview || (savedPhoto && savedPhoto !== brokenPhoto ? savedPhoto : "");
+  const currentPhotoOk = savedPhoto && savedPhoto !== brokenPhoto ? savedPhoto : "";
   const initial = user?.name ? user.name[0]?.toUpperCase() : "U";
 
   const close = () => {
@@ -126,7 +134,7 @@ export function ProfilePhotoSheet({ isOpen, onClose, onChange }: ProfilePhotoShe
         <div className="p-5 flex flex-col items-center gap-5 text-center">
           <div className="flex items-center gap-4 pt-2" aria-hidden="true">
             <div className="size-20 rounded-full overflow-hidden border-2 border-line bg-surface-2 opacity-60">
-              {user?.avatarUrl && <img src={user.avatarUrl} alt="" className="size-full object-cover" />}
+              {currentPhotoOk && <img src={currentPhotoOk} alt="" className="size-full object-cover" onError={() => setBrokenPhoto(currentPhotoOk)} />}
             </div>
             <ChevronRight className="size-5 text-ink-3" />
             <div className="size-20 rounded-full border-2 border-line bg-surface-2 flex items-center justify-center">
@@ -173,7 +181,14 @@ export function ProfilePhotoSheet({ isOpen, onClose, onChange }: ProfilePhotoShe
             <div className="relative group">
               <div className="size-32 rounded-full overflow-hidden border-2 border-line bg-surface-2 flex items-center justify-center shadow-lg">
                 {shownPhoto ? (
-                  <img src={shownPhoto} alt="Tu foto de perfil" className="size-full object-cover" />
+                  <img
+                    src={shownPhoto}
+                    alt="Tu foto de perfil"
+                    className="size-full object-cover"
+                    onError={() => {
+                      if (shownPhoto === savedPhoto) setBrokenPhoto(savedPhoto);
+                    }}
+                  />
                 ) : (
                   <span className="text-3xl font-bold text-ink-2">{initial}</span>
                 )}
@@ -203,7 +218,7 @@ export function ProfilePhotoSheet({ isOpen, onClose, onChange }: ProfilePhotoShe
               Elegir otra foto de la galería
             </button>
 
-            {user?.avatarUrl && !file && (
+            {savedPhoto && !file && (
               <button
                 type="button"
                 onClick={() => {

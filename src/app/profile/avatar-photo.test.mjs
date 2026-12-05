@@ -35,3 +35,14 @@ test("Ajustes y el perfil usan la misma hoja de foto, sin llamadas a la API en l
   assert.match(sheet, /useProfilePhoto\(\)/);
   assert.match(sheet, /compressImageToJpeg\(/, "la foto se comprime a JPEG antes de subirla");
 });
+
+test("la hoja muestra la foto con una URL que carga, no la de la sesión", () => {
+  const hook = read("../../hooks/useProfilePhoto.ts");
+  // El login guarda avatarUrl como clave de S3 (o una URL firmada que vence): la hoja pide la actual al abrirse.
+  assert.match(hook, /export function useCurrentProfilePhoto/);
+  assert.match(hook, /usersApi\s*\.getUserProfile\(username\)/);
+  assert.match(sheet, /useCurrentProfilePhoto\(isOpen, currentPhoto\)/);
+  assert.doesNotMatch(sheet, /src=\{user\.avatarUrl\}/, "nunca la avatarUrl cruda de la sesión");
+  assert.match(sheet, /onError=\{/, "si no carga, la inicial en vez de una imagen rota");
+  assert.match(profile, /currentPhoto=\{avatarSrc\}/);
+});
