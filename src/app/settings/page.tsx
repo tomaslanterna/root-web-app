@@ -95,6 +95,31 @@ export default function SettingsPage() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Quitar foto: el sheet pasa a un paso de confirmación antes de borrarla.
+  const [confirmRemoveAvatar, setConfirmRemoveAvatar] = useState(false);
+  const { mutate: removeAvatar, isLoading: removingAvatar } = useMutation(usersApi.removeAvatar, {
+    onSuccess: (res) => {
+      if (user && token) login(token, { ...user, ...res, avatarUrl: undefined });
+      setAvatarUrl('');
+      setAvatarFile(null);
+      setConfirmRemoveAvatar(false);
+      setShowEditModal(false);
+    },
+    onError: (err) => {
+      const status = err.response?.status;
+      const data = err.response?.data as { message?: string; error?: string } | undefined;
+      setConfirmRemoveAvatar(false);
+      setEditError(
+        status === 404 || status === 405
+          ? 'Todavía no se puede quitar la foto. Probá de nuevo más tarde.'
+          : data?.message || data?.error || 'No pudimos quitar la foto. Probá de nuevo.',
+      );
+    },
+  });
+  const handleRemoveAvatar = () => {
+    setEditError(null);
+    void removeAvatar(undefined).catch(() => undefined);
+  };
 
   // Upgrade form states (Exclusivo RRPP)
   const [socials, setSocials] = useState('');
@@ -401,6 +426,7 @@ export default function SettingsPage() {
               setAvatarUrl(user?.avatarUrl || '');
               setAvatarFile(null);
               setEditError(null);
+              setConfirmRemoveAvatar(false);
               setShowEditModal(true);
             }}
             className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors cursor-pointer text-left"
@@ -557,13 +583,65 @@ export default function SettingsPage() {
       {/* Edit Avatar BottomSheet */}
       <BottomSheet
         isOpen={showEditModal}
-        onClose={() => setShowEditModal(false)}
+        onClose={() => {
+          if (removingAvatar) return;
+          setConfirmRemoveAvatar(false);
+          setShowEditModal(false);
+        }}
         icon={<Camera className="size-4 text-accent" />}
         title="Foto de Perfil"
         subtitle="Actualizá tu imagen en root"
         ariaLabel="Cambiar foto de perfil"
         initialHeight={480}
       >
+        {confirmRemoveAvatar ? (
+          <div className="p-5 flex flex-col items-center gap-5 text-center">
+            <div className="flex items-center gap-4 pt-2" aria-hidden="true">
+              <div className="size-20 rounded-full overflow-hidden border-2 border-line bg-surface-2 opacity-60">
+                {user?.avatarUrl && <img src={user.avatarUrl} alt="" className="size-full object-cover" />}
+              </div>
+              <ChevronRight className="size-5 text-ink-3" />
+              <div className="size-20 rounded-full border-2 border-line bg-surface-2 flex items-center justify-center">
+                <span className="text-2xl font-bold text-ink-2">
+                  {user?.name ? user.name[0]?.toUpperCase() : 'U'}
+                </span>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <p className="font-display text-lg font-bold text-ink">¿Quitar tu foto de perfil?</p>
+              <p className="text-sm text-ink-2 max-w-xs">
+                En tu perfil se va a ver la inicial de tu nombre. Podés subir otra foto cuando quieras.
+              </p>
+            </div>
+            <div className="w-full flex flex-col gap-2.5 pt-2 pb-6">
+              <Button
+                type="button"
+                variant="danger"
+                onClick={handleRemoveAvatar}
+                disabled={removingAvatar}
+                className="w-full h-12 text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 bg-danger text-on-accent border-transparent hover:bg-danger/90"
+              >
+                {removingAvatar ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Quitando…
+                  </>
+                ) : (
+                  'Quitar foto'
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setConfirmRemoveAvatar(false)}
+                disabled={removingAvatar}
+                className="w-full h-12 text-sm font-bold"
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSaveProfile} className="p-5 flex flex-col items-center gap-5">
           {/* Avatar Preview & File Input Trigger */}
           <div className="flex flex-col items-center gap-3 pt-2">
@@ -614,6 +692,20 @@ export default function SettingsPage() {
             >
               Elegir otra foto de la galería
             </button>
+
+            {user?.avatarUrl && !avatarFile && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditError(null);
+                  setConfirmRemoveAvatar(true);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-danger hover:underline cursor-pointer"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                Quitar foto
+              </button>
+            )}
           </div>
 
           {editError && (
@@ -645,6 +737,7 @@ export default function SettingsPage() {
             </Button>
           </div>
         </form>
+        )}
       </BottomSheet>
 
       {/* Upgrade BottomSheet */}

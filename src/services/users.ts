@@ -41,6 +41,12 @@ export const usersApi = {
     return data;
   },
 
+  /** Quita la foto de perfil (DELETE). Devuelve el usuario con `avatarUrl` en null: la app muestra la inicial. */
+  removeAvatar: async (): Promise<AuthUser> => {
+    const { data } = await api.delete<AuthUser>("/v1/users/me/avatar");
+    return data;
+  },
+
   getUserCommunities: async (username: string) => {
     const { data } = await api.get(`/v1/users/${username}/communities`);
     return data;
