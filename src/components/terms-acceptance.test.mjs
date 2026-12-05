@@ -34,6 +34,12 @@ test("perfil incompleto: va a /complete-profile (que trae su propio checkbox), s
   assert.equal(terms.needsTermsAcceptance(googleUser), false);
 });
 
+test("el documento es opcional: sin documento el perfil está completo", () => {
+  const terms = loadTerms();
+  assert.equal(terms.needsProfileCompletion({ ...complete, documentId: null }), false);
+  assert.equal(terms.needsProfileCompletion({ ...complete, dob: null }), true);
+});
+
 test("la hoja no se puede descartar: solo aceptar o cerrar sesión", () => {
   const sheet = read("./TermsAcceptanceSheet.tsx");
   assert.match(sheet, /dismissible=\{false\}/);

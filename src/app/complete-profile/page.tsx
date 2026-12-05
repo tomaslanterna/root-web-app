@@ -100,7 +100,7 @@ export default function CompleteProfilePage() {
     e.preventDefault();
     setError('');
 
-    if (!formData.username || !formData.documentId || !formData.dob) {
+    if (!formData.username || !formData.dob) {
       setError('Todos los campos son obligatorios.');
       return;
     }
@@ -110,7 +110,9 @@ export default function CompleteProfilePage() {
       return;
     }
 
-    if (!/^\d{7,}$/.test(formData.documentId)) {
+    // El documento es opcional (Apple 5.1.1); si se carga, tiene que ser válido.
+    const documentId = formData.documentId.trim();
+    if (documentId && !/^\d{7,}$/.test(documentId)) {
       setError('El documento debe contener solo números y tener más de 6 cifras.');
       return;
     }
@@ -145,6 +147,7 @@ export default function CompleteProfilePage() {
 
     updateProfile({
       ...formData,
+      documentId,
       name: normalizeFullName(formData.name),
       ...(termsPending ? { acceptedTerms: true, termsVersion: TERMS_VERSION } : {}),
     });
@@ -227,7 +230,7 @@ export default function CompleteProfilePage() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-[10px] font-extrabold uppercase tracking-widest text-neutral-400 ml-1">Cédula de Identidad</label>
+              <label className="text-[10px] font-extrabold uppercase tracking-widest text-neutral-400 ml-1">Documento <span className="normal-case tracking-normal font-semibold text-neutral-500">(opcional)</span></label>
               <input
                 type="text"
                 name="documentId"

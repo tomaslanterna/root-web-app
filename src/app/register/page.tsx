@@ -138,7 +138,8 @@ export default function RegisterPage() {
     setError('');
 
     // Basic validation
-    if (Object.values(formData).some((val) => val === '')) {
+    // Todo es obligatorio menos el documento (ver abajo).
+    if (Object.entries(formData).some(([key, val]) => key !== 'documentId' && val === '')) {
       setError('Completá todos los campos.');
       return;
     }
