@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
+import { settleSheetHeight } from "@/components/ui/bottomSheetGesture";
 
 export interface BottomSheetProps {
   isOpen: boolean;
@@ -204,28 +205,20 @@ export function BottomSheet({
     const duration = Math.max(Date.now() - startTimeRef.current, 1);
 
     const maxHeight = getMaxHeight();
-    const finalCalculatedHeight = startHeightRef.current + deltaY;
-
     if (sheetRef.current) {
       sheetRef.current.style.transition =
         "height 0.28s cubic-bezier(0.2, 0.9, 0.3, 1), transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1)";
     }
 
-    // Solo hay dos alturas: comprimida (la inicial) y extendida (la máxima). Al soltar va a la más cercana,
-    // o a la siguiente en la dirección del gesto si fue rápido. Por debajo de la comprimida se cierra.
-    const compactHeight = getDefaultHeight();
-    const expanded = startHeightRef.current >= maxHeight - 40;
-    const fast = Math.abs(deltaY) > 40 && Math.abs(deltaY) / duration > 0.45;
-    let settledHeight: number;
-    if (fast) {
-      if (deltaY > 0) settledHeight = maxHeight;
-      else if (expanded) settledHeight = compactHeight;
-      else settledHeight = dismissible ? 0 : compactHeight;
-    } else if (finalCalculatedHeight < compactHeight * 0.75) {
-      settledHeight = dismissible ? 0 : compactHeight;
-    } else {
-      settledHeight = finalCalculatedHeight > (compactHeight + maxHeight) / 2 ? maxHeight : compactHeight;
-    }
+    // Dos alturas (comprimida y extendida) o cerrar: ver settleSheetHeight.
+    const settledHeight = settleSheetHeight({
+      startHeight: startHeightRef.current,
+      deltaY,
+      durationMs: duration,
+      compactHeight: getDefaultHeight(),
+      maxHeight,
+      dismissible,
+    });
 
     if (settledHeight === 0) {
       onClose();
