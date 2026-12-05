@@ -29,6 +29,9 @@ import { isNetworkError } from "@/lib/apiErrors";
 import { appUrl, shareLink } from "@/lib/share";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { loginHref } from "@/lib/loginDestination";
+import { ProfilePhotoSheet } from "@/components/profile/ProfilePhotoSheet";
+import { AvatarPeek } from "@/components/profile/AvatarPeek";
+import { useLongPress } from "@/hooks/useLongPress";
 
 interface ProfileUser extends AuthUser { followers?: string[]; following?: string[] }
 
@@ -71,6 +74,22 @@ export default function UserProfilePage() {
   const [userPosts, setUserPosts] = useState<Post[]>([]);
 
   const isMyProfile = Boolean(currentUser?.id && profileUser?.id === currentUser.id);
+
+  // Foto de perfil: tocar la tuya abre la hoja para cambiarla; mantener apretada cualquiera la muestra grande.
+  const [showPhotoSheet, setShowPhotoSheet] = useState(false);
+  const [peekingAvatar, setPeekingAvatar] = useState(false);
+  const rawAvatar = profileUser?.avatarUrl;
+  const avatarSrc = isValidImageUrl(rawAvatar) ? rawAvatar.trim() : "";
+  const avatarPress = useLongPress({
+    disabled: !isMyProfile && !avatarSrc,
+    onTap: () => {
+      if (isMyProfile) setShowPhotoSheet(true);
+    },
+    onLongPress: () => {
+      if (avatarSrc) setPeekingAvatar(true);
+    },
+    onRelease: () => setPeekingAvatar(false),
+  });
 
   const handleStartUpload = () => {
     if (fileInputRef.current) {
@@ -400,27 +419,43 @@ export default function UserProfilePage() {
       </header>
 
       <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-5 flex items-center gap-[18px] md:gap-10 md:pt-6 lg:px-0 lg:pt-4 lg:gap-0">
-        <div
+        <button
+          type="button"
+          {...avatarPress}
+          aria-label={isMyProfile ? "Cambiar foto de perfil" : `Foto de perfil de ${profileUser.name}`}
+          aria-haspopup={isMyProfile ? "dialog" : undefined}
+          tabIndex={isMyProfile ? 0 : -1}
           className={cn(
             "relative size-[88px] shrink-0 rounded-full overflow-hidden bg-surface-2 md:size-[128px] lg:size-[150px] lg:mx-[70px]",
-            isMyProfile && "ring-2 ring-accent ring-offset-[3px] ring-offset-bg",
+            "select-none touch-manipulation [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]",
+            "transition-transform duration-150 active:scale-[0.96]",
+            isMyProfile ? "cursor-pointer ring-2 ring-accent ring-offset-[3px] ring-offset-bg focus-visible:outline-none focus-visible:ring-4" : "cursor-default",
           )}
         >
-          {isValidImageUrl(profileUser.avatarUrl) ? (
+          {avatarSrc ? (
             <Image
-              src={profileUser.avatarUrl.trim()}
+              src={avatarSrc}
               alt=""
               fill
               priority
+              draggable={false}
               sizes="(min-width: 1024px) 150px, (min-width: 768px) 128px, 88px"
-              className="object-cover"
+              className="object-cover pointer-events-none"
             />
           ) : (
             <span className="size-full flex items-center justify-center text-2xl font-semibold md:text-5xl">
               {profileUser.name?.charAt(0)}
             </span>
           )}
-        </div>
+        </button>
+        {avatarSrc && <AvatarPeek open={peekingAvatar} src={avatarSrc} name={profileUser.name} />}
+        {isMyProfile && (
+          <ProfilePhotoSheet
+            isOpen={showPhotoSheet}
+            onClose={() => setShowPhotoSheet(false)}
+            onChange={(updated) => setProfileUser((prev) => (prev ? { ...prev, avatarUrl: updated.avatarUrl } : prev))}
+          />
+        )}
 
         <div className="min-w-0 flex-1 flex flex-col gap-2 md:gap-4">
           <div className="flex flex-col gap-1">

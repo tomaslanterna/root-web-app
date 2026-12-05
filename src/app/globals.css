@@ -765,3 +765,12 @@ input[type="search"]::-webkit-search-decoration {
   appearance: none;
   display: none;
 }
+
+/* Vista previa de la foto de perfil al mantenerla apretada (AvatarPeek): el fondo se oscurece y la foto crece. */
+.avatar-peek { animation: avatar-peek-fade 160ms ease-out backwards; }
+.avatar-peek__photo { animation: avatar-peek-pop 220ms cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+@keyframes avatar-peek-fade { from { opacity: 0; } }
+@keyframes avatar-peek-pop { from { opacity: 0; transform: scale(0.6); } }
+@media (prefers-reduced-motion: reduce) {
+  .avatar-peek, .avatar-peek__photo { animation: none; }
+}
