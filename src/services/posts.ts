@@ -43,6 +43,11 @@ export const postsApi = {
     return data;
   },
 
+  /** Elimina una publicación propia (`DELETE /v1/posts/{id}`, 204). 403 si es de otra persona, 404 si ya no existe. */
+  deletePost: async (postId: string): Promise<void> => {
+    await api.delete(`/v1/posts/${encodeURIComponent(postId)}`);
+  },
+
   commentPost: async (postId: string, content: string): Promise<any> => {
     const { data } = await api.post(`/v1/posts/${postId}/comments`, { content });
     return data;

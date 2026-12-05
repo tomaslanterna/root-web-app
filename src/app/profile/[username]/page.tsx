@@ -32,6 +32,7 @@ import { loginHref } from "@/lib/loginDestination";
 import { ProfilePhotoSheet } from "@/components/profile/ProfilePhotoSheet";
 import { AvatarPeek } from "@/components/profile/AvatarPeek";
 import { useLongPress } from "@/hooks/useLongPress";
+import { POST_DELETED_EVENT } from "@/lib/localPosts";
 
 interface ProfileUser extends AuthUser { followers?: string[]; following?: string[] }
 
@@ -122,6 +123,16 @@ export default function UserProfilePage() {
       return updated;
     });
   };
+
+  // Una publicación eliminada (desde su detalle) desaparece de la grilla aunque esta pantalla siga montada.
+  useEffect(() => {
+    const onDeleted = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (id) setUserPosts((prev) => prev.filter((post) => post.id !== id));
+    };
+    window.addEventListener(POST_DELETED_EVENT, onDeleted);
+    return () => window.removeEventListener(POST_DELETED_EVENT, onDeleted);
+  }, []);
 
   useEffect(() => {
     if (!username) return;
