@@ -28,6 +28,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { isNetworkError } from "@/lib/apiErrors";
 import { appUrl, shareLink } from "@/lib/share";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { loginHref } from "@/lib/loginDestination";
 import { ProfilePhotoSheet } from "@/components/profile/ProfilePhotoSheet";
 import { AvatarPeek } from "@/components/profile/AvatarPeek";
 import { useLongPress } from "@/hooks/useLongPress";
@@ -235,7 +236,7 @@ export default function UserProfilePage() {
 
   const toggleFollow = () => {
     if (!currentUser) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
     // Siguiendo o Solicitado: el mismo botón deja de seguir o cancela la solicitud.
@@ -279,7 +280,7 @@ export default function UserProfilePage() {
 
   const requireLogin = (action: () => void) => () => {
     if (!currentUser) {
-      router.push("/login");
+      router.push(loginHref());
       return;
     }
     action();

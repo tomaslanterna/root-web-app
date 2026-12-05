@@ -40,6 +40,7 @@ import type { AfterDetail } from "@/types/afters";
 import { eventPath } from "@/lib/eventPath";
 import { appUrl, shareLink } from "@/lib/share";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { loginHref } from "@/lib/loginDestination";
 
 const roundButton =
   "size-11 rounded-full bg-bg/60 border border-white/15 text-ink flex items-center justify-center backdrop-blur-sm hover:bg-bg transition-colors focus-visible:outline-2 focus-visible:outline-accent";
@@ -141,7 +142,7 @@ export default function AfterDetailPage({ params }: { params: Promise<{ id: stri
 
   const needSession = () => {
     if (user) return false;
-    router.push("/login");
+    router.push(loginHref());
     return true;
   };
 

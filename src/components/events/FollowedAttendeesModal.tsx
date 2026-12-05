@@ -6,6 +6,7 @@ import { useFollowedAttendees } from "@/hooks/useFollowedAttendees";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Avatar } from "@/components/ui/Avatar";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { loginHref } from "@/lib/loginDestination";
 
 interface FollowedAttendeesModalProps {
   eventId: string;
@@ -48,7 +49,7 @@ export function FollowedAttendeesModal({ eventId, isOpen, onClose, totalGoingCou
         {!isLoggedIn ? (
           <div className="flex flex-col items-center gap-4 px-4 py-12 text-center">
             <p className="m-0 max-w-xs text-sm text-ink-2">Iniciá sesión para ver quiénes de las personas que seguís van.</p>
-            <Link href="/login" className={primaryButton} onClick={onClose}>
+            <Link href={loginHref()} className={primaryButton} onClick={onClose}>
               Iniciar sesión
             </Link>
           </div>

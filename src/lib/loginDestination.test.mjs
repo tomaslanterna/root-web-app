@@ -18,3 +18,14 @@ test("login returns only to a valid internal badge review and rejects redirects"
 test("login returns to a crew invitation link", () => {
   assert.equal(api.loginDestination(`?next=${encodeURIComponent("/crews/join/86464CE0")}`), "/crews/join/86464CE0");
 });
+
+test("login returns to the screen where an action needed a session", () => {
+  for (const next of ["/profile/tomaslanterna", "/posts/6b11d7e0-6461-477f-abc6-4eb3dd7f3088", "/communities/techno-montevideo", "/events/danzeria-presenta-greggio", "/afters/6b11d7e0-6461-477f-abc6-4eb3dd7f3088"]) {
+    assert.equal(api.loginDestination(`?next=${encodeURIComponent(next)}`), next);
+    assert.equal(api.loginHref(next), `/login?next=${encodeURIComponent(next)}`);
+  }
+  for (const next of ["/profile/a/../../x", "/communities/x?next=https://evil.example", "/settings", "/events/-bad-", "/posts/no-uuid"]) {
+    assert.equal(api.loginDestination(`?next=${encodeURIComponent(next)}`), "/feed");
+    assert.equal(api.loginHref(next), "/login");
+  }
+});

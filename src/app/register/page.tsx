@@ -19,7 +19,8 @@ import {
   ChevronLeft
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { GoogleLogin, CredentialResponse } from '@react-oauth/google';
+import type { CredentialResponse } from '@react-oauth/google';
+import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
 import { authApi } from '@/services/auth';
 import { usersApi } from '@/services/users';
 import { useMutation } from '@/hooks/useMutation';
@@ -92,7 +93,7 @@ export default function RegisterPage() {
       },
       onError: (err) => {
         console.error('Error in Google Auth:', err);
-        setError('Falló el registro con Google. Por favor intenta nuevamente.');
+        setError('Falló el registro con Google. Probá de nuevo.');
       }
     }
   );
@@ -106,7 +107,7 @@ export default function RegisterPage() {
   };
 
   const handleGoogleError = () => {
-    setError('Falló la conexión con Google. Por favor intenta nuevamente.');
+    setError('Falló la conexión con Google. Probá de nuevo.');
   };
 
   const { mutate: registerMutate } = useMutation(
@@ -137,8 +138,9 @@ export default function RegisterPage() {
     setError('');
 
     // Basic validation
-    if (Object.values(formData).some((val) => val === '')) {
-      setError('Por favor, completa todos los campos.');
+    // Todo es obligatorio menos el documento (ver abajo).
+    if (Object.entries(formData).some(([key, val]) => key !== 'documentId' && val === '')) {
+      setError('Completá todos los campos.');
       return;
     }
 
@@ -152,7 +154,10 @@ export default function RegisterPage() {
       return;
     }
 
-    if (!/^\d{7,}$/.test(formData.documentId)) {
+    // El documento es opcional (Apple 5.1.1: no pedir datos que no hacen falta para usar la app). Si se carga, se
+    // usa al verificar la identidad para comparar con el documento de la foto.
+    const documentId = formData.documentId.trim();
+    if (documentId && !/^\d{7,}$/.test(documentId)) {
       setError('El documento debe contener solo números y tener más de 6 cifras.');
       return;
     }
@@ -171,12 +176,12 @@ export default function RegisterPage() {
     }
     
     if (age < 18) {
-      setError('Debes ser mayor de 18 años para registrarte.');
+      setError('Tenés que ser mayor de 18 años para registrarte.');
       return;
     }
 
     if (aliasStatus !== 'valid') {
-      setError('Por favor, valida tu alias antes de continuar.');
+      setError('Validá tu alias antes de continuar.');
       return;
     }
 
@@ -194,7 +199,7 @@ export default function RegisterPage() {
       email: formData.email,
       password: formData.password,
       dob: formData.dob,
-      documentId: formData.documentId,
+      documentId: documentId || undefined,
       country: formData.country,
       acceptedTerms: true,
       termsVersion: TERMS_VERSION,
@@ -241,7 +246,7 @@ export default function RegisterPage() {
             root<span className="text-acid-lime">.</span>
           </h1>
           <p className="text-neutral-400 text-sm font-medium tracking-wide">
-            Únete a la red
+            Sumate a la red
           </p>
         </div>
 
@@ -322,13 +327,17 @@ export default function RegisterPage() {
             <p className="text-red-400 text-xs px-2 animate-fade-in">Este alias ya está en uso.</p>
           )}
 
-          {/* Date of Birth & ID Document (Row) */}
-          <div className="flex gap-3">
-            <div className="relative group flex-1">
+          {/* Fecha de nacimiento (con etiqueta: el campo de fecha solo mostraba "dd/mm/aaaa") */}
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="register-dob" className="pl-1 text-xs font-semibold text-neutral-400">
+              Fecha de nacimiento
+            </label>
+            <div className="relative group">
               <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-neutral-500 group-focus-within:text-acid-lime transition-colors">
                 <CalendarDays size={18} />
               </div>
               <input
+                id="register-dob"
                 type="date"
                 name="dob"
                 value={formData.dob}
@@ -336,22 +345,30 @@ export default function RegisterPage() {
                 className="w-full bg-[#14171F]/80 backdrop-blur-md border border-white/10 rounded-2xl py-3.5 pl-11 pr-4 text-white placeholder:text-neutral-500 focus:outline-none focus:border-acid-lime/50 focus:ring-1 focus:ring-acid-lime/50 transition-all font-medium text-sm [color-scheme:dark]"
               />
             </div>
-            
-            <div className="relative group flex-1">
+          </div>
+
+          {/* Documento: opcional, en su propia fila (en media fila se cortaba "DNI / Pasaporte") */}
+          <div className="flex flex-col gap-1.5">
+            <div className="relative group">
               <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-neutral-500 group-focus-within:text-acid-lime transition-colors">
                 <CreditCard size={18} />
               </div>
               <input
                 type="text"
+                inputMode="numeric"
                 name="documentId"
-                placeholder="DNI / Pasaporte"
+                aria-describedby="register-document-help"
+                placeholder="Documento (opcional)"
                 value={formData.documentId}
                 onChange={handleChange}
                 className="w-full bg-[#14171F]/80 backdrop-blur-md border border-white/10 rounded-2xl py-3.5 pl-11 pr-4 text-white placeholder:text-neutral-500 focus:outline-none focus:border-acid-lime/50 focus:ring-1 focus:ring-acid-lime/50 transition-all font-medium text-sm"
               />
             </div>
+            <p id="register-document-help" className="pl-1 text-xs text-neutral-500 m-0">
+              Solo se usa si después verificás tu identidad.
+            </p>
           </div>
-          
+
           {/* Country */}
           <div className="relative group">
             <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-neutral-500 group-focus-within:text-acid-lime transition-colors">
@@ -363,7 +380,7 @@ export default function RegisterPage() {
               onChange={handleChange as any}
               className="w-full bg-[#14171F]/80 backdrop-blur-md border border-white/10 rounded-2xl py-3.5 pl-11 pr-4 text-white placeholder:text-neutral-500 focus:outline-none focus:border-acid-lime/50 focus:ring-1 focus:ring-acid-lime/50 transition-all font-medium text-sm appearance-none"
             >
-              <option value="" disabled className="text-neutral-500">Selecciona tu país</option>
+              <option value="" disabled className="text-neutral-500">Elegí tu país</option>
               <option value="AR">Argentina</option>
               <option value="BO">Bolivia</option>
               <option value="BR">Brasil</option>
@@ -451,23 +468,19 @@ export default function RegisterPage() {
         <div className="flex flex-col items-center gap-3 [&>div]:w-full [&>div>div]:!w-full [&>div>div]:!flex [&>div>div]:!justify-center [&>div>div>iframe]:!max-w-full">
           {/* Con Apple, igual que con Google, los términos se aceptan después en /complete-profile. */}
           <AppleSignInButton onError={setError} />
-          <GoogleLogin
-            onSuccess={handleGoogleSuccess}
+          <GoogleAuthButton
+            onSuccess={googleAuthMutate}
             onError={handleGoogleError}
-            useOneTap={false}
-            shape="rectangular"
-            theme="filled_black"
-            size="large"
+            handleGoogleSuccess={handleGoogleSuccess}
             text="signup_with"
-            width="340"
           />
         </div>
 
         <div className="mt-8 mb-4 text-center">
           <p className="text-neutral-500 text-xs font-medium">
-            ¿Ya tienes cuenta?{' '}
+            ¿Ya tenés cuenta?{' '}
             <Link href="/login" className="text-acid-lime font-bold hover:underline underline-offset-4">
-              Inicia sesión
+              Iniciá sesión
             </Link>
           </p>
         </div>

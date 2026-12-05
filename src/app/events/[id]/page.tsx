@@ -30,6 +30,7 @@ import type { Event, RSVPResponse } from "@/types/events";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { badgeReviewHref } from "@/lib/badgeReviewLink";
+import { useEventReviewLink } from "@/hooks/useEventReviewLink";
 import { TabIndicator } from "@/components/ui/TabIndicator";
 import { useEventTempCrews } from "@/hooks/useTempCrews";
 import { EventTempCrewsSection, EventTempCrewsSkeleton, TEMP_CREWS_ANCHOR } from "@/components/match/EventTempCrewsSection";
@@ -56,6 +57,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   const [event, setEvent] = useState<Event | null>(() => openedEvents.get(eventId) ?? null);
   const [hasLoaded, setHasLoaded] = useState(() => openedEvents.has(eventId));
   const [isAttendeesOpen, setIsAttendeesOpen] = useState(false);
+  const reviewLink = useEventReviewLink(event, !!user?.username);
   const [isTicketsExpanded, setIsTicketsExpanded] = useState(false);
   const [activeTab, setActiveTab] = useState<"info" | "venue" | "rules">("info");
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -287,18 +289,18 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         ) : (
           <span className="text-sm text-ink-2">Sé el primero en confirmar</span>
         )}
-        {user?.username && <Link
+        {user?.username && reviewLink && <Link
           href={badgeReviewHref(user.username, event.id)}
           className="min-h-11 inline-flex items-center text-sm font-medium text-ink-2 hover:text-ink"
         >
-          Dejar reseña
+          {reviewLink === "view" ? "Ver tu reseña" : "Dejar reseña"}
         </Link>}
       </div>
     </section>
   );
 
   const roundButton =
-    "size-11 rounded-full bg-bg/80 text-ink flex items-center justify-center transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent";
+    "size-11 rounded-full bg-bg/85 backdrop-blur-md border border-white/10 shadow-lg text-ink flex items-center justify-center transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent";
 
   return (
     <div className="min-h-screen bg-bg text-ink pb-16 md:pb-20">

@@ -4,9 +4,12 @@ import { isFullName } from "@/lib/fullName";
 /** Versión de Términos y Privacidad que se acepta al registrarse. Subirla cuando cambien `/terms` o `/privacy`. */
 export const TERMS_VERSION = "2026-11";
 
-/** Tiene nombre y apellido, fecha de nacimiento, documento y país (lo que pide /complete-profile). */
+/**
+ * Tiene nombre y apellido, fecha de nacimiento y país (lo que pide /complete-profile). El documento es opcional
+ * (Apple 5.1.1): sin documento el perfil está completo y el KYC no lo compara.
+ */
 export function hasCompleteProfile(user: AuthUser): boolean {
-  return Boolean(user.dob && user.documentId && user.country && isFullName(user.name));
+  return Boolean(user.dob && user.country && isFullName(user.name));
 }
 
 /**

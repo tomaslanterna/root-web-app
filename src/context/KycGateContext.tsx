@@ -9,6 +9,7 @@ import { usersApi } from "@/services/users";
 import { isAftersDemo } from "@/services/aftersDemo";
 import { isKycRequiredError } from "@/lib/apiErrors";
 import { kycGateDecision } from "@/lib/kycRedirect";
+import { loginHref } from "@/lib/loginDestination";
 
 interface KycGateValue {
   /** Sin sesión lleva a /login; sin identidad verificada abre la hoja; si no, ejecuta `action`. */
@@ -51,7 +52,7 @@ export function KycGateProvider({ children }: { children: ReactNode }) {
   const requireKyc = useCallback(
     (action: () => void) => {
       const decision = kycGateDecision(user);
-      if (decision === "login") router.push("/login");
+      if (decision === "login") router.push(loginHref());
       else if (decision === "verify") setIsOpen(true);
       else action();
     },

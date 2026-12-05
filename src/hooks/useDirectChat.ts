@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMutation } from "@/hooks/useMutation";
 import { useAuth } from "@/context/AuthContext";
 import { chatApi } from "@/services/chat";
+import { loginHref } from "@/lib/loginDestination";
 
 /**
  * Abre (o crea) el chat directo con otro usuario y navega a `/chat/{id}`, igual que "Mensaje" en el perfil.
@@ -20,7 +21,7 @@ export function useDirectChat() {
     async (userId: string) => {
       if (isAuthLoading) return;
       if (!user) {
-        router.push("/login");
+        router.push(loginHref());
         return;
       }
       if (userId === user.id) return;
