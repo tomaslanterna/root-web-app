@@ -60,7 +60,8 @@ test("BottomSheet no dismissible: sin cierre por fondo, Escape, atrás ni arrast
   assert.match(sheet, /onClick=\{requestClose\}/);
   assert.doesNotMatch(sheet, /aria-label="Cerrar"/);
   // Al soltar, una hoja no descartable vuelve a la altura comprimida en vez de cerrarse.
-  assert.match(sheet, /dismissible \? 0 : compactHeight/);
+  assert.match(sheet, /settleSheetHeight\(\{[\s\S]*?dismissible,/);
+  assert.match(read("./ui/bottomSheetGesture.ts"), /const closed = dismissible \? 0 : compactHeight;/);
 });
 
 test("la hoja está montada en el layout y la de géneros espera a los términos", () => {
