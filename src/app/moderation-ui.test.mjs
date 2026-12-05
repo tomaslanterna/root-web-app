@@ -75,8 +75,8 @@ test("el chat directo tiene ⋯, denuncia por mantener presionado y el aviso de 
 });
 
 test("posts y comentarios ajenos se pueden denunciar", () => {
-  assert.match(post, /rightActions=\{!isMyPost && \(/);
-  assert.match(post, /Denunciar publicación/);
+  // El menú ⋯ se ve siempre; en una publicación propia solo ofrece eliminarla, en una ajena denunciar y bloquear.
+  assert.match(post, /isMyPost \? \[[\s\S]*?"Eliminar publicación"[\s\S]*?\] : \[[\s\S]*?"Denunciar publicación"/);
   assert.match(comments, /comment\.authorId !== user\?\.id/);
   assert.match(comments, /Denunciar comentario/);
   assert.match(reportSheet, /Gracias\. Vamos a revisarlo en menos de 24 h\./);

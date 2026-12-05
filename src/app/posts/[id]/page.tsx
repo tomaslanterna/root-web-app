@@ -12,6 +12,7 @@ import {
   Ban,
   Flag,
   MoreHorizontal,
+  Trash2,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { CommentSection } from "@/components/ui/CommentSection";
@@ -28,6 +29,8 @@ import { cn } from "@/lib/utils";
 import { appUrl, shareLink } from "@/lib/share";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { loginHref } from "@/lib/loginDestination";
+import { useDeletePost } from "@/hooks/useDeletePost";
+import { useBackNavigation } from "@/hooks/useBackNavigation";
 
 export default function PostDetailPage({
   params,
@@ -53,6 +56,11 @@ export default function PostDetailPage({
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [blockError, setBlockError] = useState<string | null>(null);
   const blockActions = useBlockActions();
+  // Eliminar una publicación propia: menú ⋯ → "Eliminar publicación" → confirmación. Después vuelve a la pantalla
+  // anterior (o a tu perfil si entraste directo por un link).
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { deletePost, isDeleting, error: deleteError, clearError: clearDeleteError } = useDeletePost();
+  const goBackAfterDelete = useBackNavigation(user?.username ? `/profile/${encodeURIComponent(user.username)}` : "/feed");
 
   // Sync post data when loaded
   useEffect(() => {
@@ -205,7 +213,21 @@ export default function PostDetailPage({
 
   const isMyPost = !!user && post.authorId === user.id;
   const authorLabel = post.authorName || "Usuario";
-  const postActions: ActionSheetAction[] = [
+  const handleDeletePost = async () => {
+    if (await deletePost(post.id)) {
+      setConfirmDelete(false);
+      goBackAfterDelete();
+    }
+  };
+  const postActions: ActionSheetAction[] = isMyPost ? [
+    {
+      id: "delete",
+      label: "Eliminar publicación",
+      icon: <Trash2 />,
+      destructive: true,
+      onSelect: () => { clearDeleteError(); setConfirmDelete(true); },
+    },
+  ] : [
     {
       id: "report",
       label: "Denunciar publicación",
@@ -237,7 +259,7 @@ export default function PostDetailPage({
         showSave={false}
         showShare={false}
         onBack={() => router.back()}
-        rightActions={!isMyPost && (
+        rightActions={(
           <button
             type="button"
             onClick={() => setShowActions(true)}
@@ -388,9 +410,23 @@ export default function PostDetailPage({
         </article>
       </main>
 
+      <ActionSheet isOpen={showActions} onClose={() => setShowActions(false)} actions={postActions} />
+      {isMyPost && (
+        <ConfirmModal
+          isOpen={confirmDelete}
+          onClose={() => { if (!isDeleting) setConfirmDelete(false); }}
+          title="¿Eliminar publicación?"
+          message="Se borra con sus comentarios y me gusta. No se puede deshacer."
+          confirmText="Eliminar"
+          variant="danger"
+          isLoading={isDeleting}
+          onConfirm={() => void handleDeletePost()}
+        >
+          {deleteError && <p role="alert" className="mt-3 mb-0 text-xs font-semibold text-danger">{deleteError}</p>}
+        </ConfirmModal>
+      )}
       {!isMyPost && (
         <>
-          <ActionSheet isOpen={showActions} onClose={() => setShowActions(false)} actions={postActions} />
           <ReportSheet
             isOpen={showReport}
             onClose={() => setShowReport(false)}
