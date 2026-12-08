@@ -63,13 +63,15 @@ export function useAppPermissions(enabled = true) {
 
   /** "Continuar" de la hoja: pide de a uno los que faltan (un diálogo del sistema por vez) y no vuelve a preguntar. */
   const { mutate: requestPending, isLoading: isRequesting } = useMutation(async () => {
+    let requested: AppPermissionKind[] = [];
     try {
       const current = permissions ?? (await refresh());
-      for (const kind of pendingPermissions(current)) {
+      requested = pendingPermissions(current);
+      for (const kind of requested) {
         await requestAppPermission(kind);
       }
     } finally {
-      markPermissionsPrompted();
+      markPermissionsPrompted(requested);
       await refresh();
       window.dispatchEvent(new Event(PERMISSIONS_CHANGED));
     }

@@ -9,7 +9,7 @@ function load() {
   const source = fs.readFileSync(new URL("./permissionsPrompt.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, {
     exports: exported,
-    Array, Number,
+    Array, Number, JSON,
   });
   return exported;
 }
@@ -84,4 +84,41 @@ test("permissionsLabel: enumeración en castellano", () => {
   assert.equal(permissionsLabel(["location"]), "la ubicación");
   assert.equal(permissionsLabel(["location", "motion"]), "la ubicación y la actividad física");
   assert.equal(permissionsLabel(["location", "motion", "health"]), "la ubicación, la actividad física y Salud");
+});
+
+test("fromHealthAvailability: en Android, Health Connect sin instalar o viejo se puede instalar", () => {
+  const { fromHealthAvailability } = load();
+  assert.equal(fromHealthAvailability({ available: true, platform: "android" }, "android"), null);
+  assert.equal(fromHealthAvailability({ available: false, reason: "Health Connect needs an update." }, "android"), "install");
+  assert.equal(fromHealthAvailability({ available: false, reason: "Health Connect is unavailable on this device." }, "android"), "unavailable");
+  assert.equal(fromHealthAvailability({ available: false, reason: "HealthKit not available" }, "ios"), "unavailable");
+  assert.equal(fromHealthAvailability(null, "android"), "unavailable");
+});
+
+test("install no se pide en la hoja ni cuenta como faltante en la fiesta", () => {
+  const { pendingPermissions, shouldShowPermissionsPrompt, missingPermissions } = load();
+  const state = { location: "granted", motion: "granted", health: "install" };
+  assert.deepEqual([...pendingPermissions(state)], []);
+  assert.equal(shouldShowPermissionsPrompt(state, false), false);
+  assert.deepEqual([...missingPermissions(state, true)], []);
+});
+
+test("marca de la hoja: qué se pidió; 'done' de la primera versión cuenta como todo", () => {
+  const { parsePromptedMark, serializePromptedMark } = load();
+  const parse = (raw) => {
+    const mark = parsePromptedMark(raw);
+    return { prompted: mark.prompted, requested: [...mark.requested] };
+  };
+  assert.deepEqual(parse(null), { prompted: false, requested: [] });
+  assert.deepEqual(parse(""), { prompted: false, requested: [] });
+  assert.deepEqual(parse("done"), { prompted: true, requested: ["location", "motion", "health"] });
+  assert.deepEqual(parse(serializePromptedMark(["health", "location"])), { prompted: true, requested: ["location", "health"] });
+  assert.deepEqual(parse(serializePromptedMark([])), { prompted: true, requested: [] });
+  assert.deepEqual(parse("{roto"), { prompted: true, requested: [] });
+});
+
+test("healthName: Health Connect en Android, Salud en iOS", () => {
+  const { healthName } = load();
+  assert.equal(healthName("android"), "Health Connect");
+  assert.equal(healthName("ios"), "Salud");
 });

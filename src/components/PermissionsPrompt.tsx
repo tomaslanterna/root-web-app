@@ -1,29 +1,39 @@
 "use client";
 
-import { Activity, HeartPulse, Loader2, MapPin } from "lucide-react";
+import { Activity, Download, HeartPulse, Loader2, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { useAppPermissions } from "@/hooks/useAppPermissions";
-import { pendingPermissions, type AppPermissionKind } from "@/lib/permissionsPrompt";
+import { openHealthConnectInstall, platform } from "@/lib/nativePermissions";
+import { healthName, pendingPermissions, type AppPermissionKind } from "@/lib/permissionsPrompt";
 
-const ROWS: Record<AppPermissionKind, { icon: ReactNode; title: string; body: string }> = {
-  location: {
-    icon: <MapPin className="size-5" aria-hidden="true" />,
-    title: "Ubicación",
-    body: "Para saber que llegaste a la fiesta y ponerte EN VIVO. Solo mientras usás la app.",
-  },
-  motion: {
-    icon: <Activity className="size-5" aria-hidden="true" />,
-    title: "Actividad física",
-    body: "Para contar tus pasos mientras bailás y sumarte al ranking.",
-  },
-  health: {
+type SheetPlatform = "ios" | "android";
+
+function rowFor(kind: AppPermissionKind, os: SheetPlatform): { icon: ReactNode; title: string; body: string } {
+  if (kind === "location") {
+    return {
+      icon: <MapPin className="size-5" aria-hidden="true" />,
+      title: "Ubicación",
+      body: "Para saber que llegaste a la fiesta y ponerte EN VIVO. Solo mientras usás la app.",
+    };
+  }
+  if (kind === "motion") {
+    return {
+      icon: <Activity className="size-5" aria-hidden="true" />,
+      title: "Actividad física",
+      body: "Para contar tus pasos mientras bailás y sumarte al ranking.",
+    };
+  }
+  return {
     icon: <HeartPulse className="size-5" aria-hidden="true" />,
-    title: "Salud",
-    body: "Para sumar los pasos de tu reloj. Solo leemos los pasos.",
-  },
-};
+    title: healthName(os),
+    body:
+      os === "android"
+        ? "Para sumar los pasos de tu reloj o de apps como Google Fit y Samsung Health. Se abre Health Connect: activá Pasos. Solo leemos los pasos."
+        : "Para sumar los pasos de tu Apple Watch. Solo leemos los pasos.",
+  };
+}
 
 /**
  * Primera vez que se abre la app nativa: explica para qué sirve cada permiso de la fiesta y, con "Continuar", pide los
@@ -37,21 +47,38 @@ export function PermissionsPrompt() {
 
   return (
     <PermissionsSheet
+      platform={platform() === "android" ? "android" : "ios"}
       pending={pendingPermissions(permissions)}
+      healthConnectMissing={permissions.health === "install"}
       isRequesting={isRequesting}
       onContinue={() => void requestPending(undefined).catch(() => undefined)}
+      onInstallHealthConnect={openHealthConnectInstall}
     />
   );
 }
 
 interface PermissionsSheetProps {
+  platform: SheetPlatform;
   pending: AppPermissionKind[];
+  /** Android 13 o anterior sin la app Health Connect (o desactualizada): se avisa con un link a Play Store. */
+  healthConnectMissing: boolean;
   isRequesting: boolean;
   onContinue: () => void;
+  onInstallHealthConnect: () => void;
 }
 
 /** La hoja en sí, sin estado: los permisos que faltan y el botón "Continuar". */
-export function PermissionsSheet({ pending, isRequesting, onContinue }: PermissionsSheetProps) {
+export function PermissionsSheet({
+  platform: os,
+  pending,
+  healthConnectMissing,
+  isRequesting,
+  onContinue,
+  onInstallHealthConnect,
+}: PermissionsSheetProps) {
+  const showInstall = os === "android" && healthConnectMissing;
+  const rows = pending.length + (showInstall ? 1 : 0);
+
   return (
     <BottomSheet
       isOpen
@@ -59,22 +86,47 @@ export function PermissionsSheet({ pending, isRequesting, onContinue }: Permissi
       onClose={() => undefined}
       title="Prepará la app para la fiesta"
       subtitle="Te vamos a pedir estos permisos"
-      initialHeight={pending.length > 2 ? 620 : 500}
+      initialHeight={rows > 2 ? (showInstall ? 680 : 620) : 500}
       minHeight={440}
       bodyClassName="flex flex-col gap-4"
     >
       <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-        {pending.map((kind) => (
-          <li key={kind} className="flex items-start gap-3 rounded-card border border-line bg-surface-2 p-3.5">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
-              {ROWS[kind].icon}
+        {pending.map((kind) => {
+          const row = rowFor(kind, os);
+          return (
+            <li key={kind} className="flex items-start gap-3 rounded-card border border-line bg-surface-2 p-3.5">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
+                {row.icon}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-semibold text-ink">{row.title}</span>
+                <span className="mt-0.5 block text-sm leading-[1.45] text-ink-2">{row.body}</span>
+              </span>
+            </li>
+          );
+        })}
+        {showInstall && (
+          <li className="flex items-start gap-3 rounded-card border border-line bg-surface-2 p-3.5">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-white/5 text-ink-2">
+              <HeartPulse className="size-5" aria-hidden="true" />
             </span>
-            <span className="min-w-0">
-              <span className="block text-[15px] font-semibold text-ink">{ROWS[kind].title}</span>
-              <span className="mt-0.5 block text-sm leading-[1.45] text-ink-2">{ROWS[kind].body}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold text-ink">Health Connect</span>
+              <span className="mt-0.5 block text-sm leading-[1.45] text-ink-2">
+                Para sumar los pasos de tu reloj necesitás la app Health Connect de Google. Sin ella contamos tus pasos
+                con el teléfono.
+              </span>
+              <button
+                type="button"
+                onClick={onInstallHealthConnect}
+                className="mt-2.5 inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-[13px] font-semibold text-ink hover:bg-white/5 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <Download className="size-4" aria-hidden="true" />
+                Instalar Health Connect
+              </button>
             </span>
           </li>
-        ))}
+        )}
       </ul>
 
       <p className="m-0 text-[13px] leading-relaxed text-ink-3">

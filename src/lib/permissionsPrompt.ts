@@ -12,9 +12,12 @@ export type AppPermissionKind = "location" | "motion" | "health";
  * - granted: concedido (en HealthKit, "ya se le mostró la hoja": Apple no dice si se concedió la lectura).
  * - denied: negado; no se vuelve a pedir desde la app (solo se puede activar desde Ajustes).
  * - prompt: todavía no respondió (o en Android se puede volver a preguntar).
- * - unavailable: no aplica en este dispositivo/build (sin sensor, sin Health Connect, build viejo sin el método).
+ * - install: solo Salud en Android. Falta instalar o actualizar la app Health Connect de Google (Android 13 o
+ *   anterior). No se puede pedir hasta que esté: la hoja lo avisa con un link a Play Store.
+ * - unavailable: no aplica en este dispositivo/build (sin sensor, Health Connect no soportado, build viejo sin el
+ *   método).
  */
-export type AppPermissionState = "granted" | "denied" | "prompt" | "unavailable";
+export type AppPermissionState = "granted" | "denied" | "prompt" | "install" | "unavailable";
 
 export type AppPermissions = Record<AppPermissionKind, AppPermissionState>;
 
@@ -24,8 +27,30 @@ export const PERMISSION_ORDER: AppPermissionKind[] = ["location", "motion", "hea
 /**
  * Marca local: la hoja ya se mostró en esta instalación (no por cuenta: los permisos son del teléfono). Si se borra la
  * app, el sistema también olvida los permisos, así que quedan alineados. Subir la versión vuelve a mostrarla.
+ * Guarda qué permisos se pidieron (JSON): así Salud se pide en la fiesta si Health Connect se instaló después.
  */
 export const PERMISSIONS_PROMPT_KEY = "root_permissions_prompt_v1";
+
+/** Play Store de Health Connect (Android 13 o anterior no lo trae instalado). */
+export const HEALTH_CONNECT_PLAY_URL = "https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata";
+
+/** Lee la marca: si ya se mostró la hoja y qué permisos se pidieron ("done", de la primera versión, cuenta como todos). */
+export function parsePromptedMark(raw: unknown): { prompted: boolean; requested: AppPermissionKind[] } {
+  if (typeof raw !== "string" || raw === "") return { prompted: false, requested: [] };
+  if (raw === "done") return { prompted: true, requested: [...PERMISSION_ORDER] };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const requested = Array.isArray(parsed) ? PERMISSION_ORDER.filter((kind) => parsed.includes(kind)) : [];
+    return { prompted: true, requested };
+  } catch {
+    return { prompted: true, requested: [] };
+  }
+}
+
+/** Valor de la marca con los permisos que se pidieron en la hoja. */
+export function serializePromptedMark(requested: AppPermissionKind[]): string {
+  return JSON.stringify(PERMISSION_ORDER.filter((kind) => requested.includes(kind)));
+}
 
 /** Estado de un permiso de Capacitor (`checkPermissions`) al nuestro. */
 export function fromCapacitorState(state: unknown): AppPermissionState {
@@ -52,6 +77,21 @@ export function fromMotionAuthStatus(status: unknown, available = true): AppPerm
  */
 export function fromHealthAuthorization(readAuthorized: unknown): AppPermissionState {
   return Array.isArray(readAuthorized) && readAuthorized.includes("steps") ? "granted" : "prompt";
+}
+
+/**
+ * Salud antes de consultar permisos: capgo `isAvailable`. En Android, si no está disponible porque falta instalar o
+ * actualizar Health Connect ("Health Connect needs an update."), se puede resolver desde Play Store: "install".
+ * Cualquier otro motivo (teléfono sin soporte, iOS sin HealthKit) no tiene arreglo: "unavailable".
+ */
+export function fromHealthAvailability(
+  result: { available?: unknown; reason?: unknown } | null | undefined,
+  platform: string,
+): AppPermissionState | null {
+  if (result?.available === true) return null;
+  const reason = typeof result?.reason === "string" ? result.reason.toLowerCase() : "";
+  if (platform === "android" && reason.includes("update")) return "install";
+  return "unavailable";
 }
 
 /** Versión de Android del user agent del WebView ("... Android 13; ..."), o null si no es Android. */
@@ -95,6 +135,11 @@ const LABELS: Record<AppPermissionKind, string> = {
   motion: "la actividad física",
   health: "Salud",
 };
+
+/** Nombre de Salud en cada sistema: Apple Health en iOS, Health Connect (Google) en Android. */
+export function healthName(platform: string): string {
+  return platform === "android" ? "Health Connect" : "Salud";
+}
 
 /** "la ubicación", "la ubicación y la actividad física", "la ubicación, la actividad física y Salud". */
 export function permissionsLabel(kinds: AppPermissionKind[]): string {

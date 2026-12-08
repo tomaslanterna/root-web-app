@@ -4,10 +4,14 @@ import { Health } from "@capgo/capacitor-health";
 import { NativePedometer } from "@/hooks/usePedometer";
 import { AndroidLiveActivity } from "@/lib/androidLiveActivity";
 import {
+  HEALTH_CONNECT_PLAY_URL,
   PERMISSIONS_PROMPT_KEY,
   androidNeedsActivityPermission,
   fromCapacitorState,
   fromHealthAuthorization,
+  fromHealthAvailability,
+  parsePromptedMark,
+  serializePromptedMark,
   fromMotionAuthStatus,
   type AppPermissionKind,
   type AppPermissionState,
@@ -23,7 +27,7 @@ import {
 
 const STEPS_ONLY = { read: ["steps" as const], write: [] };
 
-function platform(): "ios" | "android" | "web" {
+export function platform(): "ios" | "android" | "web" {
   if (!Capacitor.isNativePlatform()) return "web";
   const value = Capacitor.getPlatform();
   return value === "ios" || value === "android" ? value : "web";
@@ -58,7 +62,8 @@ async function motionState(): Promise<AppPermissionState> {
 
 async function healthState(): Promise<AppPermissionState> {
   try {
-    if (!(await Health.isAvailable()).available) return "unavailable";
+    const notAvailable = fromHealthAvailability(await Health.isAvailable(), platform());
+    if (notAvailable) return notAvailable;
     return fromHealthAuthorization((await Health.checkAuthorization(STEPS_ONLY)).readAuthorized);
   } catch {
     return "unavailable";
@@ -118,28 +123,38 @@ export async function openPermissionSettings(kind: AppPermissionKind): Promise<b
   return false;
 }
 
-export function permissionsAlreadyPrompted(): boolean {
+function readPromptedMark() {
   try {
-    return localStorage.getItem(PERMISSIONS_PROMPT_KEY) === "done";
+    return parsePromptedMark(localStorage.getItem(PERMISSIONS_PROMPT_KEY));
   } catch {
-    return false;
+    return parsePromptedMark(null);
   }
 }
 
-export function markPermissionsPrompted(): void {
+export function permissionsAlreadyPrompted(): boolean {
+  return readPromptedMark().prompted;
+}
+
+/** Guarda que la hoja ya se mostró y qué permisos se pidieron en ella. */
+export function markPermissionsPrompted(requested: AppPermissionKind[]): void {
   try {
-    localStorage.setItem(PERMISSIONS_PROMPT_KEY, "done");
+    localStorage.setItem(PERMISSIONS_PROMPT_KEY, serializePromptedMark(requested));
   } catch {
     // Sin almacenamiento la hoja puede volver a salir, pero el sistema no repite diálogos ya respondidos.
   }
 }
 
 /**
- * Para los pedidos que siguen en la fiesta (respaldo para quien no pasó por la hoja): pedir salud solo si todavía no
- * se pidió. Evita que Health Connect se abra en cada fiesta cuando la persona ya dijo que no.
+ * Para los pedidos que siguen en la fiesta (respaldo): pedir salud solo si nunca se pidió. Evita que Health Connect se
+ * abra en cada fiesta cuando la persona ya dijo que no, pero sí lo pide una vez si lo instaló después de la hoja.
  */
 export async function shouldRequestHealthInParty(): Promise<boolean> {
   if (!supportsAppPermissions()) return false;
-  if (permissionsAlreadyPrompted()) return false;
+  if (readPromptedMark().requested.includes("health")) return false;
   return (await healthState()) === "prompt";
+}
+
+/** Abre Play Store en Health Connect (fuera de la app: Capacitor manda los links externos al sistema). */
+export function openHealthConnectInstall(): void {
+  window.open(HEALTH_CONNECT_PLAY_URL, "_blank", "noopener,noreferrer");
 }
