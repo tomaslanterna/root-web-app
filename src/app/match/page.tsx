@@ -214,6 +214,37 @@ export default function MatchPage() {
               </p>
             ) : (
               <>
+                {permanentCrews.length > 0 && (
+                  <section aria-labelledby="crews-mine" className="mt-7">
+                    <h2 id="crews-mine" className="label-mono text-ink-2 m-0 mb-2.5">
+                      Tus crews · {permanentCrews.length}
+                    </h2>
+                    <div className="flex flex-col rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06] lg:grid lg:grid-cols-2 lg:gap-3 lg:divide-y-0 lg:overflow-visible lg:bg-transparent lg:border-0">
+                      {permanentCrews.map((crew) => (
+                        <Link
+                          key={crew.id}
+                          href={`/crews/${crew.id}`}
+                          className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors lg:p-4 lg:rounded-card lg:bg-surface lg:border lg:border-line"
+                        >
+                          <CrewMonogram name={crew.name} />
+                          <span className="flex-1 min-w-0 flex flex-col gap-[3px]">
+                            <span className="text-base font-semibold truncate">{crew.name}</span>
+                            <span className="text-[13px] text-ink-2 truncate">
+                              {crew.memberCount} integrantes{crew.location ? ` · ${crew.location}` : ""}
+                            </span>
+                          </span>
+                          <span className="flex flex-col items-end gap-0.5 shrink-0">
+                            <span className="num-mono text-[15px] font-semibold text-accent">
+                              {crew.topSteps.toLocaleString("es-AR")}
+                            </span>
+                            <span className="label-mono text-ink-3">pasos top</span>
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 {tempCrewsMine.length > 0 && (
                   <section aria-labelledby="crews-temp" className="mt-7">
                     <div className="flex items-baseline justify-between gap-3 mb-2.5">
@@ -263,37 +294,6 @@ export default function MatchPage() {
                           </Link>
                         );
                       })}
-                    </div>
-                  </section>
-                )}
-
-                {permanentCrews.length > 0 && (
-                  <section aria-labelledby="crews-mine" className="mt-7">
-                    <h2 id="crews-mine" className="label-mono text-ink-2 m-0 mb-2.5">
-                      Tus crews · {permanentCrews.length}
-                    </h2>
-                    <div className="flex flex-col rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06] lg:grid lg:grid-cols-2 lg:gap-3 lg:divide-y-0 lg:overflow-visible lg:bg-transparent lg:border-0">
-                      {permanentCrews.map((crew) => (
-                        <Link
-                          key={crew.id}
-                          href={`/crews/${crew.id}`}
-                          className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors lg:p-4 lg:rounded-card lg:bg-surface lg:border lg:border-line"
-                        >
-                          <CrewMonogram name={crew.name} />
-                          <span className="flex-1 min-w-0 flex flex-col gap-[3px]">
-                            <span className="text-base font-semibold truncate">{crew.name}</span>
-                            <span className="text-[13px] text-ink-2 truncate">
-                              {crew.memberCount} integrantes{crew.location ? ` · ${crew.location}` : ""}
-                            </span>
-                          </span>
-                          <span className="flex flex-col items-end gap-0.5 shrink-0">
-                            <span className="num-mono text-[15px] font-semibold text-accent">
-                              {crew.topSteps.toLocaleString("es-AR")}
-                            </span>
-                            <span className="label-mono text-ink-3">pasos top</span>
-                          </span>
-                        </Link>
-                      ))}
                     </div>
                   </section>
                 )}
@@ -366,39 +366,6 @@ export default function MatchPage() {
 
         {activeTab === "crews" && (
           <div className="pt-4 flex flex-col gap-3.5 animate-fade-in lg:col-start-1 lg:row-start-2">
-            {tempCrewGroups.length > 0 && (
-              <section aria-labelledby="crews-looking" className="flex flex-col gap-3 pb-4 mb-1 border-b border-line">
-                <div className="flex flex-col gap-1">
-                  <h2 id="crews-looking" className="font-display text-[22px] m-0">Buscando gente</h2>
-                  <p className="m-0 text-sm text-ink-2">Crews temporales de los eventos a los que vas.</p>
-                </div>
-                {tempCrewGroups.map((group) => (
-                  <div key={group.event.id} className="flex flex-col gap-2.5">
-                    <EventMiniCard
-                      event={{
-                        ...group.event,
-                        location: `${group.event.location} · ${group.crews.length} ${group.crews.length === 1 ? "crew" : "crews"}`,
-                      }}
-                      href={eventPath(group.event, "crews")}
-                      className="bg-surface"
-                    />
-                    <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-2 lg:gap-3">
-                      {group.crews.slice(0, 2).map((crew) => (
-                        <TempCrewCard key={crew.id} crew={crew} onRequest={(target) => requireKyc(() => setTempJoinTarget(target))} />
-                      ))}
-                    </div>
-                    {group.crews.length > 2 && (
-                      <Link
-                        href={eventPath(group.event, "crews")}
-                        className="h-11 rounded-control bg-surface-2 border border-line-strong text-sm font-semibold flex items-center justify-center hover:bg-[#23272D] transition-colors"
-                      >
-                        Ver las {group.crews.length} crews de este evento
-                      </Link>
-                    )}
-                  </div>
-                ))}
-              </section>
-            )}
             <label htmlFor="crews-search" className="sr-only">Buscar crew</label>
             <div className="h-9 md:h-10 px-3 flex items-center gap-2 rounded-xl bg-surface border border-white/10 text-ink-3 focus-within:border-accent">
               <Search className="size-4 shrink-0" aria-hidden="true" />
@@ -457,6 +424,39 @@ export default function MatchPage() {
                   </Link>
                 );
               })
+            )}
+            {tempCrewGroups.length > 0 && (
+              <section aria-labelledby="crews-looking" className="flex flex-col gap-3 pt-5 mt-2 border-t border-line">
+                <div className="flex flex-col gap-1">
+                  <h2 id="crews-looking" className="font-display text-[22px] m-0">Buscando gente</h2>
+                  <p className="m-0 text-sm text-ink-2">Crews temporales de los eventos a los que vas.</p>
+                </div>
+                {tempCrewGroups.map((group) => (
+                  <div key={group.event.id} className="flex flex-col gap-2.5">
+                    <EventMiniCard
+                      event={{
+                        ...group.event,
+                        location: `${group.event.location} · ${group.crews.length} ${group.crews.length === 1 ? "crew" : "crews"}`,
+                      }}
+                      href={eventPath(group.event, "crews")}
+                      className="bg-surface"
+                    />
+                    <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-2 lg:gap-3">
+                      {group.crews.slice(0, 2).map((crew) => (
+                        <TempCrewCard key={crew.id} crew={crew} onRequest={(target) => requireKyc(() => setTempJoinTarget(target))} />
+                      ))}
+                    </div>
+                    {group.crews.length > 2 && (
+                      <Link
+                        href={eventPath(group.event, "crews")}
+                        className="h-11 rounded-control bg-surface-2 border border-line-strong text-sm font-semibold flex items-center justify-center hover:bg-[#23272D] transition-colors"
+                      >
+                        Ver las {group.crews.length} crews de este evento
+                      </Link>
+                    )}
+                  </div>
+                ))}
+              </section>
             )}
           </div>
         )}
