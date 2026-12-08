@@ -18,6 +18,8 @@ import { ReviewReminder } from "@/components/profile/ReviewReminder";
 import { InterestsPrompt } from "@/components/InterestsPrompt";
 import { AppSplash } from "@/components/AppSplash";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { RscFetchGuard } from "@/components/RscFetchGuard";
+import { BOOTED_INLINE_SCRIPT } from "@/lib/bootSplash";
 import { GlobalPullToRefresh } from "@/components/ui/GlobalPullToRefresh";
 import { PageTransition } from "@/components/PageTransition";
 import { NavigationTracker } from "@/components/NavigationTracker";
@@ -65,8 +67,11 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} ${archivo.variable} font-sans min-h-[100dvh] bg-bg text-ink`}
         suppressHydrationWarning
       >
+        {/* Antes de pintar: si la sesión ya arrancó, el splash no vuelve a salir (lib/bootSplash.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: BOOTED_INLINE_SCRIPT }} />
         <AppSplash />
         <ServiceWorkerRegister />
+        <RscFetchGuard />
         <CapacitorSetup />
         <ContentProtection />
         <ToastHost />
