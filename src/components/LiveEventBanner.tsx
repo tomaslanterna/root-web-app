@@ -3,11 +3,13 @@
 import React, { useEffect, useState } from "react";
 import { debugLog } from "@/lib/debugLog";
 import Link from "next/link";
-import { Clock, Music, ChevronRight } from "lucide-react";
+import { Clock, Music, ChevronRight, TriangleAlert } from "lucide-react";
 import { useDanceContext } from "@/context/DanceContext";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import { stopLiveActivity, supportsLiveActivity, syncLiveActivity } from "@/lib/liveActivity";
 import { eventPath } from "@/lib/eventPath";
+import { useAppPermissions } from "@/hooks/useAppPermissions";
+import { permissionsLabel } from "@/lib/permissionsPrompt";
 
 function formatStartHour(rawDate: string | Date): string {
   const parsed = parseEventRealDate(rawDate);
@@ -62,6 +64,9 @@ export function LiveEventBanner({
 
   const isAtVenue = forcedMode ? forcedMode === "dancing" : context.isAtVenue;
   const totalSessionSteps = mockSteps ?? context.totalSessionSteps;
+
+  // Permisos de la fiesta negados: aviso debajo del banner.
+  const permissionsState = useAppPermissions(!forcedMode);
 
   const [mounted, setMounted] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -190,7 +195,13 @@ export function LiveEventBanner({
     "";
   const startHour = formatStartHour(liveEvent.date);
 
+  // Solo los imprescindibles: sin ubicación no se detecta la llegada y sin actividad física no se cuentan pasos.
+  // Salud es un respaldo (reloj, Health Connect): no se insiste con ella en cada fiesta.
+  const missing = forcedMode ? [] : permissionsState.missing.filter((kind) => kind !== "health");
+  const fixable = missing.find((kind) => permissionsState.canFix(kind));
+
   return (
+    <>
     <Link
       href={targetHref}
       aria-label={`${liveEvent.title}.`}
@@ -300,5 +311,27 @@ export function LiveEventBanner({
         )}
       </div>
     </Link>
+    {missing.length > 0 && (
+      <div
+        role="status"
+        className="-mt-1 mb-2.5 flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-3 py-2.5 text-ink motion-safe:animate-fade-in"
+      >
+        <TriangleAlert className="size-4 shrink-0 text-live" aria-hidden="true" />
+        <p className="m-0 min-w-0 flex-1 text-xs leading-snug text-ink-2">
+          Activá {permissionsLabel(missing)} para que root detecte que llegaste y cuente tus pasos.
+          {!fixable && " Lo podés hacer desde los Ajustes del teléfono."}
+        </p>
+        {fixable && (
+          <button
+            type="button"
+            onClick={() => void permissionsState.fixPermission(fixable).catch(() => undefined)}
+            className="h-9 shrink-0 rounded-full bg-accent px-3.5 text-xs font-bold text-on-accent active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Activar
+          </button>
+        )}
+      </div>
+    )}
+    </>
   );
 }

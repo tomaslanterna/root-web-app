@@ -12,7 +12,10 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "startLiveUpdates", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopLiveUpdates", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncLiveActivity", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stopLiveActivity", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stopLiveActivity", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "checkMotionPermission", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestMotionPermission", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise)
     ]
 
     override public func load() {
@@ -266,6 +269,47 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func stopLiveUpdates(_ call: CAPPluginCall) {
         pedometer.stopUpdates()
         call.resolve(["stopped": true])
+    }
+
+    /// Permiso de Motion & Fitness (CMAuthorizationStatus: 0 sin determinar, 1 restringido, 2 negado, 3 autorizado).
+    /// La hoja de permisos del primer inicio (PermissionsPrompt) lo consulta para saber si falta preguntar.
+    @objc func checkMotionPermission(_ call: CAPPluginCall) {
+        call.resolve([
+            "available": CMPedometer.isStepCountingAvailable(),
+            "status": CMPedometer.authorizationStatus().rawValue
+        ])
+    }
+
+    /// iOS no tiene un pedido explícito de Motion & Fitness: el diálogo sale con la primera consulta al podómetro.
+    /// Se consulta el último minuto y se responde cuando la persona eligió (el resultado de la consulta no importa).
+    @objc func requestMotionPermission(_ call: CAPPluginCall) {
+        guard CMPedometer.isStepCountingAvailable() else {
+            call.resolve(["available": false, "status": CMPedometer.authorizationStatus().rawValue])
+            return
+        }
+        guard CMPedometer.authorizationStatus() == .notDetermined else {
+            call.resolve(["available": true, "status": CMPedometer.authorizationStatus().rawValue])
+            return
+        }
+        let now = Date()
+        pedometer.queryPedometerData(from: now.addingTimeInterval(-60), to: now) { _, _ in
+            DispatchQueue.main.async {
+                call.resolve(["available": true, "status": CMPedometer.authorizationStatus().rawValue])
+            }
+        }
+    }
+
+    /// Abre los ajustes de root en la app Ajustes, para activar un permiso que se negó.
+    @objc func openAppSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let url = URL(string: UIApplication.openSettingsURLString) else {
+                call.resolve(["opened": false])
+                return
+            }
+            UIApplication.shared.open(url) { opened in
+                call.resolve(["opened": opened])
+            }
+        }
     }
 
     @objc func syncLiveActivity(_ call: CAPPluginCall) {

@@ -14,6 +14,12 @@ interface RootLiveActivityPlugin {
     reason?: string;
   }>;
   stopLiveActivity(): Promise<{ stopped: boolean }>;
+  /**
+   * Permiso ACTIVITY_RECOGNITION (alias "activity" en RootLiveActivityPlugin). Los da el Plugin base de Capacitor,
+   * sin código nativo propio.
+   */
+  checkPermissions(): Promise<{ activity: string }>;
+  requestPermissions(options?: { permissions: "activity"[] }): Promise<{ activity: string }>;
   addListener(
     eventName: "pedometerUpdate",
     listenerFunc: (data: { steps: number; distanceMeters: number }) => void,
