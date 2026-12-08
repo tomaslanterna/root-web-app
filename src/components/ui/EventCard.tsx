@@ -228,7 +228,7 @@ interface FlyerCardProps {
 }
 
 /**
- * Fecha como sello sobre el flyer: día de la semana arriba, número grande y mes (lima) abajo ("VIE / 11 / DIC").
+ * Fecha como sello sobre el flyer: día de la semana arriba, número grande y mes abajo ("VIE / 11 / DIC").
  * El mes evita que al scrollear la grilla no se sepa de qué mes es cada evento ("JUE 31" → "DOM 3").
  */
 function DateStamp({
@@ -252,7 +252,7 @@ function DateStamp({
         {weekday}
       </i>
       <b className="font-display text-[19px] leading-[0.9]">{day}</b>
-      <i className="not-italic font-mono text-[10px] font-semibold tracking-[0.08em] uppercase text-accent leading-none">
+      <i className="not-italic font-mono text-[10px] font-semibold tracking-[0.08em] uppercase text-ink-2 leading-none">
         {month}
       </i>
     </span>
