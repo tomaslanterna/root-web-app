@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { RootBootAnimation } from "@/components/brand/RootBootAnimation";
+import { consumeBootMark } from "@/lib/bootSplash";
 
 /** La animación arma el logo en menos de 1 s; dejamos ver la cara bailar un rato antes de irnos. */
 const MIN_VISIBLE_MS = 3000;
@@ -15,6 +16,7 @@ const FADE_MS = 300;
  * Pantalla de carga al abrir la app: la animación vectorial de root (RootBootAnimation) a pantalla completa.
  * Se renderiza desde el servidor para que sea lo primero que se pinta, y se va con un
  * fundido cuando la página terminó de cargar y pasó el tiempo mínimo.
+ * Solo al abrir: en las cargas completas siguientes de la misma sesión no aparece (ver lib/bootSplash.ts).
  */
 export function AppSplash() {
   const [phase, setPhase] = useState<"visible" | "leaving" | "gone">("visible");
@@ -30,6 +32,12 @@ export function AppSplash() {
   }, []);
 
   useEffect(() => {
+    // Ya arrancó en esta sesión: el CSS lo ocultó antes de pintar (html[data-booted]); acá se saca del árbol.
+    if (consumeBootMark(typeof sessionStorage === "undefined" ? undefined : sessionStorage)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage solo existe en el cliente
+      setPhase("gone");
+      return;
+    }
     const startedAt = performance.now();
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
     let removeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -61,6 +69,7 @@ export function AppSplash() {
     <div
       role="status"
       aria-label="Cargando root"
+      data-app-splash
       className={`fixed inset-0 z-[100] flex items-center justify-center transition-opacity duration-300 ease-out motion-reduce:transition-none ${
         phase === "leaving" ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}

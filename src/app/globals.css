@@ -196,6 +196,12 @@ main[data-pop-enter] { animation: pop-enter 280ms cubic-bezier(0.22, 0.61, 0.36,
   }
 }
 
+/* El splash de arranque sale una vez por sesión: en las cargas completas siguientes lo oculta antes de pintar el
+   script en línea del layout (src/lib/bootSplash.ts). */
+html[data-booted] [data-app-splash] {
+  display: none;
+}
+
 /* Ocultar barra de scroll globalmente en navegadores WebKit y estándar */
 html,
 body,
