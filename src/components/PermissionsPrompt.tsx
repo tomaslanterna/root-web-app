@@ -35,8 +35,23 @@ export function PermissionsPrompt() {
   const { permissions, showPrompt, isRequesting, requestPending } = useAppPermissions();
   if (!showPrompt || !permissions) return null;
 
-  const pending = pendingPermissions(permissions);
+  return (
+    <PermissionsSheet
+      pending={pendingPermissions(permissions)}
+      isRequesting={isRequesting}
+      onContinue={() => void requestPending(undefined).catch(() => undefined)}
+    />
+  );
+}
 
+interface PermissionsSheetProps {
+  pending: AppPermissionKind[];
+  isRequesting: boolean;
+  onContinue: () => void;
+}
+
+/** La hoja en sí, sin estado: los permisos que faltan y el botón "Continuar". */
+export function PermissionsSheet({ pending, isRequesting, onContinue }: PermissionsSheetProps) {
   return (
     <BottomSheet
       isOpen
@@ -44,13 +59,13 @@ export function PermissionsPrompt() {
       onClose={() => undefined}
       title="Prepará la app para la fiesta"
       subtitle="Te vamos a pedir estos permisos"
-      initialHeight={pending.length > 2 ? 560 : 480}
+      initialHeight={pending.length > 2 ? 620 : 500}
       minHeight={440}
       bodyClassName="flex flex-col gap-4"
     >
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
         {pending.map((kind) => (
-          <li key={kind} className="flex items-start gap-3 rounded-card border border-line bg-surface-2 p-4">
+          <li key={kind} className="flex items-start gap-3 rounded-card border border-line bg-surface-2 p-3.5">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
               {ROWS[kind].icon}
             </span>
@@ -72,7 +87,7 @@ export function PermissionsPrompt() {
           type="button"
           size="full"
           disabled={isRequesting}
-          onClick={() => void requestPending(undefined).catch(() => undefined)}
+          onClick={onContinue}
           className="h-[52px] text-base"
         >
           {isRequesting ? <Loader2 className="size-5 animate-spin" aria-label="Pidiendo permisos" /> : "Continuar"}
