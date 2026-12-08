@@ -132,6 +132,7 @@ export function EventCard({
         featured={variant === "featured"}
         weekday={weekday}
         day={day}
+        month={month}
         time={isValidDate ? timeFormat.format(date) : ""}
         imgSrc={imgSrc}
         isLoaded={isLoaded}
@@ -214,6 +215,7 @@ interface FlyerCardProps {
   featured: boolean;
   weekday: string;
   day: string;
+  month: string;
   time: string;
   imgSrc: string;
   isLoaded: boolean;
@@ -225,18 +227,34 @@ interface FlyerCardProps {
   className?: string;
 }
 
-/** Fecha como sello sobre el flyer: día de la semana arriba, número grande abajo. */
-function DateStamp({ weekday, day, style }: { weekday: string; day: string; style?: React.CSSProperties }) {
+/**
+ * Fecha como sello sobre el flyer, en el mismo orden que la card de lista: mes (lima) arriba, número grande y día de la
+ * semana abajo. El mes evita que al scrollear la grilla no se sepa de qué mes es cada evento ("JUE 31" → "DOM 3").
+ */
+function DateStamp({
+  weekday,
+  day,
+  month,
+  style,
+}: {
+  weekday: string;
+  day: string;
+  month: string;
+  style?: React.CSSProperties;
+}) {
   return (
     <span
       aria-hidden="true"
       style={style}
       className="absolute top-2 left-2 z-10 min-w-10 px-2 pt-1.5 pb-[7px] rounded-[10px] bg-bg/80 backdrop-blur-md flex flex-col items-center gap-[3px]"
     >
+      <i className="not-italic font-mono text-[10px] font-semibold tracking-[0.08em] uppercase text-accent leading-none">
+        {month}
+      </i>
+      <b className="font-display text-[19px] leading-[0.9]">{day}</b>
       <i className="not-italic font-mono text-[10px] font-semibold tracking-[0.08em] uppercase text-ink-2 leading-none">
         {weekday}
       </i>
-      <b className="font-display text-[19px] leading-[0.9]">{day}</b>
     </span>
   );
 }
@@ -251,6 +269,7 @@ function FlyerCard({
   featured,
   weekday,
   day,
+  month,
   time,
   imgSrc,
   isLoaded,
@@ -263,7 +282,7 @@ function FlyerCard({
 }: FlyerCardProps) {
   const meta = [time, event.location].filter(Boolean).join(" · ");
   const going = event.goingCount > 0 ? `${event.goingCount} ${event.goingCount === 1 ? "va" : "van"}` : null;
-  const ariaLabel = [event.title, `${weekday} ${day}`, meta].filter(Boolean).join(", ") + (going ? `. ${going}` : "");
+  const ariaLabel = [event.title, `${weekday} ${day} ${month}`.trim(), meta].filter(Boolean).join(", ") + (going ? `. ${going}` : "");
 
   return (
     <Link
@@ -312,6 +331,7 @@ function FlyerCard({
         <DateStamp
           weekday={weekday}
           day={day}
+          month={month}
           style={featured ? { opacity: "calc(1 - var(--p-card, 0) * 3)" } : undefined}
         />
         {featured && (
