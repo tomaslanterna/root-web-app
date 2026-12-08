@@ -11,6 +11,7 @@ import {
   notificationPath,
   updateNotificationPreferences,
 } from "@/services/notifications";
+import { parsePendingFollowRequests, setFollowRequestCount } from "@/lib/followRequestCount";
 import type { AppNotification, NotificationPreferences } from "@/types/notifications";
 
 export function useNotifications() {
@@ -23,6 +24,8 @@ export function useNotifications() {
       setItems(page.data);
       setUnreadCount(page.unreadCount);
       setHasLoaded(true);
+      // El mismo resumen trae las solicitudes de seguimiento pendientes (contador de Ajustes).
+      if (user) setFollowRequestCount(user.id, parsePendingFollowRequests(page));
     },
   });
   const load = list.mutate;

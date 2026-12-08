@@ -12,6 +12,7 @@ function loadLib(name) {
   return exported;
 }
 const pushRegistration = loadLib("pushRegistration");
+const followRequestCount = loadLib("followRequestCount");
 
 function runtime({ platform = "android", android, configured = true, permission = "granted", put, remove, unregister, storage = new Map(), userId = "user-a", token = "abcdefghijklmnopqrstuvwxyz" } = {}) {
   const resolvedPlatform = android === false ? "web" : platform;
@@ -35,7 +36,7 @@ function runtime({ platform = "android", android, configured = true, permission 
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   vm.runInNewContext(compiled, {
     exports: exportsObject,
-    require: key => key === "@capacitor/core" ? { Capacitor: { isNativePlatform: () => resolvedPlatform !== "web", getPlatform: () => resolvedPlatform, isPluginAvailable: () => resolvedPlatform !== "web" } } : key === "@capacitor/push-notifications" ? { PushNotifications: push } : key === "@/lib/pushRegistration" ? pushRegistration : { api },
+    require: key => key === "@capacitor/core" ? { Capacitor: { isNativePlatform: () => resolvedPlatform !== "web", getPlatform: () => resolvedPlatform, isPluginAvailable: () => resolvedPlatform !== "web" } } : key === "@capacitor/push-notifications" ? { PushNotifications: push } : key === "@/lib/pushRegistration" ? pushRegistration : key === "@/lib/followRequestCount" ? followRequestCount : { api },
     crypto: webcrypto, Uint8Array, setTimeout, clearTimeout,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
   });
@@ -138,6 +139,11 @@ test("generic notification deep links are type-scoped and recipient-bound", asyn
   const eventId = "48a09314-cedb-410b-a243-e45e688fb47e";
   assert.equal(r.notificationPath({ type: "event.today", event_id: eventId, recipient_id: "user-a" }, "user-a"), `/events/${eventId}?origin=%2Fnotifications`);
   assert.equal(r.notificationPath({ type: "social.follow", username: "pocho", recipient_id: "user-a" }, "user-a"), "/profile/pocho?from=notifications");
+  // Solicitudes de seguimiento: la lista para responder; aceptada, el perfil de quien aceptó.
+  assert.equal(r.notificationPath({ type: "social.follow_request", username: "pocho", recipient_id: "user-a" }, "user-a"), "/settings/follow-requests");
+  assert.equal(r.notificationPath({ type: "social.follow_request", recipient_id: "user-b" }, "user-a"), null);
+  assert.equal(r.notificationPath({ type: "social.follow_accepted", username: "pocho", recipient_id: "user-a" }, "user-a"), "/profile/pocho?from=notifications");
+  assert.equal(r.notificationPath({ type: "social.follow_accepted", username: "../settings", recipient_id: "user-a" }, "user-a"), null);
   assert.equal(r.notificationPath({ type: "event.today", event_id: eventId, recipient_id: "user-b" }, "user-a"), null);
   assert.equal(r.notificationPath({ type: "event.today", event_id: "../settings", recipient_id: "user-a" }, "user-a"), null);
   // Match de crew: abre el chat del squad, pero no cuenta como chat directo.
@@ -307,4 +313,20 @@ test("re-registration decision: token, account, installation and 24 h", () => {
   assert.equal(parsePushRegistration(JSON.stringify({ userId: "u1", token: "t1", at: 1 })), null);
   assert.deepEqual({ ...parsePushRegistration(JSON.stringify(record)) }, record);
   assert.equal(parsePushStatus(JSON.stringify({ userId: "u1", at: "ayer" })), null);
+});
+
+test("pending follow request count comes from the notifications summary and tolerates an old backend", async () => {
+  const counts = [{ data: [], total: 0, unreadCount: 0, pendingFollowRequests: 4 }, { data: [], total: 0, unreadCount: 0 }];
+  const gets = [];
+  const exported = {};
+  const source = fs.readFileSync(new URL("./notifications.ts", import.meta.url), "utf8");
+  const api = { get: async (...args) => { gets.push(args); return { data: counts.shift() }; } };
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, {
+    exports: exported,
+    require: key => key === "@capacitor/core" ? { Capacitor: { isNativePlatform: () => false, getPlatform: () => "web", isPluginAvailable: () => false } } : key === "@capacitor/push-notifications" ? { PushNotifications: {} } : key === "@/lib/pushRegistration" ? pushRegistration : key === "@/lib/followRequestCount" ? followRequestCount : { api },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, crypto: webcrypto, Promise, Error, JSON, Date, Number, Array, Uint8Array, setTimeout, clearTimeout, queueMicrotask,
+  });
+  assert.equal(await exported.getPendingFollowRequestCount(), 4);
+  assert.equal(JSON.stringify(gets[0]), JSON.stringify(["/v1/notifications", { params: { offset: 0, limit: 1 } }]));
+  assert.equal(await exported.getPendingFollowRequestCount(), null);
 });

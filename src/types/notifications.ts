@@ -23,6 +23,8 @@ export interface NotificationPage {
   data: AppNotification[];
   total: number;
   unreadCount: number;
+  /** Solicitudes de seguimiento pendientes (perfil privado). Un backend viejo no lo manda. */
+  pendingFollowRequests?: number;
 }
 
 export interface NotificationPreferences {

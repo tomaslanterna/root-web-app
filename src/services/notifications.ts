@@ -2,6 +2,7 @@ import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { api } from "@/lib/api";
 import type { NotificationPage, NotificationPreferences } from "@/types/notifications";
+import { parsePendingFollowRequests, type FollowRequestCount } from "@/lib/followRequestCount";
 import {
   isPushStatusFresh,
   parsePushRegistration,
@@ -69,6 +70,12 @@ export async function getNotifications(offset = 0, limit = 30): Promise<Notifica
   return data;
 }
 
+/** Solicitudes de seguimiento pendientes, del resumen de notificaciones (`null` con un backend viejo). */
+export async function getPendingFollowRequestCount(): Promise<FollowRequestCount> {
+  const { data } = await api.get<NotificationPage>("/v1/notifications", { params: { offset: 0, limit: 1 } });
+  return parsePendingFollowRequests(data);
+}
+
 export async function markNotificationRead(id: string): Promise<void> {
   await api.patch(`/v1/notifications/${encodeURIComponent(id)}/read`);
 }
@@ -132,7 +139,12 @@ export function notificationPath(data: unknown, userId: string): string | null {
     case "event_submission.published":
     case "event_submission.rejected":
       return "/events/submissions";
+    case "social.follow_request":
+      // Alguien pidió seguir tu perfil privado: la lista para aceptar o rechazar.
+      return "/settings/follow-requests";
     case "social.follow":
+    case "social.follow_accepted":
+      // Nuevo seguidor / aceptaron tu solicitud: el perfil de esa persona.
       return typeof payload.username === "string" && /^[a-z0-9._-]{2,40}$/i.test(payload.username)
         ? `/profile/${encodeURIComponent(payload.username)}?from=notifications`
         : null;
