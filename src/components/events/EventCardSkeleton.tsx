@@ -59,8 +59,8 @@ export function EventCardSkeleton({ variant = "grid", className }: EventCardSkel
       >
         <div className="aspect-square" />
         {isFeatured && <div style={{ height: "calc(44px * (1 - var(--p-footer, 0)))" }} />}
-        {/* Sello de fecha */}
-        <div className="absolute top-2 left-2 h-[42px] w-10 rounded-[10px] bg-white/10" />
+        {/* Sello de fecha (mes / número / día) */}
+        <div className="absolute top-2 left-2 h-14 w-11 rounded-[10px] bg-white/10" />
       </div>
 
       {!isFeatured && (
