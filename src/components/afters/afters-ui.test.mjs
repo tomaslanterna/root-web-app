@@ -69,7 +69,10 @@ test("eventos: filtro Afters y CTA, sin la franja de esta noche ni afters en la 
   assert.match(eventsPage, /aria-pressed=\{showAfters\}/);
   assert.doesNotMatch(eventsPage, /TonightAftersStrip|useTonightAfters/);
   assert.match(eventsPage, /\{showAfters \? \(\s*<AftersFilterResults/);
-  assert.match(eventsPage, /<SubmitEventCta \/>/);
+  // Solo el banner de arriba; la tarjeta "¿Organizás una fiesta? Sumala a root" del final de la lista se sacó.
+  assert.equal(eventsPage.match(/<SubmitEventCta \/>/g)?.length, 1);
+  assert.doesNotMatch(eventsPage, /hasMore && displayEvents\.length > 0 && <SubmitEventCta/);
+  assert.doesNotMatch(feed, /Sumala a root/);
   const grid = eventsPage.slice(eventsPage.indexOf('key="grid"'), eventsPage.indexOf('key="grid"') + 600);
   assert.doesNotMatch(grid, /After/);
 });

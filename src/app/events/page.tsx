@@ -1115,7 +1115,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
              {showSubmitBanner && (
                <div ref={submitBannerRef} className="overflow-hidden">
                  <div ref={submitBannerInnerRef} className="pb-2.5">
-                   <SubmitEventCta variant="banner" />
+                   <SubmitEventCta />
                  </div>
                </div>
              )}
@@ -1805,9 +1805,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
            )}
 
            {!showAfters && <div ref={sentinelRef} className="h-6 w-full pointer-events-none" />}
-
-           {/* Al final de la lista: mandar un evento para revisión. */}
-           {!showAfters && hasLoaded && !hasMore && displayEvents.length > 0 && <SubmitEventCta />}
          </div>
        </PullToRefresh>
 
