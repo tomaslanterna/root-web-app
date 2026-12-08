@@ -36,6 +36,8 @@ import { ProfilePhotoSheet } from '@/components/profile/ProfilePhotoSheet';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { useAccountDeletion } from '@/hooks/useAccountDeletion';
 import { useNotificationPreferences } from '@/hooks/useNotifications';
+import { usePendingFollowRequestCount } from '@/hooks/useFollowRequests';
+import { followRequestBadge } from '@/lib/followRequestCount';
 import type { NotificationPreferences } from '@/types/notifications';
 import { SUPPORT_EMAIL } from '@/lib/support';
 
@@ -62,6 +64,9 @@ export default function SettingsPage() {
   const [showInterests, setShowInterests] = useState(false);
   // Perfil privado: se cambia al instante y vuelve atrás si falla.
   const [isPrivate, setIsPrivate] = useState(!!user?.isPrivate);
+  // Contador de la fila "Solicitudes de seguimiento" (sin contador si el backend no manda el dato).
+  const pendingFollowRequests = usePendingFollowRequestCount(isPrivate);
+  const followRequestsBadge = followRequestBadge(pendingFollowRequests);
   const { mutate: savePrivacy, isLoading: savingPrivacy, error: privacyError } = useMutation(usersApi.setPrivacy, {
     onSuccess: (value) => {
       if (user && token) login(token, { ...user, isPrivate: value });
@@ -265,10 +270,24 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <span className="font-bold text-ink block text-[15px]">Solicitudes de seguimiento</span>
-                  <span className="text-xs text-ink-2">Aceptá o rechazá quién te quiere seguir</span>
+                  <span className="text-xs text-ink-2">
+                    {pendingFollowRequests
+                      ? `${pendingFollowRequests === 1 ? 'Una persona espera' : `${pendingFollowRequests} personas esperan`} tu respuesta`
+                      : 'Aceptá o rechazá quién te quiere seguir'}
+                  </span>
                 </div>
               </div>
-              <ChevronRight className="size-5 text-ink-3" />
+              <div className="flex items-center gap-2 shrink-0">
+                {followRequestsBadge && (
+                  <span
+                    aria-hidden="true"
+                    className="min-w-6 h-6 px-1.5 rounded-full bg-accent text-on-accent text-xs font-bold tabular-nums flex items-center justify-center"
+                  >
+                    {followRequestsBadge}
+                  </span>
+                )}
+                <ChevronRight className="size-5 text-ink-3" />
+              </div>
             </Link>
           )}
 

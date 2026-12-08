@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CalendarDays, CheckCheck, ChevronLeft, MessageCircle, RefreshCw, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
+import { Bell, CalendarDays, CheckCheck, ChevronLeft, LockOpen, MessageCircle, RefreshCw, ShieldCheck, Sparkles, UserCheck, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -17,6 +17,14 @@ const categoryIcon: Record<NotificationCategory, typeof Bell> = {
   communities: Sparkles,
   activity: Sparkles,
   account: ShieldCheck,
+};
+
+/** Tipos con ícono propio (si no, el de la categoría). */
+const typeIcon: Partial<Record<string, typeof Bell>> = {
+  // Igual que la fila "Solicitudes de seguimiento" de Ajustes, a donde lleva.
+  "social.follow_request": UserCheck,
+  // Te aceptaron: ya ves su perfil privado.
+  "social.follow_accepted": LockOpen,
 };
 
 function relativeTime(value: string) {
@@ -85,7 +93,7 @@ export default function NotificationsPage() {
         ) : (
           <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
             {notifications.items.map((item) => {
-              const Icon = categoryIcon[item.category] || Bell;
+              const Icon = typeIcon[item.type] || categoryIcon[item.category] || Bell;
               return (
                 <button key={item.id} type="button" onClick={() => void open(item)} className="flex min-h-[92px] w-full items-start gap-3 p-4 text-left transition-colors hover:bg-surface-2">
                   <span className={cn("mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-control", item.readAt ? "bg-surface-2 text-ink-2" : "bg-accent/12 text-accent")}>
