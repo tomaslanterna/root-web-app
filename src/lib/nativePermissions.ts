@@ -1,0 +1,145 @@
+import { Capacitor } from "@capacitor/core";
+import { Geolocation } from "@capacitor/geolocation";
+import { Health } from "@capgo/capacitor-health";
+import { NativePedometer } from "@/hooks/usePedometer";
+import { AndroidLiveActivity } from "@/lib/androidLiveActivity";
+import {
+  PERMISSIONS_PROMPT_KEY,
+  androidNeedsActivityPermission,
+  fromCapacitorState,
+  fromHealthAuthorization,
+  fromMotionAuthStatus,
+  type AppPermissionKind,
+  type AppPermissionState,
+  type AppPermissions,
+} from "@/lib/permissionsPrompt";
+
+/**
+ * Consulta y pedido de los permisos de la fiesta con los plugins nativos. La lógica de cuándo mostrar la hoja está en
+ * src/lib/permissionsPrompt.ts. Fuera de la app nativa todo es "unavailable": la web no cuenta pasos.
+ *
+ * iOS: la ubicación siempre "Cuando se usa la app" (el plugin pide `.whenInUse`); nunca "Siempre" (AGENTS.md).
+ */
+
+const STEPS_ONLY = { read: ["steps" as const], write: [] };
+
+function platform(): "ios" | "android" | "web" {
+  if (!Capacitor.isNativePlatform()) return "web";
+  const value = Capacitor.getPlatform();
+  return value === "ios" || value === "android" ? value : "web";
+}
+
+export function supportsAppPermissions(): boolean {
+  return platform() !== "web";
+}
+
+async function locationState(): Promise<AppPermissionState> {
+  try {
+    return fromCapacitorState((await Geolocation.checkPermissions()).location);
+  } catch {
+    // Servicios de ubicación apagados en el teléfono: no hay diálogo que mostrar desde la app.
+    return "unavailable";
+  }
+}
+
+async function motionState(): Promise<AppPermissionState> {
+  try {
+    if (platform() === "ios") {
+      const res = await NativePedometer.checkMotionPermission();
+      return fromMotionAuthStatus(res.status, res.available);
+    }
+    if (!androidNeedsActivityPermission(navigator.userAgent)) return "unavailable";
+    return fromCapacitorState((await AndroidLiveActivity.checkPermissions()).activity);
+  } catch {
+    // Build nativo viejo sin el método: se sigue pidiendo en la fiesta, como antes.
+    return "unavailable";
+  }
+}
+
+async function healthState(): Promise<AppPermissionState> {
+  try {
+    if (!(await Health.isAvailable()).available) return "unavailable";
+    return fromHealthAuthorization((await Health.checkAuthorization(STEPS_ONLY)).readAuthorized);
+  } catch {
+    return "unavailable";
+  }
+}
+
+const UNAVAILABLE: AppPermissions = { location: "unavailable", motion: "unavailable", health: "unavailable" };
+
+export async function checkAppPermissions(): Promise<AppPermissions> {
+  if (!supportsAppPermissions()) return UNAVAILABLE;
+  const [location, motion, health] = await Promise.all([locationState(), motionState(), healthState()]);
+  return { location, motion, health };
+}
+
+/** Pide uno (muestra el diálogo del sistema si todavía no se respondió) y devuelve el estado nuevo. */
+export async function requestAppPermission(kind: AppPermissionKind): Promise<AppPermissionState> {
+  try {
+    if (kind === "location") {
+      return fromCapacitorState((await Geolocation.requestPermissions({ permissions: ["location"] })).location);
+    }
+    if (kind === "motion") {
+      if (platform() === "ios") {
+        const res = await NativePedometer.requestMotionPermission();
+        return fromMotionAuthStatus(res.status, res.available);
+      }
+      return fromCapacitorState((await AndroidLiveActivity.requestPermissions({ permissions: ["activity"] })).activity);
+    }
+    return fromHealthAuthorization((await Health.requestAuthorization(STEPS_ONLY)).readAuthorized);
+  } catch {
+    return kind === "location" ? locationState() : kind === "motion" ? motionState() : healthState();
+  }
+}
+
+/**
+ * Si el aviso de la fiesta puede llevar a activarlo con un toque: volver a preguntar (Android lo permite una vez más),
+ * abrir Ajustes de root (iOS) o los de Health Connect (Android). En Android, ubicación y actividad negadas del todo
+ * solo se activan a mano desde Ajustes del teléfono.
+ */
+export function canFixPermission(kind: AppPermissionKind, state: AppPermissionState): boolean {
+  if (state === "prompt") return true;
+  return platform() === "ios" || (platform() === "android" && kind === "health");
+}
+
+/** Abre los ajustes del sistema donde se activa el permiso. false si este build no puede (iOS viejo). */
+export async function openPermissionSettings(kind: AppPermissionKind): Promise<boolean> {
+  try {
+    if (platform() === "android" && kind === "health") {
+      await Health.openHealthConnectSettings();
+      return true;
+    }
+    if (platform() === "ios") {
+      return (await NativePedometer.openAppSettings()).opened;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+export function permissionsAlreadyPrompted(): boolean {
+  try {
+    return localStorage.getItem(PERMISSIONS_PROMPT_KEY) === "done";
+  } catch {
+    return false;
+  }
+}
+
+export function markPermissionsPrompted(): void {
+  try {
+    localStorage.setItem(PERMISSIONS_PROMPT_KEY, "done");
+  } catch {
+    // Sin almacenamiento la hoja puede volver a salir, pero el sistema no repite diálogos ya respondidos.
+  }
+}
+
+/**
+ * Para los pedidos que siguen en la fiesta (respaldo para quien no pasó por la hoja): pedir salud solo si todavía no
+ * se pidió. Evita que Health Connect se abra en cada fiesta cuando la persona ya dijo que no.
+ */
+export async function shouldRequestHealthInParty(): Promise<boolean> {
+  if (!supportsAppPermissions()) return false;
+  if (permissionsAlreadyPrompted()) return false;
+  return (await healthState()) === "prompt";
+}

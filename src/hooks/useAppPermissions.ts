@@ -1,0 +1,95 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useMutation } from "@/hooks/useMutation";
+import { watchAppVisibility } from "@/lib/appVisibility";
+import {
+  canFixPermission,
+  checkAppPermissions,
+  markPermissionsPrompted,
+  openPermissionSettings,
+  permissionsAlreadyPrompted,
+  requestAppPermission,
+  supportsAppPermissions,
+} from "@/lib/nativePermissions";
+import {
+  missingPermissions,
+  pendingPermissions,
+  shouldShowPermissionsPrompt,
+  type AppPermissionKind,
+  type AppPermissions,
+} from "@/lib/permissionsPrompt";
+
+/** Avisa a las otras instancias (la hoja y el banner de la fiesta) que algo cambió. */
+const PERMISSIONS_CHANGED = "root:permissions-changed";
+
+/**
+ * Estado de los permisos de la fiesta (ubicación, actividad física, salud) en la app nativa. Se vuelve a consultar al
+ * volver a la app, por si la persona los cambió en Ajustes. En la web no hace nada.
+ */
+export function useAppPermissions(enabled = true) {
+  const [permissions, setPermissions] = useState<AppPermissions | null>(null);
+  const [prompted, setPrompted] = useState(true);
+
+  const apply = useCallback((next: AppPermissions) => {
+    setPrompted(permissionsAlreadyPrompted());
+    setPermissions(next);
+    return next;
+  }, []);
+  const refresh = useCallback(() => checkAppPermissions().then(apply), [apply]);
+
+  useEffect(() => {
+    if (!enabled || !supportsAppPermissions()) return;
+    let active = true;
+    const load = () => {
+      void checkAppPermissions().then((next) => {
+        if (active) apply(next);
+      });
+    };
+    load();
+    const unwatch = watchAppVisibility(
+      (visible) => {
+        if (visible) load();
+      },
+      { debounceMs: 500 },
+    );
+    window.addEventListener(PERMISSIONS_CHANGED, load);
+    return () => {
+      active = false;
+      unwatch();
+      window.removeEventListener(PERMISSIONS_CHANGED, load);
+    };
+  }, [enabled, apply]);
+
+  /** "Continuar" de la hoja: pide de a uno los que faltan (un diálogo del sistema por vez) y no vuelve a preguntar. */
+  const { mutate: requestPending, isLoading: isRequesting } = useMutation(async () => {
+    try {
+      const current = permissions ?? (await refresh());
+      for (const kind of pendingPermissions(current)) {
+        await requestAppPermission(kind);
+      }
+    } finally {
+      markPermissionsPrompted();
+      await refresh();
+      window.dispatchEvent(new Event(PERMISSIONS_CHANGED));
+    }
+  });
+
+  /** Aviso en la fiesta: si el sistema todavía deja preguntar, pregunta; si no, abre los ajustes. */
+  const { mutate: fixPermission } = useMutation(async (kind: AppPermissionKind) => {
+    if (permissions?.[kind] === "prompt") await requestAppPermission(kind);
+    else await openPermissionSettings(kind);
+    await refresh();
+    window.dispatchEvent(new Event(PERMISSIONS_CHANGED));
+  });
+
+  return {
+    permissions,
+    showPrompt: enabled && shouldShowPermissionsPrompt(permissions, prompted),
+    missing: missingPermissions(permissions, prompted),
+    isRequesting,
+    requestPending,
+    fixPermission,
+    canFix: (kind: AppPermissionKind) => Boolean(permissions && canFixPermission(kind, permissions[kind])),
+  };
+}

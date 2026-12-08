@@ -3,6 +3,7 @@ import { debugLog } from "@/lib/debugLog";
 import { Health } from '@capgo/capacitor-health';
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { listenAndroidLiveSteps } from '@/lib/androidLiveActivity';
+import { shouldRequestHealthInParty } from '@/lib/nativePermissions';
 
 interface NativePedometerQueryResult {
   available: boolean;
@@ -34,6 +35,10 @@ interface NativePedometerPlugin {
   stopLiveUpdates(): Promise<{ stopped: boolean }>;
   syncLiveActivity(options: SyncLiveActivityOptions): Promise<{ supported: boolean; started?: boolean; updated?: boolean; activityId?: string; reason?: string }>;
   stopLiveActivity(): Promise<{ stopped: boolean }>;
+  /** Motion & Fitness (CMAuthorizationStatus). Solo en builds de iOS que ya los traen: en los viejos rechaza. */
+  checkMotionPermission(): Promise<{ available: boolean; status: number }>;
+  requestMotionPermission(): Promise<{ available: boolean; status: number }>;
+  openAppSettings(): Promise<{ opened: boolean }>;
   addListener(
     eventName: 'pedometerUpdate',
     listenerFunc: (data: { steps: number; distanceMeters: number; startDate: string; endDate: string }) => void,
@@ -183,7 +188,9 @@ export function usePedometer() {
       pollIntervalRef.current = null;
     }
 
-    if (Capacitor.isNativePlatform()) {
+    // Respaldo para quien no pasó por la hoja de permisos del primer inicio (PermissionsPrompt). Si ya pasó, no se
+    // vuelve a pedir: en Android Health Connect se abría en cada fiesta aunque la persona hubiera dicho que no.
+    if (await shouldRequestHealthInParty()) {
       try {
         await Health.requestAuthorization({
           read: ['steps'],

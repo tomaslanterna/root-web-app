@@ -1,0 +1,87 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+
+function load() {
+  const exported = {};
+  const source = fs.readFileSync(new URL("./permissionsPrompt.ts", import.meta.url), "utf8");
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, {
+    exports: exported,
+    Array, Number,
+  });
+  return exported;
+}
+
+const all = (state) => ({ location: state, motion: state, health: state });
+
+test("fromCapacitorState: prompt-with-rationale sigue siendo preguntable; lo desconocido no aplica", () => {
+  const { fromCapacitorState } = load();
+  assert.equal(fromCapacitorState("granted"), "granted");
+  assert.equal(fromCapacitorState("denied"), "denied");
+  assert.equal(fromCapacitorState("prompt"), "prompt");
+  assert.equal(fromCapacitorState("prompt-with-rationale"), "prompt");
+  assert.equal(fromCapacitorState(undefined), "unavailable");
+});
+
+test("fromMotionAuthStatus: CMAuthorizationStatus de iOS", () => {
+  const { fromMotionAuthStatus } = load();
+  assert.equal(fromMotionAuthStatus(0), "prompt");
+  assert.equal(fromMotionAuthStatus(1), "denied");
+  assert.equal(fromMotionAuthStatus(2), "denied");
+  assert.equal(fromMotionAuthStatus(3), "granted");
+  assert.equal(fromMotionAuthStatus(0, false), "unavailable");
+  assert.equal(fromMotionAuthStatus(undefined), "unavailable");
+});
+
+test("fromHealthAuthorization: pasos ya autorizados (o ya preguntados en iOS) o falta preguntar", () => {
+  const { fromHealthAuthorization } = load();
+  assert.equal(fromHealthAuthorization(["steps"]), "granted");
+  assert.equal(fromHealthAuthorization([]), "prompt");
+  assert.equal(fromHealthAuthorization(undefined), "prompt");
+});
+
+test("androidNeedsActivityPermission: solo desde Android 10", () => {
+  const { androidNeedsActivityPermission, androidMajorVersion } = load();
+  const ua = (v) => `Mozilla/5.0 (Linux; Android ${v}; Pixel) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36`;
+  assert.equal(androidMajorVersion(ua(14)), 14);
+  assert.equal(androidNeedsActivityPermission(ua(9)), false);
+  assert.equal(androidNeedsActivityPermission(ua(10)), true);
+  assert.equal(androidNeedsActivityPermission(ua(15)), true);
+  // Sin versión en el user agent se pide (es lo seguro en un teléfono nuevo).
+  assert.equal(androidNeedsActivityPermission("Mozilla/5.0"), true);
+});
+
+test("pendingPermissions: en orden ubicación → actividad → salud, solo los sin responder", () => {
+  const { pendingPermissions } = load();
+  assert.deepEqual([...pendingPermissions(all("prompt"))], ["location", "motion", "health"]);
+  assert.deepEqual([...pendingPermissions({ location: "granted", motion: "prompt", health: "unavailable" })], ["motion"]);
+  assert.deepEqual([...pendingPermissions({ location: "denied", motion: "granted", health: "granted" })], []);
+});
+
+test("shouldShowPermissionsPrompt: una sola vez y solo si falta alguno", () => {
+  const { shouldShowPermissionsPrompt } = load();
+  assert.equal(shouldShowPermissionsPrompt(all("prompt"), false), true);
+  assert.equal(shouldShowPermissionsPrompt(all("prompt"), true), false);
+  assert.equal(shouldShowPermissionsPrompt({ location: "granted", motion: "denied", health: "unavailable" }, false), false);
+  // Mientras se consulta el estado (null) no se muestra nada.
+  assert.equal(shouldShowPermissionsPrompt(null, false), false);
+});
+
+test("missingPermissions: negados siempre; sin conceder después de la hoja también", () => {
+  const { missingPermissions } = load();
+  const state = { location: "denied", motion: "prompt", health: "unavailable" };
+  assert.deepEqual([...missingPermissions(state, false)], ["location"]);
+  assert.deepEqual([...missingPermissions(state, true)], ["location", "motion"]);
+  assert.deepEqual([...missingPermissions(all("granted"), true)], []);
+  assert.deepEqual([...missingPermissions(null, true)], []);
+});
+
+test("permissionsLabel: enumeración en castellano", () => {
+  const { permissionsLabel } = load();
+  assert.equal(permissionsLabel([]), "");
+  assert.equal(permissionsLabel(["location"]), "la ubicación");
+  assert.equal(permissionsLabel(["location", "motion"]), "la ubicación y la actividad física");
+  assert.equal(permissionsLabel(["location", "motion", "health"]), "la ubicación, la actividad física y Salud");
+});

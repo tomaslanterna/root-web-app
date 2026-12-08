@@ -2,8 +2,8 @@
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { debugLog } from "@/lib/debugLog";
+import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
-import { useEventPresence } from "@/hooks/useEventPresence";
 import { useMutation } from "@/hooks/useMutation";
 import { fetchLiveStatus, type LiveEvent } from "@/services/presence";
 import { useAuth } from "@/context/AuthContext";
@@ -65,7 +65,6 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
   const [liveEvent, setLiveEvent] = useState<LiveEvent | null>(null);
   const [isAtVenue, setIsAtVenue] = useState(false);
   const [attendanceConfirmed, setAttendanceConfirmed] = useState(false);
-  const { mutate: checkPresence } = useEventPresence();
   const { mutate: loadLiveStatus } = useMutation(fetchLiveStatus);
 
   const {
@@ -93,7 +92,13 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       // Ver src/lib/venuePresence.ts.
       let fresh: GeoFix | null = null;
       try {
-        debugLog("DANCE_CONTEXT: Pidiendo permisos / getCurrentPosition...");
+        // En la app nativa, getCurrentPosition pide el permiso solo si todavía no se respondió: acá no, eso lo hace la
+        // hoja de permisos del primer inicio (PermissionsPrompt), que explica para qué es. Sin permiso se sigue con la
+        // última ubicación buena (o sin ubicación), como cuando falla el GPS.
+        if (Capacitor.isNativePlatform() && (await Geolocation.checkPermissions()).location !== "granted") {
+          throw new Error("Permiso de ubicación sin conceder");
+        }
+        debugLog("DANCE_CONTEXT: getCurrentPosition...");
         const position = await Geolocation.getCurrentPosition({
           enableHighAccuracy: true,
           maximumAge: 60000,
