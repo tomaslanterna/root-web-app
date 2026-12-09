@@ -96,10 +96,19 @@ export function LiveEventBanner({
     eventStartForEffect && !Number.isNaN(eventStartForEffect.getTime())
       ? eventStartForEffect.getTime()
       : 0;
-  // Hora de fin del evento (solo la usa Android para apagar el servicio de pasos).
+  // Desde cuándo cuentan tus pasos (tu llegada). La pantalla de bloqueo lee el sensor desde esa hora: tiene que ser la
+  // misma que usa la app (usePedometer), si no sumaría los pasos de antes de llegar.
+  const countingStartMsForEffect =
+    !forcedMode && context.countingStartMs != null ? context.countingStartMs : eventStartMsForEffect;
+  // Hora de fin del evento (solo la usa Android para apagar el servicio de pasos). Sin end_date, inicio + 12 h; se
+  // manda siempre porque Android, si no viene, la calcula desde eventStartEpochMs, que ahora es tu llegada.
   const eventEndRaw = (liveEvent as { endDate?: string | null } | null)?.endDate;
   const eventEndParsed = eventEndRaw ? parseEventRealDate(eventEndRaw).getTime() : NaN;
-  const eventEndMsForEffect = Number.isNaN(eventEndParsed) ? undefined : eventEndParsed;
+  const eventEndMsForEffect = !Number.isNaN(eventEndParsed)
+    ? eventEndParsed
+    : eventStartMsForEffect > 0
+      ? eventStartMsForEffect + 12 * 60 * 60 * 1000
+      : undefined;
   const isBeforeStartForEffect = forcedMode
     ? forcedMode === "before_start"
     : eventStartMsForEffect > nowMs;
@@ -135,7 +144,7 @@ export function LiveEventBanner({
       stepsCount: totalSessionSteps,
       subtitle: "",
       footerLabel: "Ver estadísticas de baile",
-      eventStartEpochMs: eventStartMsForEffect,
+      eventStartEpochMs: countingStartMsForEffect,
     }, { eventEndEpochMs: eventEndMsForEffect })
       .then((res) => {
         debugLog("🔒 [LOCK SCREEN LIVE ACTIVITY]:", res);
@@ -147,7 +156,7 @@ export function LiveEventBanner({
     liveEvent,
     modeForEffect,
     totalSessionSteps,
-    eventStartMsForEffect,
+    countingStartMsForEffect,
     eventEndMsForEffect,
     forcedMode,
   ]);

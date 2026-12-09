@@ -43,6 +43,7 @@ export const DEFAULT_GEOFENCE_METERS = 300;
 
 const FIX_KEY = "root.dance.lastFix";
 const VENUE_KEY = "root.dance.venue";
+const DEPARTURE_KEY = "root.dance.departure";
 
 export function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
@@ -122,3 +123,20 @@ export const loadLastFix = () => read(FIX_KEY, isFix);
 export const saveLastFix = (fix: GeoFix | null) => write(FIX_KEY, fix);
 export const loadVenueMemory = () => read(VENUE_KEY, isMemory);
 export const saveVenueMemory = (memory: VenueMemory | null) => write(VENUE_KEY, memory);
+
+/** Cuándo te vio afuera la app después de llegar (ver src/lib/danceCatchUp.ts). Sobrevive a que iOS cierre la app. */
+export interface StoredDeparture {
+  eventId: string;
+  leftAt: number;
+  synced: boolean;
+}
+
+const isDeparture = (value: unknown): value is StoredDeparture =>
+  !!value &&
+  typeof value === "object" &&
+  typeof (value as StoredDeparture).eventId === "string" &&
+  typeof (value as StoredDeparture).leftAt === "number" &&
+  typeof (value as StoredDeparture).synced === "boolean";
+
+export const loadDeparture = () => read(DEPARTURE_KEY, isDeparture);
+export const saveDeparture = (departure: StoredDeparture | null) => write(DEPARTURE_KEY, departure);

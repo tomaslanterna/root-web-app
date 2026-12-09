@@ -11,10 +11,12 @@ import { useDanceSync, parseEventRealDate } from "@/hooks/useDanceSync";
 import { stopLiveActivity } from "@/lib/liveActivity";
 import { randomDelay } from "@/lib/backoff";
 import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
+import { countingStartMs } from "@/lib/danceCatchUp";
 import {
   loadLastFix,
   loadVenueMemory,
   pickFix,
+  saveDeparture,
   saveLastFix,
   saveVenueMemory,
   stillAtVenue,
@@ -46,6 +48,8 @@ interface DanceContextProps {
   steps: number;
   totalSessionSteps: number;
   isTracking: boolean;
+  /** Desde cuándo cuentan tus pasos en la fiesta (tu llegada, ms epoch); null sin fiesta. Lo usa la Live Activity. */
+  countingStartMs: number | null;
   forceStartNative?: () => void;
   simulateSteps?: () => void;
   refreshLiveStatus?: () => Promise<void>;
@@ -58,6 +62,7 @@ const DanceContext = createContext<DanceContextProps>({
   steps: 0,
   totalSessionSteps: 0,
   isTracking: false,
+  countingStartMs: null,
 });
 
 export function DanceProvider({ children }: { children: React.ReactNode }) {
@@ -65,11 +70,13 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
   const [liveEvent, setLiveEvent] = useState<LiveEvent | null>(null);
   const [isAtVenue, setIsAtVenue] = useState(false);
   const [attendanceConfirmed, setAttendanceConfirmed] = useState(false);
+  const [countingStart, setCountingStart] = useState<number | null>(null);
   const { mutate: loadLiveStatus } = useMutation(fetchLiveStatus);
 
   const {
     startDanceSession,
     stopDanceSession,
+    catchUpAndStop,
     isTracking,
     steps,
     totalSessionSteps,
@@ -134,7 +141,9 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           setLiveEvent(null);
           setIsAtVenue(false);
           setAttendanceConfirmed(false);
+          setCountingStart(null);
           saveVenueMemory(null);
+          saveDeparture(null);
           stopDanceSession();
           void stopLiveActivity();
           return;
@@ -158,15 +167,24 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           saveVenueMemory(null);
         }
 
+        // Los pasos cuentan desde tu llegada (arrivedAt), no desde el inicio. Backend viejo: desde el inicio.
+        const countFrom = countingStartMs(startMs, status.arrivedAt);
         setLiveEvent(ev);
         setIsAtVenue(atVenue);
         setAttendanceConfirmed(Boolean(status?.attendanceConfirmed) || atVenue);
+        setCountingStart(countFrom);
 
         if (atVenue) {
           debugLog(
             "DANCE_CONTEXT: ¡Usuario en la ubicación del evento! Activando startDanceSession...",
           );
-          startDanceSession(ev, existingSteps, picked ? { lat: picked.fix.lat, lng: picked.fix.lng } : undefined);
+          // De vuelta en el lugar: si después se va, se toma una salida nueva.
+          saveDeparture(null);
+          startDanceSession(ev, existingSteps, picked ? { lat: picked.fix.lat, lng: picked.fix.lng } : undefined, countFrom);
+        } else if (status.arrivedAt) {
+          // Ya habías llegado y ahora estás afuera: una puesta al día con lo que contó el teléfono mientras la app
+          // estaba frenada o cerrada, y se corta el conteo (src/lib/danceCatchUp.ts).
+          void catchUpAndStop(ev, { countingStartMs: countFrom, serverSteps: status.userSteps || 0 });
         } else {
           stopDanceSession();
         }
@@ -177,7 +195,9 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         setLiveEvent(null);
         setIsAtVenue(false);
         setAttendanceConfirmed(false);
+        setCountingStart(null);
         saveVenueMemory(null);
+        saveDeparture(null);
         stopDanceSession();
         void stopLiveActivity();
       }
@@ -185,7 +205,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       console.error("DANCE_CONTEXT: Error crítico chequeando estado:", error);
       // Preservar el estado anterior en caso de fallo transitorio de red/GPS
     }
-  }, [user, startDanceSession, stopDanceSession, loadLiveStatus]);
+  }, [user, startDanceSession, stopDanceSession, catchUpAndStop, loadLiveStatus]);
 
   // Para decidir, sin re-crear el timer, si hay que seguir chequeando en segundo plano.
   const liveEventRef = React.useRef(liveEvent);
@@ -267,11 +287,12 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       steps,
       totalSessionSteps,
       isTracking,
+      countingStartMs: countingStart,
       forceStartNative,
       simulateSteps,
       refreshLiveStatus: checkLiveStatus,
     }),
-    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, forceStartNative, simulateSteps, checkLiveStatus],
+    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, forceStartNative, simulateSteps, checkLiveStatus],
   );
 
   return (

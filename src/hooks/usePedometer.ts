@@ -51,6 +51,80 @@ interface NativePedometerPlugin {
 
 export const NativePedometer = registerPlugin<NativePedometerPlugin>('NativePedometer');
 
+/**
+ * Pasos que contó el teléfono entre `start` y `end`: CMPedometer (iOS, el coprocesador de movimiento) y HealthKit /
+ * Health Connect (respaldo: reloj, o Android). Se usa para el conteo en vivo y para la puesta al día al reabrir la app
+ * (src/lib/danceCatchUp.ts). En la web no hay sensor: 0.
+ */
+async function readSensorSteps(start: Date, end: Date): Promise<{ cmPedometerSteps: number; healthKitSteps: number }> {
+  let healthKitSteps = 0;
+  let cmPedometerSteps = 0;
+  if (!Capacitor.isNativePlatform() || end.getTime() <= start.getTime()) {
+    return { cmPedometerSteps, healthKitSteps };
+  }
+
+  // 1. CMPedometer (CoreMotion, iOS). Guarda unos 7 días de historial.
+  try {
+    const cmRes = await NativePedometer.querySteps({
+      startDate: start.toISOString(),
+      endDate: end.toISOString(),
+    });
+    if (cmRes.available && cmRes.steps > 0) {
+      cmPedometerSteps = Math.round(cmRes.steps);
+    }
+  } catch (cmErr) {
+    debugLog("🌉 [BRIDGE SWIFT CMPedometer]: No disponible en este dispositivo/build:", cmErr);
+  }
+
+  // 2. HealthKit / Health Connect.
+  try {
+    const { samples } = await Health.queryAggregated({
+      dataType: 'steps',
+      startDate: start.toISOString(),
+      endDate: end.toISOString(),
+      bucket: 'hour',
+      aggregation: 'sum',
+    });
+    for (const sample of samples) {
+      if (sample.value) healthKitSteps += Math.round(sample.value);
+    }
+
+    if (healthKitSteps === 0) {
+      try {
+        const rawRes = await Health.readSamples({
+          dataType: 'steps',
+          startDate: start.toISOString(),
+          endDate: end.toISOString(),
+          limit: 500,
+          ascending: true,
+        });
+        // Las muestras que cruzan el inicio o el fin se cuentan en proporción a la parte que cae adentro.
+        const fromMs = start.getTime();
+        const toMs = end.getTime();
+        let proratedTotal = 0;
+        for (const sample of rawRes.samples || []) {
+          if (!sample.value || sample.value <= 0) continue;
+          const sStart = new Date(sample.startDate).getTime();
+          const sEnd = new Date(sample.endDate).getTime();
+          if (sEnd <= sStart) {
+            if (sStart >= fromMs && sStart <= toMs) proratedTotal += sample.value;
+            continue;
+          }
+          const overlap = Math.min(sEnd, toMs) - Math.max(sStart, fromMs);
+          if (overlap > 0) proratedTotal += sample.value * Math.min(1, overlap / (sEnd - sStart));
+        }
+        healthKitSteps = Math.round(proratedTotal);
+      } catch {
+        // Ignorar si readSamples falla
+      }
+    }
+  } catch (e) {
+    console.error("USE_PEDOMETER: Error leyendo HealthKit:", e);
+  }
+
+  return { cmPedometerSteps, healthKitSteps };
+}
+
 export function usePedometer() {
   const [steps, setSteps] = useState(0);
   const [isTracking, setIsTracking] = useState(false);
@@ -88,7 +162,7 @@ export function usePedometer() {
     const now = new Date();
     const startTime = sessionStartTimeRef.current;
 
-    // Solo tomar pasos a partir de la hora real de inicio del evento (-03:00)
+    // Solo se cuentan pasos desde el inicio de la sesión: tu llegada a la fiesta (o su inicio si llegaste antes).
     if (now.getTime() < startTime.getTime()) {
       return 0;
     }
@@ -99,71 +173,7 @@ export function usePedometer() {
       return pendingStepsRef.current;
     }
 
-    let healthKitSteps = 0;
-    let cmPedometerSteps = 0;
-
-    // 1. Consultar CMPedometer (CoreMotion en tiempo real desde el coprocesador del iPhone)
-    try {
-      const cmRes = await NativePedometer.querySteps({
-        startDate: startTime.toISOString(),
-        endDate: now.toISOString(),
-      });
-      if (cmRes.available && cmRes.steps > 0) {
-        cmPedometerSteps = Math.round(cmRes.steps);
-      }
-    } catch (cmErr) {
-      debugLog(
-        "🌉 [BRIDGE SWIFT CMPedometer]: No disponible en este dispositivo/build:",
-        cmErr,
-      );
-    }
-
-    // 2. Consultar HealthKit (respaldo para Apple Watch / Android Health Connect)
-    try {
-      const { samples } = await Health.queryAggregated({
-        dataType: 'steps',
-        startDate: startTime.toISOString(),
-        endDate: now.toISOString(),
-        bucket: 'hour',
-        aggregation: 'sum',
-      });
-
-      for (const sample of samples) {
-        if (sample.value) {
-          healthKitSteps += Math.round(sample.value);
-        }
-      }
-
-      if (healthKitSteps === 0) {
-        try {
-          const rawRes = await Health.readSamples({
-            dataType: 'steps',
-            startDate: startTime.toISOString(),
-            endDate: now.toISOString(),
-            limit: 500,
-            ascending: true,
-          });
-          let proratedTotal = 0;
-          const eventStartMs = startTime.getTime();
-          for (const s of rawRes.samples || []) {
-            if (!s.value || s.value <= 0) continue;
-            const sStart = new Date(s.startDate).getTime();
-            const sEnd = new Date(s.endDate).getTime();
-            if (sStart >= eventStartMs) {
-              proratedTotal += s.value;
-            } else if (sEnd > eventStartMs && sEnd > sStart) {
-              const overlapRatio = (sEnd - eventStartMs) / (sEnd - sStart);
-              proratedTotal += s.value * Math.min(1, Math.max(0, overlapRatio));
-            }
-          }
-          healthKitSteps = Math.round(proratedTotal);
-        } catch {
-          // Ignorar si readSamples falla
-        }
-      }
-    } catch (e) {
-      console.error("USE_PEDOMETER: Error leyendo HealthKit:", e);
-    }
+    const { cmPedometerSteps, healthKitSteps } = await readSensorSteps(startTime, now);
 
     debugLog("🌉 [BRIDGE SWIFT CMPedometer vs HealthKit]:", {
       cmPedometerSteps,
@@ -181,6 +191,21 @@ export function usePedometer() {
 
     return pendingStepsRef.current;
   }, [applySensorTotal]);
+
+  /**
+   * Pasos que contó el teléfono entre `start` y `end` (el mayor entre CMPedometer y HealthKit / Health Connect), sin
+   * tocar el conteo en vivo. Para la puesta al día al reabrir la app ya afuera de la fiesta.
+   */
+  const querySensorTotal = useCallback(async (start: Date, end: Date): Promise<number> => {
+    const { cmPedometerSteps, healthKitSteps } = await readSensorSteps(start, end);
+    debugLog("🌉 [PUESTA AL DÍA] pasos del sensor:", {
+      cmPedometerSteps,
+      healthKitSteps,
+      startDate: start.toISOString(),
+      endDate: end.toISOString(),
+    });
+    return Math.max(cmPedometerSteps, healthKitSteps);
+  }, []);
 
   const startTracking = useCallback(async (eventStartTime?: Date, initialSyncedSteps = 0) => {
     if (pollIntervalRef.current) {
@@ -292,6 +317,7 @@ export function usePedometer() {
     stopTracking,
     setSteps: updatePendingSteps,
     pollHealthSteps,
+    querySensorTotal,
     pendingStepsRef,
   };
 }
