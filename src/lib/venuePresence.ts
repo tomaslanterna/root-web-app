@@ -44,6 +44,7 @@ export const DEFAULT_GEOFENCE_METERS = 300;
 const FIX_KEY = "root.dance.lastFix";
 const VENUE_KEY = "root.dance.venue";
 const DEPARTURE_KEY = "root.dance.departure";
+const ARRIVAL_KEY = "root.dance.arrival";
 
 export function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
@@ -140,3 +141,20 @@ const isDeparture = (value: unknown): value is StoredDeparture =>
 
 export const loadDeparture = () => read(DEPARTURE_KEY, isDeparture);
 export const saveDeparture = (departure: StoredDeparture | null) => write(DEPARTURE_KEY, departure);
+
+/** Tu llegada estimada con el historial de movimiento (ver src/lib/arrivalEstimate.ts), por fiesta. */
+export interface StoredArrival {
+  eventId: string;
+  arrivedAtMs: number;
+  countingStartMs: number;
+}
+
+const isArrival = (value: unknown): value is StoredArrival =>
+  !!value &&
+  typeof value === "object" &&
+  typeof (value as StoredArrival).eventId === "string" &&
+  typeof (value as StoredArrival).arrivedAtMs === "number" &&
+  typeof (value as StoredArrival).countingStartMs === "number";
+
+export const loadArrival = () => read(ARRIVAL_KEY, isArrival);
+export const saveArrival = (arrival: StoredArrival | null) => write(ARRIVAL_KEY, arrival);

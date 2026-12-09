@@ -22,6 +22,11 @@ export interface LiveStatus {
    * null si todavía no llegaste. Viene también estando afuera, para ponerse al día al reabrir la app.
    */
   arrivedAt?: string | null;
+  /**
+   * Desde cuándo acepta tus pasos el backend (RFC 3339): 60 min antes de `arrivedAt`, nunca antes del inicio de la
+   * fiesta. La app cuenta desde acá o, en iOS, desde el fin del último tramo en vehículo si cae en esa ventana.
+   */
+  countFrom?: string | null;
 }
 export async function getLiveStatus(lat: number, lng: number): Promise<LiveStatus> {
   const { data } = await api.get<LiveStatus>("/v1/events/live-status", { params: { lat, lng } });

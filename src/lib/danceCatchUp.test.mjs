@@ -20,15 +20,45 @@ const arrivedAt = "2026-12-06T23:51:57Z";
 const arrival = Date.parse(arrivedAt);
 const min = 60_000;
 
-test("los pasos cuentan desde la llegada, no desde el inicio de la fiesta", () => {
-  assert.equal(c.countingStartMs(eventStart, arrivedAt), arrival);
-  // Llegó antes de que empiece (o el backend la confirmó antes): desde el inicio.
-  assert.equal(c.countingStartMs(eventStart, "2026-12-06T18:30:00Z"), eventStart);
+test("la ventana de la llegada: hasta 60 min antes de la confirmación, nunca antes del inicio", () => {
+  // Backend nuevo: manda countFrom (la llegada − 60 min, o el inicio de una sesión que ya existía).
+  assert.deepEqual(
+    { ...c.countingWindow(eventStart, arrivedAt, "2026-12-06T22:51:57Z") },
+    { fromMs: arrival - 60 * min, arrivedAtMs: arrival },
+  );
+  // Backend de la primera versión (sin countFrom): la app calcula la misma ventana.
+  assert.deepEqual({ ...c.countingWindow(eventStart, arrivedAt, undefined) }, { fromMs: arrival - 60 * min, arrivedAtMs: arrival });
+  // Llegó a los 20 min de empezar: la ventana no arranca antes del inicio.
+  const early = eventStart + 20 * min;
+  assert.equal(c.countingWindow(eventStart, new Date(early).toISOString(), null).fromMs, eventStart);
   // Backend viejo o todavía no llegó: desde el inicio, como antes.
   for (const missing of [undefined, null, "", "no es una fecha", 42]) {
-    assert.equal(c.countingStartMs(eventStart, missing), eventStart);
+    assert.deepEqual({ ...c.countingWindow(eventStart, missing, missing) }, { fromMs: eventStart, arrivedAtMs: null });
   }
-  assert.equal(c.countingStartMs(Number.NaN, arrivedAt), arrival);
+});
+
+test("iOS cuenta desde que te bajaste del vehículo, siempre dentro de la ventana", () => {
+  const window = { fromMs: arrival - 60 * min, arrivedAtMs: arrival };
+  // Se bajó del Uber 25 min antes de abrir la app: cuenta desde ahí.
+  assert.equal(c.pickCountingStart(window, arrival - 25 * min), arrival - 25 * min);
+  // El viaje terminó antes de la ventana: la ventana entera (tope de 60 min).
+  assert.equal(c.pickCountingStart(window, arrival - 3 * 60 * min), window.fromMs);
+  // Seguía en el vehículo al abrir la app: desde la llegada.
+  assert.equal(c.pickCountingStart(window, arrival + 5 * min), arrival);
+  // Sin vehículo (llegó caminando), Android o web: la ventana entera.
+  for (const none of [null, undefined, Number.NaN]) assert.equal(c.pickCountingStart(window, none), window.fromMs);
+  // Sin llegada: desde el inicio.
+  assert.equal(c.pickCountingStart({ fromMs: eventStart, arrivedAtMs: null }, arrival), eventStart);
+});
+
+test("la estimación guardada se reusa solo para la misma fiesta y la misma llegada", () => {
+  const window = { fromMs: arrival - 60 * min, arrivedAtMs: arrival };
+  const stored = { eventId: "party", arrivedAtMs: arrival, countingStartMs: arrival - 25 * min };
+  assert.equal(c.reuseEstimate(stored, "party", window), arrival - 25 * min);
+  assert.equal(c.reuseEstimate(stored, "otra", window), null);
+  assert.equal(c.reuseEstimate({ ...stored, arrivedAtMs: arrival - min }, "party", window), null);
+  assert.equal(c.reuseEstimate({ ...stored, countingStartMs: arrival - 90 * min }, "party", window), null);
+  assert.equal(c.reuseEstimate(null, "party", window), null);
 });
 
 test("la primera vez que te ve afuera fija la salida y pide ponerse al día", () => {

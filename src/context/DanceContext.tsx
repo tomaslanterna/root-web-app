@@ -11,11 +11,13 @@ import { useDanceSync, parseEventRealDate } from "@/hooks/useDanceSync";
 import { stopLiveActivity } from "@/lib/liveActivity";
 import { randomDelay } from "@/lib/backoff";
 import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
-import { countingStartMs } from "@/lib/danceCatchUp";
+import { countingWindow } from "@/lib/danceCatchUp";
+import { resolveCountingStart } from "@/lib/arrivalEstimate";
 import {
   loadLastFix,
   loadVenueMemory,
   pickFix,
+  saveArrival,
   saveDeparture,
   saveLastFix,
   saveVenueMemory,
@@ -144,6 +146,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           setCountingStart(null);
           saveVenueMemory(null);
           saveDeparture(null);
+          saveArrival(null);
           stopDanceSession();
           void stopLiveActivity();
           return;
@@ -167,8 +170,9 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           saveVenueMemory(null);
         }
 
-        // Los pasos cuentan desde tu llegada (arrivedAt), no desde el inicio. Backend viejo: desde el inicio.
-        const countFrom = countingStartMs(startMs, status.arrivedAt);
+        // Los pasos cuentan desde tu llegada, no desde el inicio: hasta 60 min antes de la confirmación (countFrom),
+        // afinado en iOS con el historial de movimiento (src/lib/arrivalEstimate.ts). Backend viejo: desde el inicio.
+        const countFrom = await resolveCountingStart(ev.id, countingWindow(startMs, status.arrivedAt, status.countFrom));
         setLiveEvent(ev);
         setIsAtVenue(atVenue);
         setAttendanceConfirmed(Boolean(status?.attendanceConfirmed) || atVenue);
@@ -198,6 +202,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         setCountingStart(null);
         saveVenueMemory(null);
         saveDeparture(null);
+        saveArrival(null);
         stopDanceSession();
         void stopLiveActivity();
       }

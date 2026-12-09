@@ -39,6 +39,8 @@ interface NativePedometerPlugin {
   checkMotionPermission(): Promise<{ available: boolean; status: number }>;
   requestMotionPermission(): Promise<{ available: boolean; status: number }>;
   openAppSettings(): Promise<{ opened: boolean }>;
+  /** Fin del último tramo en vehículo (historial de movimiento de iOS). Solo en builds de iOS que lo traen. */
+  queryLastVehicleEnd(options: { startDate: string; endDate: string }): Promise<{ available: boolean; vehicleEndDate?: string }>;
   addListener(
     eventName: 'pedometerUpdate',
     listenerFunc: (data: { steps: number; distanceMeters: number; startDate: string; endDate: string }) => void,
