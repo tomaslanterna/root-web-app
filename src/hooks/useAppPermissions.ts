@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useMutation } from "@/hooks/useMutation";
 import { watchAppVisibility } from "@/lib/appVisibility";
 import {
+  PERMISSIONS_CHANGED,
   canFixPermission,
   checkAppPermissions,
   markPermissionsPrompted,
@@ -13,15 +14,13 @@ import {
   supportsAppPermissions,
 } from "@/lib/nativePermissions";
 import {
+  holdPartyPermissionRequests,
   missingPermissions,
   pendingPermissions,
   shouldShowPermissionsPrompt,
   type AppPermissionKind,
   type AppPermissions,
 } from "@/lib/permissionsPrompt";
-
-/** Avisa a las otras instancias (la hoja y el banner de la fiesta) que algo cambió. */
-const PERMISSIONS_CHANGED = "root:permissions-changed";
 
 /**
  * Estado de los permisos de la fiesta (ubicación, actividad física, salud) en la app nativa. Se vuelve a consultar al
@@ -89,6 +88,8 @@ export function useAppPermissions(enabled = true) {
     permissions,
     showPrompt: enabled && shouldShowPermissionsPrompt(permissions, prompted),
     missing: missingPermissions(permissions, prompted),
+    /** La hoja del primer inicio sigue sin responderse (o todavía no se sabe): la fiesta no pide permisos. */
+    holdPartyRequests: holdPartyPermissionRequests(permissions, prompted, enabled && supportsAppPermissions()),
     isRequesting,
     requestPending,
     fixPermission,

@@ -122,3 +122,44 @@ test("healthName: Health Connect en Android, Salud en iOS", () => {
   assert.equal(healthName("android"), "Health Connect");
   assert.equal(healthName("ios"), "Salud");
 });
+
+test("holdPartyPermissionRequests: con la hoja sin responder la fiesta no pide permisos", () => {
+  const { holdPartyPermissionRequests } = load();
+  // Fuera de la app nativa nunca se espera.
+  assert.equal(holdPartyPermissionRequests(all("prompt"), false, false), false);
+  assert.equal(holdPartyPermissionRequests(null, false, false), false);
+  // Todavía no se consultó el estado: se espera.
+  assert.equal(holdPartyPermissionRequests(null, true, true), true);
+  // La hoja tiene que salir (falta responder alguno y no se mostró): se espera a "Continuar".
+  assert.equal(holdPartyPermissionRequests({ location: "granted", motion: "prompt", health: "prompt" }, false, true), true);
+  // Ya se pasó por la hoja, o no falta nada: la fiesta sigue como siempre.
+  assert.equal(holdPartyPermissionRequests(all("prompt"), true, true), false);
+  assert.equal(holdPartyPermissionRequests(all("granted"), false, true), false);
+  assert.equal(holdPartyPermissionRequests({ location: "denied", motion: "unavailable", health: "install" }, false, true), false);
+});
+
+// Con la hoja abierta solo se consulta el estado: pedir (o consultar el podómetro, que en iOS saca el diálogo de
+// Motion) queda para "Continuar".
+function functionBody(source, signature) {
+  const start = source.indexOf(signature);
+  assert.notEqual(start, -1, `no se encontró ${signature}`);
+  let depth = 0;
+  for (let i = source.indexOf("{", start); i < source.length; i += 1) {
+    if (source[i] === "{") depth += 1;
+    if (source[i] === "}") depth -= 1;
+    if (depth === 0) return source.slice(start, i + 1);
+  }
+  throw new Error(`sin cierre: ${signature}`);
+}
+
+test("el chequeo de permisos es pasivo (JS y nativo iOS)", () => {
+  const js = fs.readFileSync(new URL("./nativePermissions.ts", import.meta.url), "utf8");
+  for (const signature of ["async function locationState", "async function motionState", "async function healthState"]) {
+    assert.doesNotMatch(functionBody(js, signature), /request/i, signature);
+  }
+  const swift = fs.readFileSync(new URL("../../ios/App/App/SceneDelegate.swift", import.meta.url), "utf8");
+  assert.doesNotMatch(
+    functionBody(swift, "@objc func checkMotionPermission"),
+    /queryPedometerData|startUpdates|requestMotionPermission/,
+  );
+});

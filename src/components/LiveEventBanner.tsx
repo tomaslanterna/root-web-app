@@ -67,6 +67,7 @@ export function LiveEventBanner({
 
   // Permisos de la fiesta negados: aviso debajo del banner.
   const permissionsState = useAppPermissions(!forcedMode);
+  const { holdPartyRequests } = permissionsState;
 
   const [mounted, setMounted] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -123,6 +124,9 @@ export function LiveEventBanner({
       void stopLiveActivity();
       return;
     }
+    // Con la hoja de permisos del primer inicio abierta no se sincroniza: en iOS la Live Activity consulta el
+    // podómetro (diálogo de Motion) y en Android pide ACTIVITY_RECOGNITION. Arranca apenas se responde la hoja.
+    if (holdPartyRequests) return;
 
     void syncLiveActivity({
       eventId: liveEvent.id,
@@ -150,6 +154,7 @@ export function LiveEventBanner({
     eventStartMsForEffect,
     eventEndMsForEffect,
     forcedMode,
+    holdPartyRequests,
   ]);
 
   if (!liveEvent) return null;

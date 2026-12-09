@@ -8,6 +8,7 @@ import type { LiveEvent } from "@/services/presence";
 import { useMutation } from "./useMutation";
 import { isClearlyOutside } from "@/lib/venuePresence";
 import { watchAppVisibility } from "@/lib/appVisibility";
+import { isPermissionsPromptPending } from "@/lib/nativePermissions";
 
 /**
  * Convierte la fecha del evento guardada en la DB a su instante real en -03:00.
@@ -201,14 +202,19 @@ export function useDanceSync() {
 
       const eventStart = parseEventRealDate(event.date);
 
-      // Asegurar que la dance_session quede creada en el backend para este usuario y evento
-      if (event?.id && !initializedEventsRef.current.has(event.id)) {
-        initializedEventsRef.current.add(event.id);
-        void syncToBackend(event, 0, true);
-      }
-
       const checkAndToggleTracking = async () => {
         try {
+          // Hoja de permisos del primer inicio sin responder: no se arranca nada que pida permisos (podómetro → Motion
+          // en iOS, Salud de respaldo, ubicación al crear la sesión). Se reintenta en la próxima vuelta (30 s); los
+          // pasos no se pierden porque el podómetro y Salud se consultan desde el inicio del evento.
+          if (await isPermissionsPromptPending()) return;
+
+          // Asegurar que la dance_session quede creada en el backend para este usuario y evento
+          if (event?.id && !initializedEventsRef.current.has(event.id)) {
+            initializedEventsRef.current.add(event.id);
+            void syncToBackend(event, 0, true);
+          }
+
           const now = new Date();
 
           // Usar endDate real (-03:00) si existe y es posterior al inicio, de lo contrario +12 horas
