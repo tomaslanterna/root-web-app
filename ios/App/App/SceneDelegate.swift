@@ -15,7 +15,8 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "stopLiveActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "checkMotionPermission", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestMotionPermission", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openAppSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "queryLastVehicleEnd", returnType: CAPPluginReturnPromise)
     ]
 
     override public func load() {
@@ -26,6 +27,7 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private let pedometer = CMPedometer()
+    private let activityManager = CMMotionActivityManager()
     private var nativeWidgetStepTimer: Timer?
     private var cachedThumbnailUrl: String?
     private var cachedThumbnailBase64: String?
@@ -296,6 +298,52 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
             DispatchQueue.main.async {
                 call.resolve(["available": true, "status": CMPedometer.authorizationStatus().rawValue])
             }
+        }
+    }
+
+    /// Historial de movimiento de iOS (Motion & Fitness, el mismo permiso que el podómetro; iOS guarda 7 días): a qué
+    /// hora terminó el último tramo en vehículo (auto, Uber, ómnibus) entre startDate y endDate. La app lo usa para
+    /// estimar tu llegada a la fiesta cuando abriste root recién adentro (src/lib/danceArrival.ts). El tramo termina
+    /// con la primera actividad a pie o quieta fuera del vehículo; si al final seguías en el vehículo, termina en
+    /// endDate. Sin tramos en vehículo no manda `vehicleEndDate`. No usa ubicación.
+    @objc func queryLastVehicleEnd(_ call: CAPPluginCall) {
+        guard CMMotionActivityManager.isActivityAvailable() else {
+            call.resolve(["available": false])
+            return
+        }
+        guard let startDate = parseISO(call.getString("startDate")),
+              let endDate = parseISO(call.getString("endDate")),
+              startDate < endDate else {
+            call.reject("startDate y endDate son obligatorios y startDate tiene que ser anterior")
+            return
+        }
+        activityManager.queryActivityStarting(from: startDate, to: endDate, to: OperationQueue.main) { [weak self] activities, error in
+            if let error = error {
+                call.reject(error.localizedDescription, nil, error)
+                return
+            }
+            var inVehicle = false
+            var lastVehicleEnd: Date?
+            for activity in activities ?? [] {
+                guard activity.confidence != .low else { continue }
+                if activity.automotive {
+                    inVehicle = true
+                } else if inVehicle && (activity.walking || activity.running || activity.stationary || activity.cycling) {
+                    inVehicle = false
+                    lastVehicleEnd = activity.startDate
+                }
+            }
+            if inVehicle {
+                lastVehicleEnd = endDate
+            }
+            var result: [String: Any] = [
+                "available": true,
+                "authStatus": CMMotionActivityManager.authorizationStatus().rawValue
+            ]
+            if let end = lastVehicleEnd, let iso = self?.isoFormatter.string(from: end) {
+                result["vehicleEndDate"] = iso
+            }
+            call.resolve(result)
         }
     }
 
