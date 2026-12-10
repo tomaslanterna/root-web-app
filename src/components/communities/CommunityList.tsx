@@ -1,13 +1,15 @@
+import type { ReactNode } from "react";
 import { CommunityCard } from "./CommunityCard";
 import type { Community } from "@/types/communities";
 
 interface CommunityListProps {
   communities: Community[];
   isLoading?: boolean;
-  emptyMessage?: string;
+  /** Lo que se muestra cuando no hay ninguna. */
+  empty: ReactNode;
 }
 
-export function CommunityList({ communities, isLoading, emptyMessage = "No hay comunidades disponibles en tu zona" }: CommunityListProps) {
+export function CommunityList({ communities, isLoading, empty }: CommunityListProps) {
   if (isLoading) {
     return (
       <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3 md:gap-5">
@@ -19,7 +21,7 @@ export function CommunityList({ communities, isLoading, emptyMessage = "No hay c
   }
 
   if (communities.length === 0) {
-    return <p className="m-0 py-8 text-center text-[15px] text-ink-2">{emptyMessage}</p>;
+    return <>{empty}</>;
   }
 
   return (

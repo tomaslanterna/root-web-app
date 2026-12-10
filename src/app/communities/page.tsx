@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import type { AxiosError } from "axios";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Users, X } from "lucide-react";
+import { CommunitiesEmptyState } from "@/components/communities/CommunitiesEmptyState";
 import { CommunityList } from "@/components/communities/CommunityList";
 import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
 import { Button } from "@/components/ui/Button";
@@ -40,8 +41,12 @@ export default function CommunitiesPage() {
   const [showCreate, setShowCreate] = useState(false);
   const createSheet = useSheetDragToClose(() => setShowCreate(false));
   const [form, setForm] = useState<CreateCommunityInput>(emptyCommunity);
-  const { communities, meta, load, isLoading, error } = useCommunityDirectory();
+  const { communities, meta, loadedScope, load, isLoading, error } = useCommunityDirectory();
   const canCreate = CREATOR_ROLES.includes(user?.role?.toUpperCase() ?? "");
+
+  // Sin la respuesta de esta pestaña se muestra el esqueleto: si no, el estado vacío aparecía un instante al entrar.
+  const isPending = loadedScope !== scope || (isLoading && communities.length === 0);
+  const isEmpty = !error && !isPending && communities.length === 0;
 
   useEffect(() => {
     if (!user) return;
@@ -85,9 +90,10 @@ export default function CommunitiesPage() {
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 pt-5 md:px-8">
-        {/* Banner para crear comunidad idéntico al de /match (solo RRPP y ADMIN) */}
-        {canCreate && (
+      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 pt-5 md:px-8">
+        {/* Banner para crear comunidad idéntico al de /match (solo RRPP y ADMIN). Si no hay ninguna, el botón está en
+            el estado vacío. */}
+        {canCreate && !(isEmpty && scope === "explore") && (
           <div className="px-3.5 py-3 rounded-2xl bg-black text-white border-[1.5px] border-white grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
             <span className="font-display text-base whitespace-nowrap">Armá tu comunidad</span>
             <button
@@ -113,7 +119,7 @@ export default function CommunitiesPage() {
               </button>
             ))}
           </div>
-          {!isLoading && !error && <span className="label-mono mb-3 shrink-0 text-ink-3">{meta.total} {meta.total === 1 ? "comunidad" : "comunidades"}</span>}
+          {!isPending && !error && meta.total > 0 && <span className="label-mono mb-3 shrink-0 text-ink-3">{meta.total} {meta.total === 1 ? "comunidad" : "comunidades"}</span>}
         </div>
 
         {error && communities.length === 0 ? (
@@ -122,7 +128,12 @@ export default function CommunitiesPage() {
             <Button variant="secondary" size="sm" className="mt-4" onClick={() => void load(directoryFilters).catch(() => undefined)}>Reintentar</Button>
           </section>
         ) : (
-          <CommunityList key={scope} communities={communities} isLoading={isLoading && communities.length === 0} emptyMessage={scope === "mine" ? "Todavía no te sumaste a ninguna comunidad." : "Todavía no hay comunidades para descubrir."} />
+          <CommunityList
+            key={scope}
+            communities={communities}
+            isLoading={isPending}
+            empty={<CommunitiesEmptyState scope={scope} canCreate={canCreate} onCreate={handleOpenCreate} onExplore={() => setScope("explore")} />}
+          />
         )}
 
         {meta.hasMore && (

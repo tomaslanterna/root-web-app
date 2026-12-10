@@ -61,6 +61,8 @@ export function useCommunityDirectory() {
   const sequence = useRef(0);
   const [communities, setCommunities] = useState<Community[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>(EMPTY_META);
+  /** Pestaña de la última respuesta: distingue "no hay comunidades" de "todavía no llegó la lista". */
+  const [loadedScope, setLoadedScope] = useState<CommunityFilters["scope"] | null>(null);
 
   const mutation = useMutation<CommunitiesResponse, DirectoryRequest>(
     ({ filters }) => getCommunities(filters),
@@ -71,6 +73,7 @@ export function useCommunityDirectory() {
           variables.append ? [...current, ...response.data] : response.data,
         );
         setMeta(response.meta ?? { ...EMPTY_META, total: response.data?.length ?? 0 });
+        setLoadedScope(variables.filters.scope);
       },
     },
   );
@@ -88,6 +91,7 @@ export function useCommunityDirectory() {
   return {
     communities,
     meta,
+    loadedScope,
     load,
     isLoading: mutation.isLoading,
     error: mutation.error,
