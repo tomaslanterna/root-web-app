@@ -780,3 +780,11 @@ input[type="search"]::-webkit-search-decoration {
 @media (prefers-reduced-motion: reduce) {
   .avatar-peek, .avatar-peek__photo { animation: none; }
 }
+
+/* Pantallas de alto fijo (el chat): la página entera no rebota ni se arrastra en iOS. Sin esto, con un chat
+   vacío (nada que scrollear adentro) el gesto movía toda la pantalla para abajo. El área de mensajes
+   scrollea sola, con overscroll-contain. */
+html:has([data-fixed-screen]),
+html:has([data-fixed-screen]) body {
+  overscroll-behavior: none;
+}
