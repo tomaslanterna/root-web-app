@@ -16,16 +16,17 @@ export function EventDetailSkeleton({ className }: EventDetailSkeletonProps) {
       )}
     >
       <div className="w-full max-w-3xl mx-auto md:px-8 md:pt-6">
-        {/* Póster con acciones flotantes */}
-        <div className="relative aspect-[4/5] sm:aspect-[16/10] w-full rounded-b-2xl md:rounded-card overflow-hidden bg-surface-2 border border-line">
-          <div className="absolute top-[calc(1rem+var(--root-safe-top))] md:top-4 inset-x-4 md:inset-x-6 flex justify-between pointer-events-none">
-            <div className="size-11 rounded-full bg-bg/80 border border-line" />
-            <div className="size-11 rounded-full bg-bg/80 border border-line" />
+        {/* Póster, debajo de la barra de estado y de los botones (mismo lugar que EventFlyerHero) */}
+        <div className="relative px-4 pt-[calc(60px+var(--root-safe-top))] pb-5 md:px-0 md:pt-5">
+          <div className="absolute top-[calc(0.5rem+var(--root-safe-top))] inset-x-4 flex justify-between pointer-events-none md:hidden">
+            <div className="size-11 rounded-full bg-surface-2 border border-line" />
+            <div className="size-11 rounded-full bg-surface-2 border border-line" />
           </div>
+          <div className="mx-auto aspect-[4/5] w-full md:w-[416px] rounded-card bg-surface-2" />
         </div>
 
         {/* Info principal del evento */}
-        <div className="px-4 md:px-0 pt-5 flex flex-col gap-4">
+        <div className="px-4 md:px-0 pt-3 md:pt-6 flex flex-col gap-4">
           {/* Badge de género / categoría */}
           <div className="h-6 w-24 rounded-full bg-surface-2" />
 

@@ -2,7 +2,6 @@
 
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import {
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { FollowedAttendeesModal } from "@/components/events/FollowedAttendeesModal";
+import { EventFlyerCard, EventFlyerHero } from "@/components/events/EventFlyer";
 import { EventDetailSkeleton } from "@/components/events/EventDetailSkeleton";
 import { EventLiveRankingCard } from "@/components/events/EventLiveRankingModal";
 import { EventRRPPsSection } from "@/components/events/EventRRPPsSection";
@@ -38,6 +38,7 @@ import { AdmittingPill } from "@/components/match/TempCrewCards";
 import type { TempCrewEventRef } from "@/types/tempCrews";
 import { AFTERS_ANCHOR, EventAftersSection } from "@/components/afters/EventAftersSection";
 import { useCanonicalEventUrl } from "@/hooks/useEventId";
+import { useFlyerRatio } from "@/hooks/useFlyerRatio";
 import { appUrl, shareLink } from "@/lib/share";
 import { eventPath } from "@/lib/eventPath";
 
@@ -186,6 +187,10 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
     return (event.artists && event.artists.length > 0) || (event.lineup && event.lineup.length > 0);
   }, [event]);
 
+  const banner = event ? event.cinematicBannerUrl?.trim() || fallbackBanner : null;
+  const flyer = useFlyerRatio(banner);
+  const flyerFailed = bannerFailed || flyer.failed;
+
   // Hasta que llega la primera respuesta (acierte o falle) se ve el skeleton. No alcanza con `isLoading` del
   // hook: arranca en false y el efecto que dispara la carga corre después del primer render, que mostraba
   // un instante "No encontramos este evento" antes de volver al skeleton.
@@ -204,6 +209,11 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         backHref="/events"
       />
     );
+  }
+
+  // Se conoce el evento pero todavía no la forma de su flyer: un instante más de skeleton, para no saltar después.
+  if (!banner || flyer.ratio == null) {
+    return <EventDetailSkeleton />;
   }
 
   const eventDate = parseEventRealDate(event.date);
@@ -231,7 +241,6 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         ? "Gratis"
         : `$ ${event.price.toLocaleString("es-AR")}`;
 
-  const banner = event.cinematicBannerUrl?.trim() || fallbackBanner;
   // Sin ticket_url no hay dónde comprar: no se muestra la sección de entradas ni el botón.
   const hasTicketUrl = Boolean(event.ticketUrl?.trim());
   // El encabezado de Entradas muestra el precio del primer lote disponible que tenga precio (no un canje).
@@ -308,7 +317,9 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
       {/* Header fijo: volver y compartir quedan arriba mientras se hace scroll */}
       <header className="fixed inset-x-0 top-0 z-40 pointer-events-none lg:hidden">
-        <div className="mx-auto flex w-full max-w-3xl justify-between px-4 pt-[calc(1rem+var(--root-safe-top))] md:px-12 md:pt-10">
+        {/* Fondo de la barra de estado: al scrollear, el flyer pasa por detrás y no se mezcla con la hora. */}
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[var(--root-safe-top)] bg-bg" />
+        <div className="mx-auto flex w-full max-w-3xl justify-between px-4 pt-[calc(0.5rem+var(--root-safe-top))] md:px-12 md:pt-10">
           <button
             type="button"
             aria-label="Volver"
@@ -351,31 +362,22 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
       <div className="w-full max-w-3xl mx-auto md:px-8 md:pt-6 lg:max-w-none lg:px-0 lg:pt-0 lg:grid lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:gap-x-12 lg:items-start">
         {/* Escritorio: póster completo y radar fijos en el lateral izquierdo. */}
         <aside data-dsk className="hidden lg:flex flex-col gap-4 col-start-1 row-start-1 row-end-[40] self-start sticky top-28">
-          <div className="relative aspect-[4/5] rounded-hero overflow-hidden bg-surface-2 border border-line">
-            {!bannerFailed && <Image src={banner} alt={`Póster de ${event.title}`} fill sizes="420px" className="object-cover object-center" onError={() => setBannerFailed(true)} />}
-          </div>
+          <EventFlyerCard src={banner} title={event.title} ratio={flyer.ratio} failed={flyerFailed} onError={() => setBannerFailed(true)} />
           {renderRadar("event-radar-desktop", "p-4 rounded-card bg-surface border border-line flex flex-col gap-3.5")}
         </aside>
 
-        {/* Póster */}
-        <div
-          role="img"
-          aria-label={`Póster de ${event.title}`}
-          className="relative h-[470px] md:h-[520px] md:rounded-hero overflow-hidden bg-surface-2 lg:hidden"
-        >
-          {!bannerFailed && <Image
-            src={banner}
-            alt={event.title}
-            fill
-            priority
-            sizes="(max-width: 768px) 100vw, 768px"
-            className="object-cover object-center"
-            onError={() => setBannerFailed(true)}
-          />}
-        </div>
+        {/* Póster: entero y debajo de la barra de estado */}
+        <EventFlyerHero
+          src={banner}
+          title={event.title}
+          ratio={flyer.ratio}
+          failed={flyerFailed}
+          onError={() => setBannerFailed(true)}
+          className="lg:hidden"
+        />
 
         {/* Identidad */}
-        <div className="px-4 md:px-0 pt-6 flex flex-col gap-3.5 lg:col-start-2 lg:pt-0">
+        <div className="px-4 md:px-0 pt-3 md:pt-6 flex flex-col gap-3.5 lg:col-start-2 lg:pt-0">
           <div className="flex flex-wrap gap-2">
             {event.genre && (
               <span className="label-mono px-2.5 py-[7px] rounded-full bg-accent/12 text-accent">{event.genre}</span>
