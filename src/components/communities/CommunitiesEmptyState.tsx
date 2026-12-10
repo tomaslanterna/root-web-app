@@ -1,18 +1,17 @@
 import Link from "next/link";
-import { Plus, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 
 interface CommunitiesEmptyStateProps {
   /** Pestaña donde se muestra: "explore" = no hay ninguna comunidad; "mine" = no se sumó a ninguna. */
   scope: "explore" | "mine";
-  /** Los RRPP y ADMIN pueden crear la primera desde acá. */
+  /** Los RRPP y ADMIN crean la suya con el banner de arriba, así que acá no llevan botón. */
   canCreate: boolean;
-  onCreate: () => void;
   onExplore: () => void;
 }
 
 /** Comunidades sin nada para mostrar. Ocupa el alto libre de la pantalla, con el estilo de `AccountRequiredScreen`. */
-export function CommunitiesEmptyState({ scope, canCreate, onCreate, onExplore }: CommunitiesEmptyStateProps) {
+export function CommunitiesEmptyState({ scope, canCreate, onExplore }: CommunitiesEmptyStateProps) {
   const isMine = scope === "mine";
 
   return (
@@ -33,22 +32,18 @@ export function CommunitiesEmptyState({ scope, canCreate, onCreate, onExplore }:
             ? "Creá la primera y juntá a tu gente."
             : "Las crean los RRPP. Cuando haya una, la vas a ver acá."}
       </p>
-      <div className="mt-8 w-full max-w-sm">
-        {isMine ? (
-          <Button size="full" onClick={onExplore}>Descubrir comunidades</Button>
-        ) : canCreate ? (
-          <Button size="full" onClick={onCreate}>
-            <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear comunidad
-          </Button>
-        ) : (
+      {isMine ? (
+        <Button size="full" onClick={onExplore} className="mt-8 max-w-sm">Descubrir comunidades</Button>
+      ) : (
+        !canCreate && (
           <Link
             href="/events"
-            className="flex h-12 w-full items-center justify-center rounded-control border border-line-strong bg-surface-2 text-[15px] font-semibold text-ink transition-[background-color,transform] duration-200 ease-out hover:bg-[#23272D] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="mt-8 flex h-12 max-w-sm w-full items-center justify-center rounded-control border border-line-strong bg-surface-2 text-[15px] font-semibold text-ink transition-[background-color,transform] duration-200 ease-out hover:bg-[#23272D] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             Ver eventos
           </Link>
-        )}
-      </div>
+        )
+      )}
     </section>
   );
 }

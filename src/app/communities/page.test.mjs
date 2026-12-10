@@ -23,5 +23,7 @@ test("an empty directory shows the app's empty state, never before the list arri
   assert.match(source, /empty=\{<CommunitiesEmptyState/);
   assert.match(source, /loadedScope !== scope/);
   assert.match(empty, /Todavía no hay comunidades/);
+  assert.doesNotMatch(empty, /Crear comunidad/);
+  assert.match(source, /\{canCreate && \(/);
   assert.match(empty, /Todavía no estás en ninguna comunidad/);
 });
