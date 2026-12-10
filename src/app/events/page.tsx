@@ -79,10 +79,10 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 
  // Solo lugares de Uruguay, escritos tal cual se guardan en events.department
  // (el filtro busca por ese valor). Si aparece un departamento nuevo en la base,
- // se agrega acá. Punta del Este se guarda como departamento "Maldonado".
+ // se agrega acá. El departamento de Maldonado se guarda como "Punta del Este".
  const citySuggestions = [
    "Montevideo",
-   "Maldonado",
+   "Punta del Este",
    "Canelones",
    "Rocha",
    "Colonia",
@@ -767,7 +767,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    };
 
    const applyLocationFilter = (cityValue: string) => {
-     const trimmed = cityValue.trim();
+     const typed = cityValue.trim();
+     // Quien escribe "Maldonado" busca esos eventos, que se guardan como Punta del Este.
+     const trimmed = typed.toLowerCase() === "maldonado" ? "Punta del Este" : typed;
      const next = { ...appliedFilters, location: trimmed };
      setDraftFilters(next);
      setAppliedFilters(next);
@@ -1947,7 +1949,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
                  type="text"
                  value={cityQuery}
                  onChange={(e) => setCityQuery(e.target.value)}
-                 placeholder="Buscar ciudad (ej. Montevideo, Maldonado)..."
+                 placeholder="Buscar ciudad (ej. Montevideo, Punta del Este)..."
                  className="w-full bg-transparent text-sm font-medium text-ink placeholder-ink-3 focus:outline-none"
                />
                {cityQuery && (
