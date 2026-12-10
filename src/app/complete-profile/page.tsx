@@ -5,12 +5,18 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/Button';
 import { useMutation } from '@/hooks/useMutation';
+import { useAliasCheck } from '@/hooks/useAliasCheck';
 import { usersApi } from '@/services/users';
 import { Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { TopNav } from '@/components/ui/TopNav';
 import { FULL_NAME_ERROR, isFullName, normalizeFullName } from "@/lib/fullName";
 import { TERMS_VERSION } from "@/lib/terms";
+import { aliasError, cleanAlias } from "@/lib/alias";
+import { missingFields, missingFieldsMessage } from "@/lib/requiredFields";
+import { apiErrorMessage, apiErrorStatus } from "@/lib/apiErrors";
 import { TermsCheckbox } from "@/components/ui/TermsCheckbox";
+import { MissingFieldsHint } from "@/components/ui/MissingFieldsHint";
+import { AliasInput } from "@/components/auth/AliasInput";
 import type { UpdateMeInput } from '@/services/users';
 
 export default function CompleteProfilePage() {
@@ -25,11 +31,22 @@ export default function CompleteProfilePage() {
     country: '',
   });
 
-  const [aliasStatus, setAliasStatus] = useState<'idle' | 'loading' | 'valid' | 'invalid'>('idle');
+  const aliasCheck = useAliasCheck(formData.username, user?.username);
+  const aliasStatus = aliasCheck.status;
+  const aliasRejected = aliasStatus === 'taken' || aliasStatus === 'invalid';
   const [error, setError] = useState('');
   // Separado de formData. Quien ya los aceptó (por ejemplo al registrarse) no lo vuelve a ver.
   const termsPending = !user?.termsAcceptedAt;
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+
+  // Todo es obligatorio menos el documento (Apple 5.1.1). Con algo sin completar no se puede continuar.
+  const missing = missingFields([
+    { label: 'nombre y apellido', value: formData.name },
+    { label: 'alias', value: formData.username },
+    { label: 'fecha de nacimiento', value: formData.dob },
+    { label: 'país', value: formData.country },
+    { label: 'aceptar los términos', value: !termsPending || acceptedTerms },
+  ]);
 
   // Initialize form with existing user data if any
   useEffect(() => {
@@ -37,7 +54,8 @@ export default function CompleteProfilePage() {
       setFormData({
         // Si el nombre que vino (por ejemplo de Google) no tiene apellido, se pide de nuevo.
         name: user.name || '',
-        username: user.username || '',
+        // Un alias viejo podía tener espacios.
+        username: cleanAlias(user.username || ''),
         documentId: user.documentId || '',
         dob: user.dob || '',
         country: user.country || '',
@@ -45,32 +63,9 @@ export default function CompleteProfilePage() {
     }
   }, [user]);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-    if (name === 'username') {
-      setAliasStatus('idle');
-    }
-  };
-
-  const handleValidateAlias = async () => {
-    if (!formData.username) return;
-    setAliasStatus('loading');
-    
-    try {
-      if (formData.username === user?.username) {
-         setAliasStatus('valid');
-         return;
-      }
-      const res = await usersApi.checkUsername(formData.username);
-      if (res.available) {
-        setAliasStatus('valid');
-      } else {
-        setAliasStatus('invalid');
-      }
-    } catch (err: any) {
-      setAliasStatus('idle');
-    }
   };
 
   const { mutate: updateProfile, isLoading } = useMutation(
@@ -85,13 +80,12 @@ export default function CompleteProfilePage() {
         }
         router.push('/events');
       },
-      onError: (err: any) => {
-        if (err.response?.status === 409) {
-          setError('Ese alias ya está en uso. Por favor elige otro.');
-          setAliasStatus('invalid');
-        } else {
-          setError(err.response?.status === 400 ? FULL_NAME_ERROR : 'Ocurrió un error al guardar los datos. Intenta nuevamente.');
+      onError: (err, sent) => {
+        // Un 409 también puede ser por datos bloqueados (identidad verificada): el alias solo si lo estaba cambiando.
+        if (apiErrorStatus(err) === 409 && sent.username && sent.username !== user?.username) {
+          aliasCheck.markTaken(sent.username);
         }
+        setError(apiErrorMessage(err, 'Ocurrió un error al guardar los datos. Intentá nuevamente.'));
       }
     }
   );
@@ -100,8 +94,9 @@ export default function CompleteProfilePage() {
     e.preventDefault();
     setError('');
 
-    if (!formData.username || !formData.dob) {
-      setError('Todos los campos son obligatorios.');
+    // El botón ya está deshabilitado si falta algo; esto cubre los otros caminos para enviar (Enter del teclado).
+    if (missing.length > 0) {
+      setError(missingFieldsMessage(missing));
       return;
     }
 
@@ -135,13 +130,10 @@ export default function CompleteProfilePage() {
       return;
     }
 
-    if (aliasStatus === 'invalid') {
-      setError('Por favor elige un alias válido.');
-      return;
-    }
-
-    if (termsPending && !acceptedTerms) {
-      setError('Para continuar tenés que aceptar los Términos y la Política de privacidad.');
+    // El alias que ya tiene la cuenta no se revisa: puede ser anterior a estas reglas y el backend lo acepta.
+    const aliasProblem = aliasCheck.message || (formData.username === user?.username ? '' : aliasError(formData.username));
+    if (aliasProblem && aliasStatus !== 'error') {
+      setError(aliasProblem);
       return;
     }
 
@@ -150,7 +142,7 @@ export default function CompleteProfilePage() {
       documentId,
       name: normalizeFullName(formData.name),
       ...(termsPending ? { acceptedTerms: true, termsVersion: TERMS_VERSION } : {}),
-    });
+    }).catch(() => undefined);
   };
 
   return (
@@ -180,6 +172,7 @@ export default function CompleteProfilePage() {
                 id="complete-name"
                 type="text"
                 name="name"
+                required
                 autoComplete="name"
                 placeholder="Nombre y apellido"
                 value={formData.name}
@@ -189,16 +182,18 @@ export default function CompleteProfilePage() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-[10px] font-extrabold uppercase tracking-widest text-neutral-400 ml-1">Alias (Username)</label>
+              <label htmlFor="complete-alias" className="text-[10px] font-extrabold uppercase tracking-widest text-neutral-400 ml-1">Alias (Username)</label>
               <div className="relative flex gap-2">
-                <input
-                  type="text"
+                <AliasInput
+                  id="complete-alias"
                   name="username"
-                  placeholder="Tu alias"
+                  placeholder="Tu alias, sin espacios"
+                  aria-invalid={aliasRejected}
+                  aria-describedby="complete-alias-help"
                   value={formData.username}
-                  onChange={handleChange}
+                  onValueChange={(username) => setFormData((prev) => ({ ...prev, username }))}
                   className={`w-full bg-[#14171F]/80 backdrop-blur-md rounded-2xl py-3.5 px-4 flex-1 text-white placeholder:text-neutral-500 focus:outline-none transition-colors border ${
-                    aliasStatus === 'invalid' 
+                    aliasRejected
                       ? 'border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500/50' 
                       : 'border-white/10 focus:border-[#D4FF00]/50 focus:ring-1 focus:ring-[#D4FF00]/50'
                   }`}
@@ -206,7 +201,7 @@ export default function CompleteProfilePage() {
                 <Button 
                   type="button" 
                   variant="outline" 
-                  onClick={handleValidateAlias}
+                  onClick={aliasCheck.check}
                   disabled={aliasStatus === 'loading' || !formData.username}
                   className="bg-[#14171F] border-white/10 hover:border-white/20 hover:bg-[#1A1D24] text-white shrink-0 px-3"
                 >
@@ -214,7 +209,7 @@ export default function CompleteProfilePage() {
                     <Loader2 className="w-4 h-4 animate-spin text-neutral-400" />
                   ) : aliasStatus === 'valid' ? (
                     <CheckCircle2 className="w-4 h-4 text-[#D4FF00]" />
-                  ) : aliasStatus === 'invalid' ? (
+                  ) : aliasRejected ? (
                     <AlertCircle className="w-4 h-4 text-red-500" />
                   ) : (
                     <span className="text-xs font-bold uppercase tracking-wider">Validar</span>
@@ -224,9 +219,9 @@ export default function CompleteProfilePage() {
               {aliasStatus === 'valid' && (
                  <p className="text-[10px] text-[#D4FF00] ml-1 mt-1 font-semibold">¡Alias disponible!</p>
               )}
-              {aliasStatus === 'invalid' && (
-                 <p className="text-[10px] text-red-500 ml-1 mt-1 font-semibold">Ese alias ya está en uso.</p>
-              )}
+              <p id="complete-alias-help" aria-live="polite" className="text-[10px] text-red-500 ml-1 mt-1 font-semibold empty:hidden">
+                {aliasCheck.message}
+              </p>
             </div>
 
             <div className="space-y-1">
@@ -246,6 +241,7 @@ export default function CompleteProfilePage() {
               <input
                 type="date"
                 name="dob"
+                required
                 value={formData.dob}
                 onChange={handleChange}
                 className="w-full bg-[#14171F]/80 backdrop-blur-md rounded-2xl py-3.5 px-4 text-white placeholder:text-neutral-500 focus:outline-none border border-white/10 focus:border-[#D4FF00]/50 focus:ring-1 focus:ring-[#D4FF00]/50 transition-colors"
@@ -256,8 +252,9 @@ export default function CompleteProfilePage() {
               <label className="text-[10px] font-extrabold uppercase tracking-widest text-neutral-400 ml-1">País</label>
               <select
                 name="country"
+                required
                 value={formData.country}
-                onChange={handleChange as any}
+                onChange={handleChange}
                 className="flex h-12 w-full rounded-xl bg-[#14171F] border border-white/5 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[#D4FF00]/50 focus:border-[#D4FF00]/50 transition-colors disabled:cursor-not-allowed disabled:opacity-50 appearance-none"
               >
                 <option value="" disabled className="text-neutral-500">Selecciona tu país</option>
@@ -288,11 +285,13 @@ export default function CompleteProfilePage() {
 
             <Button
               type="submit"
-              disabled={isLoading || aliasStatus === 'invalid' || (termsPending && !acceptedTerms)}
+              disabled={isLoading || aliasRejected || missing.length > 0}
+              aria-describedby="complete-missing"
               className="w-full bg-[#D4FF00] text-black hover:bg-[#B3D600] font-black uppercase tracking-wider h-12 rounded-xl mt-4 disabled:opacity-50"
             >
               {isLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Guardar y Continuar'}
             </Button>
+            <MissingFieldsHint id="complete-missing" missing={missing} />
           </form>
         </div>
       </div>
