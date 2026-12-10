@@ -6,9 +6,9 @@ import { usePedometer } from "./usePedometer";
 import { syncDance } from "@/services/presence";
 import type { LiveEvent } from "@/services/presence";
 import { useMutation } from "./useMutation";
-import { isClearlyOutside } from "@/lib/venuePresence";
+import { isClearlyOutside, loadDeparture, saveDeparture } from "@/lib/venuePresence";
+import { catchUpDelta, planCatchUp } from "@/lib/danceCatchUp";
 import { watchAppVisibility } from "@/lib/appVisibility";
-import { isPermissionsPromptPending } from "@/lib/nativePermissions";
 
 /**
  * Convierte la fecha del evento guardada en la DB a su instante real en -03:00.
@@ -29,7 +29,7 @@ const DB_FORCE_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutos
 /**
  * Cada cuánto se mandan al backend los pasos acumulados (POST /v1/dance/sync). El sensor sigue contando en local y el
  * contador en pantalla y la Live Activity muestran esos pasos al instante; acá solo se decide cada cuánto se avisa.
- * El backend suma deltas (con tope por ritmo desde el inicio de la fiesta), así que mandar 30 s juntos da lo mismo
+ * El backend suma deltas (con tope por ritmo desde tu llegada a la fiesta), así que mandar 30 s juntos da lo mismo
  * que mandar seis veces 5 s. No bajarlo sin pensar en la carga: con una fiesta grande son miles de teléfonos.
  */
 export const DANCE_SYNC_INTERVAL_MS = 30 * 1000;
@@ -45,6 +45,7 @@ export function useDanceSync() {
     isTracking,
     setSteps,
     pollHealthSteps,
+    querySensorTotal,
     pendingStepsRef,
   } = usePedometer();
   const { mutate: syncSteps, isLoading: isSyncing } = useMutation(syncDance);
@@ -54,6 +55,12 @@ export function useDanceSync() {
   const isSyncingRef = useRef(false);
   const lastKnownCoordsRef = useRef<{ lat: number; lng: number; accuracy?: number } | null>(null);
   const initializedEventsRef = useRef<Set<string>>(new Set());
+  const currentEventIdRef = useRef<string | null>(null);
+  const currentEventRef = useRef<LiveEvent | null>(null);
+  /** Desde cuándo cuentan los pasos de la fiesta actual (tu llegada, ms epoch). */
+  const countingStartRef = useRef<number | null>(null);
+  /** Una sola puesta al día a la vez: dos juntas leerían los mismos pasos del backend y los mandarían dos veces. */
+  const catchUpInFlightRef = useRef(false);
 
   const stepsRef = useRef(steps);
 
@@ -66,16 +73,17 @@ export function useDanceSync() {
   }, [isTracking]);
 
   const syncToBackend = useCallback(
-    async (event: LiveEvent, currentSteps: number, allowZero = false) => {
+    /** true si el backend recibió los pasos; false si no se mandó nada o falló (quedan pendientes). */
+    async (event: LiveEvent, currentSteps: number, allowZero = false): Promise<boolean> => {
       if (currentSteps === 0 && !allowZero) {
-        return; // No steps, do nothing quietly
+        return false; // No steps, do nothing quietly
       }
       // Fuera de la app nativa solo se crea la sesión (0 pasos): la web no tiene sensor y no suma al ranking.
       if (currentSteps > 0 && !Capacitor.isNativePlatform()) {
-        return;
+        return false;
       }
       if (isSyncingRef.current) {
-        return;
+        return false;
       }
       isSyncingRef.current = true;
       try {
@@ -97,9 +105,14 @@ export function useDanceSync() {
           };
         }
 
+        // El backend ignora estas horas (usa tu llegada y la hora del pedido): van por compatibilidad.
         const eventStart = parseEventRealDate(event.date);
-        const startTimeISO = !Number.isNaN(eventStart.getTime())
-          ? eventStart.toISOString()
+        const countingStart =
+          currentEventIdRef.current === event.id && countingStartRef.current != null
+            ? new Date(countingStartRef.current)
+            : eventStart;
+        const startTimeISO = !Number.isNaN(countingStart.getTime())
+          ? countingStart.toISOString()
           : new Date(Date.now() - 5 * 1000).toISOString();
 
         await syncSteps({
@@ -118,8 +131,10 @@ export function useDanceSync() {
           setTotalSessionSteps((prev) => prev + currentSteps);
           setSteps((prev) => Math.max(0, prev - currentSteps));
         }
+        return true;
       } catch (e) {
         console.error("USE_DANCESYNC: Error syncing steps", e);
+        return false;
       } finally {
         isSyncingRef.current = false;
       }
@@ -127,8 +142,6 @@ export function useDanceSync() {
     [requestLocation, setSteps, syncSteps],
   );
 
-  const currentEventIdRef = useRef<string | null>(null);
-  const currentEventRef = useRef<LiveEvent | null>(null);
 
   const stopDanceSession = useCallback(() => {
     const remaining = Math.max(stepsRef.current, pendingStepsRef.current);
@@ -173,6 +186,8 @@ export function useDanceSync() {
       event: LiveEvent,
       initialSteps: any,
       knownCoords?: { lat: number; lng: number },
+      /** Desde cuándo cuentan tus pasos (tu llegada, ms epoch). Sin él, desde el inicio de la fiesta. */
+      countingStartMs?: number | null,
     ) => {
       debugLog(
         "USE_DANCESYNC: startDanceSession ejecutado para el evento",
@@ -201,20 +216,19 @@ export function useDanceSync() {
       if (dbForceSyncInterval.current) clearInterval(dbForceSyncInterval.current);
 
       const eventStart = parseEventRealDate(event.date);
+      // Los pasos cuentan desde tu llegada, no desde el inicio de la fiesta (ver src/lib/danceCatchUp.ts).
+      const countingStart =
+        countingStartMs != null && !Number.isNaN(countingStartMs) ? new Date(countingStartMs) : eventStart;
+      countingStartRef.current = countingStart.getTime();
+
+      // Asegurar que la dance_session quede creada en el backend para este usuario y evento
+      if (event?.id && !initializedEventsRef.current.has(event.id)) {
+        initializedEventsRef.current.add(event.id);
+        void syncToBackend(event, 0, true);
+      }
 
       const checkAndToggleTracking = async () => {
         try {
-          // Hoja de permisos del primer inicio sin responder: no se arranca nada que pida permisos (podómetro → Motion
-          // en iOS, Salud de respaldo, ubicación al crear la sesión). Se reintenta en la próxima vuelta (30 s); los
-          // pasos no se pierden porque el podómetro y Salud se consultan desde el inicio del evento.
-          if (await isPermissionsPromptPending()) return;
-
-          // Asegurar que la dance_session quede creada en el backend para este usuario y evento
-          if (event?.id && !initializedEventsRef.current.has(event.id)) {
-            initializedEventsRef.current.add(event.id);
-            void syncToBackend(event, 0, true);
-          }
-
           const now = new Date();
 
           // Usar endDate real (-03:00) si existe y es posterior al inicio, de lo contrario +12 horas
@@ -227,7 +241,7 @@ export function useDanceSync() {
           }
 
           // Verificar si estamos dentro del horario del evento (con margen de 2h antes para activar sesión,
-          // pero usePedometer solo contabiliza pasos desde eventStart real en -03:00)
+          // pero usePedometer solo contabiliza pasos desde countingStart: tu llegada, o el inicio si llegaste antes)
           const eventStartMargin = new Date(
             eventStart.getTime() - 2 * 60 * 60 * 1000,
           );
@@ -241,7 +255,7 @@ export function useDanceSync() {
 
           if (isDuringEvent && isInsideRange) {
             if (!isTrackingRef.current) {
-              await startTracking(eventStart, baselineSteps);
+              await startTracking(countingStart, baselineSteps);
             } else {
               await pollHealthSteps();
             }
@@ -277,6 +291,58 @@ export function useDanceSync() {
     ],
   );
 
+  /**
+   * Ya habías llegado y ahora la app te ve afuera (por ejemplo, la volviste a abrir después de que iOS la frenara o la
+   * cerrara con el teléfono bloqueado): una sola puesta al día con los pasos que contó el teléfono desde tu llegada
+   * hasta la primera vez que la app te vio afuera, y se corta el conteo. Ver src/lib/danceCatchUp.ts.
+   */
+  const catchUpAndStop = useCallback(
+    async (event: LiveEvent, opts: { countingStartMs: number; serverSteps: number; holdSensors?: boolean }) => {
+      if (catchUpInFlightRef.current) return;
+      catchUpInFlightRef.current = true;
+      try {
+        const plan = planCatchUp({
+          eventId: event.id,
+          countingStartMs: opts.countingStartMs,
+          now: Date.now(),
+          departure: loadDeparture(),
+        });
+        saveDeparture(plan.departure);
+        // Hoja de permisos sin responder: queda anotada la salida y los pasos se leen en el próximo chequeo.
+        if (opts.holdSensors) return;
+        if (!plan.shouldQuery || !Capacitor.isNativePlatform()) return;
+
+        let sent: boolean;
+        if (isTrackingRef.current && currentEventIdRef.current === event.id) {
+          // En caliente: el conteo en vivo sigue andando; se lee el sensor hasta ahora y se manda lo pendiente.
+          const pending = await pollHealthSteps();
+          const toSync = Math.max(pending, stepsRef.current);
+          sent = toSync > 0 ? await syncToBackend(event, toSync) : true;
+        } else {
+          // En frío (iOS cerró la app): se lee el sensor desde tu llegada hasta que te vio afuera.
+          const total = await querySensorTotal(new Date(opts.countingStartMs), new Date(plan.departure.leftAt));
+          const delta = catchUpDelta(total, opts.serverSteps);
+          debugLog("USE_DANCESYNC: puesta al día al reabrir afuera", {
+            total,
+            serverSteps: opts.serverSteps,
+            delta,
+          });
+          // El total en pantalla parte de lo que ya tiene el backend (syncToBackend le suma lo que se mande).
+          setTotalSessionSteps(Math.max(0, Math.round(opts.serverSteps)));
+          sent = delta > 0 ? await syncToBackend(event, delta) : true;
+        }
+        // Si falló, se reintenta en el próximo chequeo de live-status (con los pasos del backend ya actualizados).
+        if (sent) saveDeparture({ ...plan.departure, synced: true });
+      } catch (error) {
+        console.error("USE_DANCESYNC: Error en la puesta al día", error);
+      } finally {
+        catchUpInFlightRef.current = false;
+        stopDanceSession();
+      }
+    },
+    [pollHealthSteps, querySensorTotal, stopDanceSession, syncToBackend],
+  );
+
   // Estables para que el value de DanceContext no cambie en cada render.
   const simulateSteps = useCallback(() => setSteps((prev) => prev + 10), [setSteps]);
   const forceStartNative = useCallback(() => startTracking(), [startTracking]);
@@ -288,6 +354,7 @@ export function useDanceSync() {
     totalSessionSteps: totalSessionSteps + steps,
     startDanceSession,
     stopDanceSession,
+    catchUpAndStop,
     syncToBackend,
     simulateSteps,
     forceStartNative,

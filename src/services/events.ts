@@ -1,7 +1,8 @@
 import { api } from "@/lib/api";
 import { aftersDemo, isAftersDemo } from "@/services/aftersDemo";
 import { isEventUuid } from "@/lib/eventPath";
-import type { Event, EventAttendee, EventComment, EventListResponse, EventRSVPStatus, PaginatedResponse, RSVPResponse } from "@/types/events";
+import type { EventCountry } from "@/lib/eventCountry";
+import type { Event, EventAttendee, EventComment, EventListResponse, EventRSVPStatus, EventZone, PaginatedResponse, RSVPResponse } from "@/types/events";
 
 type EventQuery = Record<string, string | number | boolean | undefined>;
 
@@ -57,9 +58,15 @@ export const eventsApi = {
     return data;
   },
 
-  getFeaturedEvents: async (): Promise<{ data: Event[] }> => {
-    const { data } = await api.get<{ data: Event[] }>("/v1/events/featured");
+  getFeaturedEvents: async (country?: EventCountry): Promise<{ data: Event[] }> => {
+    const { data } = await api.get<{ data: Event[] }>("/v1/events/featured", { params: { country } });
     return data;
+  },
+
+  /** Zonas del filtro de ubicación: las que tienen eventos próximos en ese país. */
+  getEventZones: async (country: EventCountry): Promise<EventZone[]> => {
+    const { data } = await api.get<{ zones?: EventZone[] }>("/v1/events/filters", { params: { country } });
+    return data?.zones ?? [];
   },
 
   rsvpEvent: async (eventId: string, status: EventRSVPStatus): Promise<RSVPResponse> => {

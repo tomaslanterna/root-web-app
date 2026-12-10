@@ -9,8 +9,10 @@ import { SwipeBack } from "@/components/ui/SwipeBack";
 import { EventSubmissionCard } from "@/components/events/EventSubmissionCard";
 import { formatTempCrewEventDate } from "@/components/match/TempCrewCards";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
+import { useEventCountry } from "@/hooks/useEventCountry";
 import { useMySubmissions, useSimilarEvents, useSubmitEvent } from "@/hooks/useEventSubmissions";
 import { apiErrorMessage } from "@/lib/apiErrors";
+import { EVENT_COUNTRIES, type EventCountry } from "@/lib/eventCountry";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import { EVENT_SUBMISSION_GENRES, SUBMITTER_ROLE_LABELS, type EventSubmitterRole } from "@/types/eventSubmissions";
 import { eventPath } from "@/lib/eventPath";
@@ -36,6 +38,10 @@ export function EventSubmissionForm() {
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
+  // Arranca en el país que se está viendo; se puede mandar una fiesta del otro.
+  const { country: currentCountry } = useEventCountry();
+  const [chosenCountry, setChosenCountry] = useState<EventCountry | null>(null);
+  const country = chosenCountry ?? currentCountry;
   const [venueName, setVenueName] = useState("");
   const [venueAddress, setVenueAddress] = useState("");
   const [flyer, setFlyer] = useState<File | null>(null);
@@ -61,6 +67,7 @@ export function EventSubmissionForm() {
     const list: Record<string, string> = {};
     if (!name.trim()) list.name = "Falta el nombre.";
     if (!date || !time) list.when = "Falta la fecha y la hora.";
+    if (!country) list.country = "Elegí en qué país es.";
     if (!venueName.trim()) list.venueName = "Falta el lugar.";
     if (!venueAddress.trim()) list.venueAddress = "Falta la dirección del lugar.";
     if (!flyer) list.flyer = "Sin flyer no lo podemos publicar.";
@@ -69,7 +76,7 @@ export function EventSubmissionForm() {
     if (!contact.trim()) list.contact = "Dejanos cómo contactarte.";
     if (!rights) list.rights = "Confirmá que tenés permiso para compartirlo.";
     return list;
-  }, [name, date, time, venueName, venueAddress, flyer, ticketUrl, genres, contact, rights]);
+  }, [name, date, time, country, venueName, venueAddress, flyer, ticketUrl, genres, contact, rights]);
   const isValid = Object.keys(problems).length === 0;
   const errorOf = (key: string) => (showErrors && problems[key] ? <span role="alert" className="text-xs text-danger">{problems[key]}</span> : null);
 
@@ -85,7 +92,7 @@ export function EventSubmissionForm() {
 
   const send = async () => {
     if (submit.isLoading) return;
-    if (!isValid || !flyer) {
+    if (!isValid || !flyer || !country) {
       setShowErrors(true);
       return;
     }
@@ -94,10 +101,11 @@ export function EventSubmissionForm() {
         flyer,
         input: {
           name: name.trim(),
-          // Hora de Montevideo con el offset explícito.
+          // Hora local con el offset explícito: Uruguay y Argentina comparten -03:00.
           startsAt: `${date}T${time}:00-03:00`,
           venueName: venueName.trim(),
           venueAddress: venueAddress.trim(),
+          country,
           ticketUrl: ticketUrl.trim() || undefined,
           lineup: lineup.trim() || undefined,
           genres,
@@ -165,6 +173,18 @@ export function EventSubmissionForm() {
           <input id={`${ids}-time`} type="time" value={time} onChange={(e) => setTime(e.target.value)} className={`${fieldClass} h-12 [color-scheme:dark]`} />
         </div>
         {showErrors && problems.when && <span className="col-span-2 -mt-1.5">{errorOf("when")}</span>}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <span id={`${ids}-country`} className="text-sm font-semibold">¿En qué país es?</span>
+        <div role="group" aria-labelledby={`${ids}-country`} className="flex gap-2 flex-wrap">
+          {EVENT_COUNTRIES.map(({ code, name: countryName, flag }) => (
+            <button key={code} type="button" aria-pressed={country === code} onClick={() => setChosenCountry(code)} className={cn(chipClass(country === code), "inline-flex items-center gap-1.5")}>
+              <span aria-hidden="true">{flag}</span> {countryName}
+            </button>
+          ))}
+        </div>
+        {errorOf("country")}
       </div>
 
       <div className="flex flex-col gap-[18px] lg:grid lg:grid-cols-2 lg:gap-3.5">

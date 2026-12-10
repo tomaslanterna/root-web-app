@@ -104,7 +104,7 @@ export default function PrivacyPage() {
             <h2 className="text-base font-bold text-ink m-0">4. Geolocalización y Eventos en Vivo</h2>
           </div>
           <p className="text-ink-2 m-0">
-            Utilizamos tu ubicación únicamente para validar si estás físicamente presente en un evento o club, actualizar el ranking de baile y proyectar tu actividad en vivo en la Dynamic Island. Root no rastrea tus desplazamientos fuera de los eventos ni comercializa tus coordenadas.
+            Utilizamos tu ubicación para validar si estás físicamente presente en un evento o club, actualizar el ranking de baile y proyectar tu actividad en vivo en la Dynamic Island. También la usamos para mostrarte los eventos del país donde estás: esa comparación se hace en tu teléfono, sin enviarnos ni guardar dónde estás. Si no diste el permiso, usamos el país desde el que se conecta tu dispositivo. Podés elegir el país a mano en Configuración. Root no rastrea tus desplazamientos fuera de los eventos ni comercializa tus coordenadas.
           </p>
         </section>
 

@@ -644,6 +644,7 @@ export const aftersDemo = {
       startsAt: input.startsAt,
       venueName: input.venueName.trim(),
       venueAddress: input.venueAddress.trim(),
+      country: input.country,
       flyerUrl: uploads.get(input.flyerKey) ?? "",
       ticketUrl: input.ticketUrl?.trim() || null,
       lineup: input.lineup?.trim() || null,

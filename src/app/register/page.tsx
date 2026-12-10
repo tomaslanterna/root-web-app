@@ -15,19 +15,23 @@ import {
   CreditCard,
   CheckCircle2,
   XCircle,
-  MapPin,
-  ChevronLeft
+  MapPin
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { CredentialResponse } from '@react-oauth/google';
 import { GoogleAuthButton } from '@/components/auth/GoogleAuthButton';
 import { authApi } from '@/services/auth';
-import { usersApi } from '@/services/users';
 import { useMutation } from '@/hooks/useMutation';
+import { useAliasCheck } from '@/hooks/useAliasCheck';
 import { useAuth } from '@/context/AuthContext';
 import { FULL_NAME_ERROR, isFullName, normalizeFullName } from "@/lib/fullName";
 import { TERMS_VERSION, needsProfileCompletion } from "@/lib/terms";
+import { resetPasswordValidation } from "@/lib/passwordRecovery";
+import { missingFields, missingFieldsMessage } from "@/lib/requiredFields";
+import { apiErrorMessage } from "@/lib/apiErrors";
 import { TermsCheckbox } from "@/components/ui/TermsCheckbox";
+import { MissingFieldsHint } from "@/components/ui/MissingFieldsHint";
+import { AliasInput } from "@/components/auth/AliasInput";
 import { AppleSignInButton } from "@/components/auth/AppleSignInButton";
 import type { RegisterInput } from "@/types/auth";
 
@@ -43,41 +47,33 @@ export default function RegisterPage() {
     country: '',
   });
 
-  // Fuera de formData: la validación de abajo exige que todos sus valores sean texto no vacío.
+  // Fuera de formData: no es un texto.
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   
-  // Alias validation state
-  const [aliasStatus, setAliasStatus] = useState<'idle' | 'loading' | 'valid' | 'invalid'>('idle');
+  const aliasCheck = useAliasCheck(formData.alias);
+  const aliasStatus = aliasCheck.status;
+  const aliasRejected = aliasStatus === 'taken' || aliasStatus === 'invalid';
+
+  // Todo es obligatorio menos el documento (ver handleRegister). Con algo sin completar no se puede registrar.
+  const missing = missingFields([
+    { label: 'email', value: formData.email },
+    { label: 'nombre y apellido', value: formData.name },
+    { label: formData.alias ? 'validar tu alias' : 'alias', value: formData.alias && aliasStatus === 'valid' },
+    { label: 'fecha de nacimiento', value: formData.dob },
+    { label: 'país', value: formData.country },
+    { label: 'contraseña', value: formData.password },
+    { label: 'confirmar la contraseña', value: formData.confirmPassword },
+    { label: 'aceptar los términos', value: acceptedTerms },
+  ]);
 
   const router = useRouter();
   const { login } = useAuth();
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-    
-    if (name === 'alias') {
-      setAliasStatus('idle'); // Reset validation when user types
-    }
-  };
-
-  const handleValidateAlias = async () => {
-    if (!formData.alias) return;
-    
-    setAliasStatus('loading');
-    
-    try {
-      const res = await usersApi.checkUsername(formData.alias);
-      if (res.available) {
-        setAliasStatus('valid');
-      } else {
-        setAliasStatus('invalid');
-      }
-    } catch (err) {
-      setAliasStatus('idle');
-    }
   };
 
   const { mutate: googleAuthMutate } = useMutation(
@@ -120,11 +116,11 @@ export default function RegisterPage() {
         // Automatically redirect to login after successful registration
         router.push('/login');
       },
-      onError: (err: any) => {
+      onError: (err) => {
         if (err.response?.status === 409) {
           setError('El correo electrónico o alias ya está en uso.');
         } else if (err.response?.status === 400) {
-          setError('Los datos ingresados no son válidos.');
+          setError(apiErrorMessage(err, 'Los datos ingresados no son válidos.'));
         } else {
           setError('Ocurrió un error inesperado al registrarse.');
         }
@@ -137,10 +133,9 @@ export default function RegisterPage() {
     e.preventDefault();
     setError('');
 
-    // Basic validation
-    // Todo es obligatorio menos el documento (ver abajo).
-    if (Object.entries(formData).some(([key, val]) => key !== 'documentId' && val === '')) {
-      setError('Completá todos los campos.');
+    // El botón ya está deshabilitado si falta algo; esto cubre los otros caminos para enviar (Enter del teclado).
+    if (missing.length > 0) {
+      setError(missingFieldsMessage(missing));
       return;
     }
 
@@ -149,8 +144,9 @@ export default function RegisterPage() {
       return;
     }
 
-    if (formData.password !== formData.confirmPassword) {
-      setError('Las contraseñas no coinciden.');
+    const passwordError = resetPasswordValidation(formData.password, formData.confirmPassword);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -180,36 +176,26 @@ export default function RegisterPage() {
       return;
     }
 
-    if (aliasStatus !== 'valid') {
-      setError('Validá tu alias antes de continuar.');
-      return;
-    }
-
-    if (!acceptedTerms) {
-      setError('Para crear tu cuenta tenés que aceptar los Términos y la Política de privacidad.');
-      return;
-    }
-
     setIsLoading(true);
     
     // API expects name, username, email, password, dob, documentId
     registerMutate({
       name: normalizeFullName(formData.name),
       username: formData.alias,
-      email: formData.email,
+      email: formData.email.trim(),
       password: formData.password,
       dob: formData.dob,
       documentId: documentId || undefined,
       country: formData.country,
       acceptedTerms: true,
       termsVersion: TERMS_VERSION,
-    });
+    }).catch(() => undefined);
   };
 
   // Determine border color for alias input
   const getAliasBorderColor = () => {
     if (aliasStatus === 'valid') return 'border-green-500 focus:border-green-500 focus:ring-green-500/50';
-    if (aliasStatus === 'invalid') return 'border-red-500 focus:border-red-500 focus:ring-red-500/50';
+    if (aliasRejected) return 'border-red-500 focus:border-red-500 focus:ring-red-500/50';
     return 'border-white/10 focus:border-acid-lime/50 focus:ring-acid-lime/50';
   };
 
@@ -259,6 +245,7 @@ export default function RegisterPage() {
             <input
               type="email"
               name="email"
+              required
               placeholder="Email"
               value={formData.email}
               onChange={handleChange}
@@ -274,6 +261,7 @@ export default function RegisterPage() {
             <input
               type="text"
               name="name"
+              required
               placeholder="Nombre y apellido"
               autoComplete="name"
               aria-label="Nombre y apellido"
@@ -288,12 +276,14 @@ export default function RegisterPage() {
             <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-neutral-500 group-focus-within:text-acid-lime transition-colors">
               <AtSign size={18} />
             </div>
-            <input
-              type="text"
+            <AliasInput
               name="alias"
-              placeholder="Alias (Username)"
+              placeholder="Alias (sin espacios)"
+              aria-label="Alias, sin espacios"
+              aria-invalid={aliasRejected}
+              aria-describedby="register-alias-help"
               value={formData.alias}
-              onChange={handleChange}
+              onValueChange={(alias) => setFormData((prev) => ({ ...prev, alias }))}
               className={cn(
                 "w-full bg-[#14171F]/80 backdrop-blur-md border rounded-2xl py-3.5 pl-11 pr-[100px] text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 transition-all font-medium text-sm",
                 getAliasBorderColor()
@@ -303,14 +293,14 @@ export default function RegisterPage() {
             {/* Alias Validation Icon */}
             <div className="absolute inset-y-0 right-[85px] flex items-center pointer-events-none">
               {aliasStatus === 'valid' && <CheckCircle2 size={16} className="text-green-500 animate-fade-in" />}
-              {aliasStatus === 'invalid' && <XCircle size={16} className="text-red-500 animate-fade-in" />}
+              {aliasRejected && <XCircle size={16} className="text-red-500 animate-fade-in" />}
             </div>
 
             {/* Validate Button */}
             <div className="absolute inset-y-0 right-0 pr-1.5 flex items-center">
               <button
                 type="button"
-                onClick={handleValidateAlias}
+                onClick={aliasCheck.check}
                 disabled={!formData.alias || aliasStatus === 'loading'}
                 className="bg-white/5 hover:bg-white/10 disabled:opacity-50 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-2 rounded-xl transition-colors border border-white/10 flex items-center gap-1.5"
               >
@@ -323,9 +313,13 @@ export default function RegisterPage() {
             </div>
           </div>
           
-          {aliasStatus === 'invalid' && (
-            <p className="text-red-400 text-xs px-2 animate-fade-in">Este alias ya está en uso.</p>
-          )}
+          <p
+            id="register-alias-help"
+            aria-live="polite"
+            className={cn("text-xs px-2 m-0 empty:hidden", aliasCheck.message ? "text-red-400" : "text-neutral-400")}
+          >
+            {aliasCheck.message || (formData.alias && aliasStatus === 'idle' ? 'Tocá "Validar" para confirmar que esté libre.' : '')}
+          </p>
 
           {/* Fecha de nacimiento (con etiqueta: el campo de fecha solo mostraba "dd/mm/aaaa") */}
           <div className="flex flex-col gap-1.5">
@@ -340,6 +334,7 @@ export default function RegisterPage() {
                 id="register-dob"
                 type="date"
                 name="dob"
+                required
                 value={formData.dob}
                 onChange={handleChange}
                 className="w-full bg-[#14171F]/80 backdrop-blur-md border border-white/10 rounded-2xl py-3.5 pl-11 pr-4 text-white placeholder:text-neutral-500 focus:outline-none focus:border-acid-lime/50 focus:ring-1 focus:ring-acid-lime/50 transition-all font-medium text-sm [color-scheme:dark]"
@@ -376,8 +371,9 @@ export default function RegisterPage() {
             </div>
             <select
               name="country"
+              required
               value={formData.country}
-              onChange={handleChange as any}
+              onChange={handleChange}
               className="w-full bg-[#14171F]/80 backdrop-blur-md border border-white/10 rounded-2xl py-3.5 pl-11 pr-4 text-white placeholder:text-neutral-500 focus:outline-none focus:border-acid-lime/50 focus:ring-1 focus:ring-acid-lime/50 transition-all font-medium text-sm appearance-none"
             >
               <option value="" disabled className="text-neutral-500">Elegí tu país</option>
@@ -412,6 +408,7 @@ export default function RegisterPage() {
             <input
               type="password"
               name="password"
+              required
               placeholder="Contraseña"
               value={formData.password}
               onChange={handleChange}
@@ -426,6 +423,7 @@ export default function RegisterPage() {
             <input
               type="password"
               name="confirmPassword"
+              required
               placeholder="Confirmar Contraseña"
               value={formData.confirmPassword}
               onChange={handleChange}
@@ -446,7 +444,8 @@ export default function RegisterPage() {
               type="submit"
               variant="primary"
               size="full"
-              disabled={isLoading || aliasStatus === 'invalid' || !acceptedTerms}
+              disabled={isLoading || missing.length > 0 || !acceptedTerms}
+              aria-describedby="register-missing"
               className="group py-4 rounded-2xl flex items-center justify-center gap-2 relative overflow-hidden disabled:opacity-50"
             >
               {isLoading ? (
@@ -458,6 +457,7 @@ export default function RegisterPage() {
                 </>
               )}
             </Button>
+            <MissingFieldsHint id="register-missing" missing={missing} />
           </div>
         </form>
 

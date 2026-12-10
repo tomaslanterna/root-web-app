@@ -3,6 +3,8 @@
  * Contrato del backend en `root-backend-service/AFTERS.md` (base /v1, errores {status, message, code}).
  */
 
+import type { EventCountry } from "@/lib/eventCountry";
+
 export type AfterAccess = "free" | "approval" | "ticket";
 export type AfterStatus = "active" | "hidden" | "removed" | "archived";
 export type AfterViewerStatus = "host" | "requested" | "accepted" | "rejected" | "going";
@@ -108,6 +110,8 @@ export interface AfterListParams {
   from?: string;
   until?: string;
   zone?: string;
+  /** País del evento del after (sin él, el backend usa Uruguay). */
+  country?: EventCountry;
   limit?: number;
   offset?: number;
 }

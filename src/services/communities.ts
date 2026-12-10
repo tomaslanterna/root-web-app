@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import type { EventCountry } from "@/lib/eventCountry";
 import type {
   CommunitiesResponse,
   Community,
@@ -247,8 +248,8 @@ export async function updateCommunityPromotedEvents(
   return Array.isArray(data) ? data : data?.data ?? [];
 }
 
-export async function getPlatformEventsCatalog(): Promise<Event[]> {
-  const { data } = await api.get<{ data: Event[] } | Event[]>("/v1/events");
+export async function getPlatformEventsCatalog(country?: EventCountry): Promise<Event[]> {
+  const { data } = await api.get<{ data: Event[] } | Event[]>("/v1/events", { params: { country } });
   return Array.isArray(data) ? data : data?.data ?? [];
 }
 

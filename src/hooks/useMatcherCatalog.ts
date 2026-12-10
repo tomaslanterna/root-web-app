@@ -2,10 +2,12 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useMutation } from "@/hooks/useMutation";
+import { useEventCountry } from "@/hooks/useEventCountry";
 import { matchApi, type PermanentCrew } from "@/services/match";
 
 export function useMatcherCatalog() {
   const { user } = useAuth();
+  const { country } = useEventCountry();
   const { mutate: loadEvents, data: events, isLoading } = useMutation(matchApi.getEvents);
   const { mutate: loadMyCrews, data: myCrewsData, isLoading: myCrewsLoading, error: myCrewsError } = useMutation(matchApi.getPermanentCrews);
   const { mutate: loadAllCrews, data: allCrewsData, isLoading: allCrewsLoading, error: allCrewsError } = useMutation(matchApi.getAllPermanentCrews);
@@ -23,8 +25,9 @@ export function useMatcherCatalog() {
   }, [user?.id, loadMyCrews, loadAllCrews]);
 
   useEffect(() => {
-    void loadEvents(undefined).catch(() => undefined);
-  }, [loadEvents]);
+    if (!country) return;
+    void loadEvents(country).catch(() => undefined);
+  }, [loadEvents, country]);
 
   useEffect(() => {
     void fetchCrews();

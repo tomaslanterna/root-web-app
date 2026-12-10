@@ -33,6 +33,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
  import { SearchButton } from "@/components/ui/SearchButton";
  import { BottomSheet } from "@/components/ui/BottomSheet";
  import { useFeaturedEvents } from "@/hooks/useFeaturedEvents";
+ import { useEventCountry } from "@/hooks/useEventCountry";
+ import { useEventZones } from "@/hooks/useEventZones";
+ import type { EventCountry } from "@/lib/eventCountry";
  import { PullToRefresh } from "@/components/ui/PullToRefresh";
  import { LiveEventBanner } from "@/components/LiveEventBanner";
  import { parseEventRealDate } from "@/hooks/useDanceSync";
@@ -77,24 +80,15 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 
  type EventView = (typeof viewOptions)[number]["id"];
 
- // Solo lugares de Uruguay, escritos tal cual se guardan en events.department
- // (el filtro busca por ese valor). Si aparece un departamento nuevo en la base,
- // se agrega acá. Punta del Este se guarda como departamento "Maldonado".
- const citySuggestions = [
-   "Montevideo",
-   "Maldonado",
-   "Canelones",
-   "Rocha",
-   "Colonia",
- ];
-
  /**
-  * Primera página del listado sin filtros, por usuario. Al volver del detalle de un evento la pantalla se monta de
+  * Primera página del listado sin filtros, por usuario y país. Al volver del detalle de un evento la pantalla se monta de
   * nuevo: con esto se ve al instante lo que ya se tenía y se actualiza por detrás, en vez de repetir los skeletons.
   */
- let eventsSnapshot: { userId: string; events: Event[]; hasMore: boolean } | null = null;
- const snapshotFor = (userId?: string) =>
-   eventsSnapshot && eventsSnapshot.userId === (userId ?? "") ? eventsSnapshot : null;
+ let eventsSnapshot: { userId: string; country: EventCountry; events: Event[]; hasMore: boolean } | null = null;
+ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =>
+   eventsSnapshot && eventsSnapshot.userId === (userId ?? "") && eventsSnapshot.country === country
+     ? eventsSnapshot
+     : null;
 
  /**
   * Scroll del listado al abrir el detalle de un evento. El detalle vuelve con router.push, así que ni el navegador ni
@@ -163,10 +157,19 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    offset: number,
    query?: string,
    limit: number = pageSize,
+   country: EventCountry | null = null,
+   zones: readonly string[] = [],
  ) {
    const params: Record<string, string | number | boolean> = { limit, offset };
+   if (country) params.country = country;
    if (filters.genre !== "all") params.genre = filters.genre;
-   if (filters.location.trim()) params.location = filters.location.trim();
+   const location = filters.location.trim();
+   if (location) {
+     // Una zona de la lista se pide exacta; lo escrito a mano es búsqueda de texto.
+     const zone = zones.find((name) => name.toLowerCase() === location.toLowerCase());
+     if (zone) params.zone = zone;
+     else params.location = location;
+   }
    if (filters.priceType === "free") params.isFree = true;
    if (filters.priceType === "paid") params.isFree = false;
    if (filters.minPrice) params.minPrice = filters.minPrice;
@@ -266,18 +269,29 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    return Array.from(groupsMap.values());
  }
 
+ /** Al cambiar de país la pantalla arranca de cero: otros eventos, otras zonas y sin los filtros que había. */
  export default function EventsPage() {
+   const { country } = useEventCountry();
+   const [shown, setShown] = useState({ country, switches: 0 });
+   if (country !== shown.country) {
+     // Pasar de "todavía no se sabe" al país no es un cambio: no se vuelve a montar.
+     setShown({ country, switches: shown.switches + (shown.country && country ? 1 : 0) });
+   }
+   return <EventsScreen key={shown.switches} country={country} />;
+ }
+
+ function EventsScreen({ country }: { country: EventCountry | null }) {
    const router = useRouter();
    const { user } = useAuth();
    const inbox = useEventsInbox();
-   const [events, setEvents] = useState<Event[]>(() => snapshotFor(user?.id)?.events ?? []);
+   const [events, setEvents] = useState<Event[]>(() => snapshotFor(user?.id, country)?.events ?? []);
    const [draftFilters, setDraftFilters] = useState<EventFilters>({ ...emptyFilters });
    const [appliedFilters, setAppliedFilters] = useState<EventFilters>({ ...emptyFilters });
    const [temporalPreset, setTemporalPreset] = useState<TemporalPreset>("all");
    const [searchQuery, setSearchQuery] = useState("");
    const [debouncedQuery, setDebouncedQuery] = useState("");
-   const [hasMore, setHasMore] = useState(() => snapshotFor(user?.id)?.hasMore ?? false);
-   const [hasLoaded, setHasLoaded] = useState(() => !!snapshotFor(user?.id));
+   const [hasMore, setHasMore] = useState(() => snapshotFor(user?.id, country)?.hasMore ?? false);
+   const [hasLoaded, setHasLoaded] = useState(() => !!snapshotFor(user?.id, country));
    const [showFilters, setShowFilters] = useState(false);
    const [viewMode, setViewMode] = useState<EventView>("grid");
    const [showGoingOnly, setShowGoingOnly] = useState(false);
@@ -304,6 +318,8 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    const submitBannerRef = useRef<HTMLDivElement>(null);
    const submitBannerInnerRef = useRef<HTMLDivElement>(null);
    const lastFetchedQueryRef = useRef("");
+   // Zonas con eventos en este país: se piden recién al abrir un filtro que las usa.
+   const zones = useEventZones(country, isGenreOpen || showFilters);
    const { featuredEvents, isLoading: isLoadingFeatured, refresh: refreshFeatured } = useFeaturedEvents();
 
    // Bloque fijo que se achica con el scroll en 3 fases:
@@ -456,7 +472,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    } = useMutation<EventListResponse, LoadVariables>(
      async ({ filters, offset, query, limit }) => {
        const response = await eventsApi.getEvents(
-         toQueryParams(filters, offset, query, limit),
+         toQueryParams(filters, offset, query, limit, country, zones),
        );
        return response;
      },
@@ -472,7 +488,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
          setHasMore(more);
          setHasLoaded(true);
          if (!variables.append && variables.offset === 0 && !variables.query && JSON.stringify(variables.filters) === JSON.stringify(emptyFilters)) {
-           eventsSnapshot = { userId: user?.id ?? "", events: response.data, hasMore: more };
+           if (country) eventsSnapshot = { userId: user?.id ?? "", country, events: response.data, hasMore: more };
          }
        },
        onError: () => setHasLoaded(true),
@@ -480,25 +496,27 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    );
 
    useEffect(() => {
+     // La primera vez que se abre la app espera a saber el país.
+     if (!country) return;
      // Con snapshot se refresca la misma cantidad que ya se tenía: si no, la lista se acortaría y perdería el scroll.
-     const cached = snapshotFor(user?.id)?.events.length ?? 0;
+     const cached = snapshotFor(user?.id, country)?.events.length ?? 0;
      const limit = cached > pageSize ? Math.min(cached, 100) : undefined;
      void fetchEvents({ filters: emptyFilters, offset: 0, append: false, limit }).catch(() => undefined);
      // Solo al montar.
      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [fetchEvents]);
+   }, [fetchEvents, country]);
 
    // El snapshot guarda todas las páginas cargadas del listado sin filtros, no solo la primera.
    useEffect(() => {
-     if (!hasLoaded || debouncedQuery || JSON.stringify(appliedFilters) !== JSON.stringify(emptyFilters)) return;
-     eventsSnapshot = { userId: user?.id ?? "", events, hasMore };
-   }, [events, hasMore, hasLoaded, appliedFilters, debouncedQuery, user?.id]);
+     if (!country || !hasLoaded || debouncedQuery || JSON.stringify(appliedFilters) !== JSON.stringify(emptyFilters)) return;
+     eventsSnapshot = { userId: user?.id ?? "", country, events, hasMore };
+   }, [events, hasMore, hasLoaded, appliedFilters, debouncedQuery, user?.id, country]);
 
    // Al volver del detalle: espera a que la lista tenga altura suficiente (Next sube al tope después de navegar).
    useEffect(() => {
      const target = pendingScrollY;
      if (target === null) return;
-     if (!snapshotFor(user?.id)) {
+     if (!snapshotFor(user?.id, country)) {
        pendingScrollY = null;
        return;
      }
@@ -767,7 +785,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    };
 
    const applyLocationFilter = (cityValue: string) => {
-     const trimmed = cityValue.trim();
+     const typed = cityValue.trim();
+     // Quien escribe "Maldonado" busca esos eventos, que se guardan como Punta del Este.
+     const trimmed = typed.toLowerCase() === "maldonado" ? "Punta del Este" : typed;
      const next = { ...appliedFilters, location: trimmed };
      setDraftFilters(next);
      setAppliedFilters(next);
@@ -791,9 +811,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 
    const filteredCitySuggestions = useMemo(() => {
      const q = cityQuery.trim().toLowerCase();
-     if (!q) return citySuggestions;
-     return citySuggestions.filter((c) => c.toLowerCase().includes(q));
-   }, [cityQuery]);
+     if (!q) return zones;
+     return zones.filter((c) => c.toLowerCase().includes(q));
+   }, [cityQuery, zones]);
 
    const activeFilters =
      (appliedFilters.genre !== "all" ? 1 : 0) +
@@ -948,7 +968,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
                          onChange={(event) =>
                            setDraftFilters((current) => ({ ...current, location: event.target.value }))
                          }
-                         placeholder="Ej. Montevideo, Palermo..."
+                         placeholder={country === "AR" ? "Ej. Palermo, Córdoba..." : "Ej. Montevideo, Pocitos..."}
                          className="w-full rounded-2xl border border-white/[0.08] border-t-white/[0.14] bg-[#14171F] px-3 py-2 text-xs font-semibold text-white placeholder-neutral-500 focus:border-[#D4FF00] focus:outline-none transition-colors"
                        />
                      </div>
@@ -1947,7 +1967,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
                  type="text"
                  value={cityQuery}
                  onChange={(e) => setCityQuery(e.target.value)}
-                 placeholder="Buscar ciudad (ej. Montevideo, Maldonado)..."
+                 placeholder={country === "AR" ? "Buscar ciudad (ej. Palermo, Córdoba)..." : "Buscar ciudad (ej. Montevideo, Punta del Este)..."}
                  className="w-full bg-transparent text-sm font-medium text-ink placeholder-ink-3 focus:outline-none"
                />
                {cityQuery && (

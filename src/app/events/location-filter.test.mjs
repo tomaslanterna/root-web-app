@@ -4,19 +4,11 @@ import fs from "node:fs";
 
 const page = fs.readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
 
-// Valores que existen en events.department para eventos de Uruguay.
-const URUGUAY = new Set(["Montevideo", "Punta del Este", "Canelones", "Rocha", "Colonia"]);
 
-test("the location suggestions are only places in Uruguay", () => {
-  const block = page.match(/const citySuggestions = \[([\s\S]*?)\];/);
-  assert.ok(block, "citySuggestions must exist");
-  const places = [...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(places.length > 0);
-  for (const place of places) {
-    assert.ok(URUGUAY.has(place), `${place} is not a stored Uruguayan department`);
-  }
-  assert.ok(!places.includes("Buenos Aires"));
-  assert.ok(!places.includes("Maldonado"), "Maldonado matches no event: that coast is stored as Punta del Este");
+test("the location suggestions come from the backend for the shown country", () => {
+  assert.doesNotMatch(page, /citySuggestions = \[/, "no hardcoded list of cities");
+  assert.match(page, /useEventZones\(country, isGenreOpen \|\| showFilters\)/);
+  assert.match(page, /if \(zone\) params\.zone = zone;\s+else params\.location = location;/);
 });
 
 test("the location list uses the whole bottom sheet instead of a fixed cap", () => {

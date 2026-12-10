@@ -13,7 +13,8 @@
     "android:open": "cap open android",
     "android:icons": "node scripts/android-icons.mjs",
     "test:android-icons": "node --test scripts/android-icons.test.mjs",
-    "test:push": "node --test src/services/notifications.test.mjs"
+    "test:push": "node --test src/services/notifications.test.mjs",
+    "test:forms": "node --test src/lib/alias.test.mjs src/lib/requiredFields.test.mjs src/app/register/register.test.mjs src/app/complete-profile/complete-profile.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",
@@ -44,11 +45,15 @@
     "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^8.5.2",
     "@tailwindcss/postcss": "^4",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
+    "jsdom": "^26.1.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

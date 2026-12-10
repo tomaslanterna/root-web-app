@@ -40,10 +40,12 @@ function rowFor(kind: AppPermissionKind, os: SheetPlatform): { icon: ReactNode; 
  * que falten de a uno (los diálogos del sistema permiten negarlos). Se muestra una sola vez por instalación y solo si
  * falta responder alguno. Sin "Ahora no": Apple (guideline 5.1.1) rechaza las pantallas previas que permiten saltear
  * el pedido. La monta InterestsPrompt, después de Términos e intereses, para que nunca haya dos hojas a la vez.
+ * `next` es la hoja que sigue: sale cuando esta no hace falta o ya se respondió.
  */
-export function PermissionsPrompt() {
-  const { permissions, showPrompt, isRequesting, requestPending } = useAppPermissions();
-  if (!showPrompt || !permissions) return null;
+export function PermissionsPrompt({ next = null }: { next?: ReactNode }) {
+  const { permissions, showPrompt, isChecking, isRequesting, requestPending } = useAppPermissions();
+  if (isChecking) return null;
+  if (!showPrompt || !permissions) return next;
 
   return (
     <PermissionsSheet

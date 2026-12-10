@@ -86,6 +86,8 @@ export function useAppPermissions(enabled = true) {
 
   return {
     permissions,
+    /** En la app nativa, hasta la primera consulta: todavía no se sabe si hay que mostrar la hoja. */
+    isChecking: enabled && permissions === null && supportsAppPermissions(),
     showPrompt: enabled && shouldShowPermissionsPrompt(permissions, prompted),
     missing: missingPermissions(permissions, prompted),
     /** La hoja del primer inicio sigue sin responderse (o todavía no se sabe): la fiesta no pide permisos. */

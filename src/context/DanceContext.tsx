@@ -11,10 +11,15 @@ import { useDanceSync, parseEventRealDate } from "@/hooks/useDanceSync";
 import { stopLiveActivity } from "@/lib/liveActivity";
 import { randomDelay } from "@/lib/backoff";
 import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
+import { countingWindow } from "@/lib/danceCatchUp";
+import { resolveCountingStart } from "@/lib/arrivalEstimate";
+import { PERMISSIONS_CHANGED, isPermissionsPromptPending } from "@/lib/nativePermissions";
 import {
   loadLastFix,
   loadVenueMemory,
   pickFix,
+  saveArrival,
+  saveDeparture,
   saveLastFix,
   saveVenueMemory,
   stillAtVenue,
@@ -46,6 +51,8 @@ interface DanceContextProps {
   steps: number;
   totalSessionSteps: number;
   isTracking: boolean;
+  /** Desde cuándo cuentan tus pasos en la fiesta (tu llegada, ms epoch); null sin fiesta. Lo usa la Live Activity. */
+  countingStartMs: number | null;
   forceStartNative?: () => void;
   simulateSteps?: () => void;
   refreshLiveStatus?: () => Promise<void>;
@@ -58,6 +65,7 @@ const DanceContext = createContext<DanceContextProps>({
   steps: 0,
   totalSessionSteps: 0,
   isTracking: false,
+  countingStartMs: null,
 });
 
 export function DanceProvider({ children }: { children: React.ReactNode }) {
@@ -65,11 +73,13 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
   const [liveEvent, setLiveEvent] = useState<LiveEvent | null>(null);
   const [isAtVenue, setIsAtVenue] = useState(false);
   const [attendanceConfirmed, setAttendanceConfirmed] = useState(false);
+  const [countingStart, setCountingStart] = useState<number | null>(null);
   const { mutate: loadLiveStatus } = useMutation(fetchLiveStatus);
 
   const {
     startDanceSession,
     stopDanceSession,
+    catchUpAndStop,
     isTracking,
     steps,
     totalSessionSteps,
@@ -134,7 +144,10 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           setLiveEvent(null);
           setIsAtVenue(false);
           setAttendanceConfirmed(false);
+          setCountingStart(null);
           saveVenueMemory(null);
+          saveDeparture(null);
+          saveArrival(null);
           stopDanceSession();
           void stopLiveActivity();
           return;
@@ -158,15 +171,28 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           saveVenueMemory(null);
         }
 
+        // Los pasos cuentan desde tu llegada, no desde el inicio: hasta 60 min antes de la confirmación (countFrom),
+        // afinado en iOS con el historial de movimiento (src/lib/arrivalEstimate.ts). Backend viejo: desde el inicio.
+        // Con la hoja de permisos del primer inicio sin responder no se toca ningún sensor: consultar el historial o el
+        // podómetro saca el diálogo del sistema antes de "Continuar", y sin permiso se guardaría una llegada o una
+        // puesta al día vacías. Al responderla se vuelve a chequear enseguida (PERMISSIONS_CHANGED).
+        const arrivalWindow = countingWindow(startMs, status.arrivedAt, status.countFrom);
+        const holdSensors = await isPermissionsPromptPending();
+        const countFrom = holdSensors ? arrivalWindow.fromMs : await resolveCountingStart(ev.id, arrivalWindow);
         setLiveEvent(ev);
         setIsAtVenue(atVenue);
         setAttendanceConfirmed(Boolean(status?.attendanceConfirmed) || atVenue);
+        setCountingStart(countFrom);
 
         if (atVenue) {
-          debugLog(
-            "DANCE_CONTEXT: ¡Usuario en la ubicación del evento! Activando startDanceSession...",
-          );
-          startDanceSession(ev, existingSteps, picked ? { lat: picked.fix.lat, lng: picked.fix.lng } : undefined);
+          debugLog("DANCE_CONTEXT: ¡Usuario en la ubicación del evento!", { esperaPermisos: holdSensors });
+          // De vuelta en el lugar: si después se va, se toma una salida nueva.
+          saveDeparture(null);
+          if (!holdSensors) startDanceSession(ev, existingSteps, picked ? { lat: picked.fix.lat, lng: picked.fix.lng } : undefined, countFrom);
+        } else if (status.arrivedAt) {
+          // Ya habías llegado y ahora estás afuera: una puesta al día con lo que contó el teléfono mientras la app
+          // estaba frenada o cerrada, y se corta el conteo (src/lib/danceCatchUp.ts).
+          void catchUpAndStop(ev, { countingStartMs: countFrom, serverSteps: status.userSteps || 0, holdSensors });
         } else {
           stopDanceSession();
         }
@@ -177,7 +203,10 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         setLiveEvent(null);
         setIsAtVenue(false);
         setAttendanceConfirmed(false);
+        setCountingStart(null);
         saveVenueMemory(null);
+        saveDeparture(null);
+        saveArrival(null);
         stopDanceSession();
         void stopLiveActivity();
       }
@@ -185,7 +214,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       console.error("DANCE_CONTEXT: Error crítico chequeando estado:", error);
       // Preservar el estado anterior en caso de fallo transitorio de red/GPS
     }
-  }, [user, startDanceSession, stopDanceSession, loadLiveStatus]);
+  }, [user, startDanceSession, stopDanceSession, catchUpAndStop, loadLiveStatus]);
 
   // Para decidir, sin re-crear el timer, si hay que seguir chequeando en segundo plano.
   const liveEventRef = React.useRef(liveEvent);
@@ -236,6 +265,13 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [checkLiveStatus, stopDanceSession]);
 
+  // Al responder la hoja de permisos (o activar uno desde el aviso) se chequea en el momento, sin esperar la vuelta.
+  useEffect(() => {
+    const recheck = () => void checkLiveStatus();
+    window.addEventListener(PERMISSIONS_CHANGED, recheck);
+    return () => window.removeEventListener(PERMISSIONS_CHANGED, recheck);
+  }, [checkLiveStatus]);
+
   // Re-chequeo cuando llega la hora de inicio o de fin del evento, con azar para que no salgan todos juntos.
   useEffect(() => {
     if (!liveEvent) return;
@@ -267,11 +303,12 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       steps,
       totalSessionSteps,
       isTracking,
+      countingStartMs: countingStart,
       forceStartNative,
       simulateSteps,
       refreshLiveStatus: checkLiveStatus,
     }),
-    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, forceStartNative, simulateSteps, checkLiveStatus],
+    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, forceStartNative, simulateSteps, checkLiveStatus],
   );
 
   return (

@@ -28,7 +28,7 @@ import {
 
 const STEPS_ONLY = { read: ["steps" as const], write: [] };
 
-/** Avisa a quien escuche (la hoja, el banner de la fiesta) que los permisos cambiaron. */
+/** Avisa a quien escuche (la hoja, la fiesta, el país de los eventos) que los permisos cambiaron. */
 export const PERMISSIONS_CHANGED = "root:permissions-changed";
 
 export function platform(): "ios" | "android" | "web" {

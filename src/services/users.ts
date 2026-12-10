@@ -23,8 +23,9 @@ export interface UpdateMeInput {
 }
 
 export const usersApi = {
-  checkUsername: async (username: string) => {
-    const { data } = await api.get(`/v1/users/check-username?username=${username}`);
+  /** `invalid`: el formato no sirve o es un alias reservado. */
+  checkUsername: async (username: string): Promise<{ available: boolean; invalid?: boolean }> => {
+    const { data } = await api.get<{ available: boolean; invalid?: boolean }>("/v1/users/check-username", { params: { username } });
     return data;
   },
   
