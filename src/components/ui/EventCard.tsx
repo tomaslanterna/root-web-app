@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import type { Event } from "@/types/events";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
+import { rememberFlyerRatio } from "@/lib/flyerRatio";
 import { eventPath } from "@/lib/eventPath";
 
 interface EventCardProps {
@@ -71,6 +72,12 @@ export function EventCard({
       setIsLoaded(true);
     }
   }, []);
+
+  const handleLoad = () => {
+    setIsLoaded(true);
+    // Al abrir el evento, el detalle ya sabe qué forma tiene el flyer.
+    if (imgRef.current) rememberFlyerRatio(imgSrc, imgRef.current.naturalWidth, imgRef.current.naturalHeight);
+  };
 
   const effectiveLoading = loading ?? (priority ? "eager" : "lazy");
   const priceLabel = formatEventPrice(event);
@@ -139,7 +146,7 @@ export function EventCard({
         imgRef={imgRef}
         priority={priority}
         loading={effectiveLoading}
-        onLoad={() => setIsLoaded(true)}
+        onLoad={handleLoad}
         onError={() => setImgSrc(fallbackBanner)}
         className={className}
       />
@@ -174,7 +181,7 @@ export function EventCard({
           quality={70}
           decoding="async"
           onError={() => setImgSrc(fallbackBanner)}
-          onLoad={() => setIsLoaded(true)}
+          onLoad={handleLoad}
           className={cn(
             "object-cover object-center transition-all duration-300 group-hover:scale-105",
             isLoaded ? "opacity-100" : "opacity-0"
