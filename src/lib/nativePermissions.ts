@@ -13,6 +13,7 @@ import {
   parsePromptedMark,
   serializePromptedMark,
   fromMotionAuthStatus,
+  holdPartyPermissionRequests,
   type AppPermissionKind,
   type AppPermissionState,
   type AppPermissions,
@@ -26,6 +27,9 @@ import {
  */
 
 const STEPS_ONLY = { read: ["steps" as const], write: [] };
+
+/** Avisa a quien escuche (la hoja, la fiesta, el país de los eventos) que los permisos cambiaron. */
+export const PERMISSIONS_CHANGED = "root:permissions-changed";
 
 export function platform(): "ios" | "android" | "web" {
   if (!Capacitor.isNativePlatform()) return "web";
@@ -142,6 +146,20 @@ export function markPermissionsPrompted(requested: AppPermissionKind[]): void {
   } catch {
     // Sin almacenamiento la hoja puede volver a salir, pero el sistema no repite diálogos ya respondidos.
   }
+}
+
+/** Ya se sabe que la hoja no hace falta (se respondió o no faltaba nada): no se vuelve a consultar en esta sesión. */
+let promptSettled = false;
+
+/**
+ * Si la hoja de permisos del primer inicio todavía tiene que salir. Mientras tanto la fiesta no arranca el podómetro
+ * ni pide nada (ver holdPartyPermissionRequests): los diálogos del sistema salen recién con "Continuar".
+ */
+export async function isPermissionsPromptPending(): Promise<boolean> {
+  if (promptSettled || !supportsAppPermissions()) return false;
+  const pending = holdPartyPermissionRequests(await checkAppPermissions(), permissionsAlreadyPrompted(), true);
+  if (!pending) promptSettled = true;
+  return pending;
 }
 
 /**

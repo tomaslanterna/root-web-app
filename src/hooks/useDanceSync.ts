@@ -297,7 +297,7 @@ export function useDanceSync() {
    * hasta la primera vez que la app te vio afuera, y se corta el conteo. Ver src/lib/danceCatchUp.ts.
    */
   const catchUpAndStop = useCallback(
-    async (event: LiveEvent, opts: { countingStartMs: number; serverSteps: number }) => {
+    async (event: LiveEvent, opts: { countingStartMs: number; serverSteps: number; holdSensors?: boolean }) => {
       if (catchUpInFlightRef.current) return;
       catchUpInFlightRef.current = true;
       try {
@@ -308,6 +308,8 @@ export function useDanceSync() {
           departure: loadDeparture(),
         });
         saveDeparture(plan.departure);
+        // Hoja de permisos sin responder: queda anotada la salida y los pasos se leen en el próximo chequeo.
+        if (opts.holdSensors) return;
         if (!plan.shouldQuery || !Capacitor.isNativePlatform()) return;
 
         let sent: boolean;

@@ -119,6 +119,23 @@ export function shouldShowPermissionsPrompt(permissions: AppPermissions | null, 
 }
 
 /**
+ * Mientras la hoja del primer inicio no se respondió, la fiesta no pide permisos por su cuenta: si la persona abre la
+ * app ya en el lugar, arrancar el podómetro (iOS: la primera consulta a CMPedometer saca el diálogo de Motion), pedir
+ * Salud de respaldo o sincronizar la Live Activity (Android pide ACTIVITY_RECOGNITION) mostraba diálogos del sistema
+ * con la hoja abierta, antes de "Continuar". Sin saber todavía el estado (null) también se espera. Fuera de la app
+ * nativa no hay nada que esperar.
+ */
+export function holdPartyPermissionRequests(
+  permissions: AppPermissions | null,
+  alreadyPrompted: boolean,
+  supported: boolean,
+): boolean {
+  if (!supported) return false;
+  if (!permissions) return true;
+  return shouldShowPermissionsPrompt(permissions, alreadyPrompted);
+}
+
+/**
  * Para el aviso en la fiesta: los que faltan para contar pasos. Después de pasar por la hoja, lo que sigue sin
  * conceder cuenta como negado (en Android un "no" deja el permiso en "prompt-with-rationale", y Health Connect no
  * distingue). En iOS, Salud figura como concedida apenas se mostró la hoja de HealthKit, así que nunca se avisa por ella.

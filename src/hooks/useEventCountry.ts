@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import { PERMISSIONS_CHANGED } from "@/hooks/useAppPermissions";
 import { watchAppVisibility } from "@/lib/appVisibility";
 import { detectDeviceCountry } from "@/lib/deviceCountry";
 import {
@@ -10,6 +9,7 @@ import {
   setDetectedCountry,
   subscribeEventCountry,
 } from "@/lib/eventCountry";
+import { PERMISSIONS_CHANGED } from "@/lib/nativePermissions";
 import { countryApi } from "@/services/country";
 
 /** Al volver a la app no se vuelve a mirar si ya se hizo hace menos de esto. */
