@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 import { api } from "@/lib/api";
 import { matchApi } from "@/services/match";
 import { useAuth } from "@/context/AuthContext";
+import { useEventCountry } from "@/hooks/useEventCountry";
+import { DEFAULT_EVENT_COUNTRY, type EventCountry } from "@/lib/eventCountry";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import Link from "next/link";
 import { Check, ChevronLeft, ChevronRight, Clock3, Loader2, Lock, MessageSquare, Plus, Share2, UserPlus } from "lucide-react";
@@ -65,6 +67,7 @@ export default function CrewDetailPage() {
   const { id } = useParams<{ id: string }>();
   const goBack = useBackNavigation("/match");
   const { user } = useAuth();
+  const { country } = useEventCountry();
   const [view, setView] = useState<"ranking" | "members">("ranking");
   // Referencia fija para separar eventos próximos de finalizados.
   const [now] = useState(() => Date.now());
@@ -75,6 +78,8 @@ export default function CrewDetailPage() {
   const [eventLeaderboard, setEventLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [crewEvents, setCrewEvents] = useState<any[]>([]);
   const [availableEvents, setAvailableEvents] = useState<any[]>([]);
+  /** País de los eventos ya cargados para elegir: si cambió, se piden de nuevo. */
+  const [availableCountry, setAvailableCountry] = useState<EventCountry | null>(null);
   const [isAddEventOpen, setIsAddEventOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailedOffline, setLoadFailedOffline] = useState(false);
@@ -208,10 +213,12 @@ export default function CrewDetailPage() {
 
   const handleOpenAddEvent = async () => {
     setIsAddEventOpen((prev) => !prev);
-    if (availableEvents.length === 0) {
+    const wanted = country ?? DEFAULT_EVENT_COUNTRY;
+    if (availableEvents.length === 0 || availableCountry !== wanted) {
       try {
-        const allEvs = await matchApi.getEvents();
+        const allEvs = await matchApi.getEvents(wanted);
         setAvailableEvents(allEvs);
+        setAvailableCountry(wanted);
       } catch (err) {
         console.error("Error loading events:", err);
       }

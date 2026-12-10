@@ -117,6 +117,12 @@ export interface RSVPResponse {
   userRsvp: EventRSVPStatus | null;
 }
 
+/** Zona con eventos próximos en un país (GET /v1/events/filters), de la que tiene más a la que tiene menos. */
+export interface EventZone {
+  name: string;
+  count: number;
+}
+
 export interface EventFilters {
   genre: string;
   location: string;

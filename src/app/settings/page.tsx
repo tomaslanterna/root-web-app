@@ -14,6 +14,7 @@ import {
   Check,
   Music,
   Lock,
+  MapPin,
   UserCheck,
   FileText,
   ShieldCheck,
@@ -26,6 +27,7 @@ import Link from 'next/link';
 import { useMutation } from '@/hooks/useMutation';
 import { useInterests } from '@/hooks/useInterests';
 import { InterestsSheet } from '@/components/InterestsSheet';
+import { EventCountrySettingsSheet, useEventCountryLabel } from '@/components/EventCountrySheet';
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Button } from '@/components/ui/Button';
 import { usePushNotifications } from '@/context/PushNotificationsContext';
@@ -62,6 +64,8 @@ export default function SettingsPage() {
   const [logoutError, setLogoutError] = useState<string>();
   const interests = useInterests();
   const [showInterests, setShowInterests] = useState(false);
+  const [showCountry, setShowCountry] = useState(false);
+  const eventCountryLabel = useEventCountryLabel();
   // Perfil privado: se cambia al instante y vuelve atrás si falla.
   const [isPrivate, setIsPrivate] = useState(!!user?.isPrivate);
   // Contador de la fila "Solicitudes de seguimiento" (sin contador si el backend no manda el dato).
@@ -345,6 +349,24 @@ export default function SettingsPage() {
             <ChevronRight className="size-5 text-ink-3 shrink-0" />
           </button>
 
+          {/* De qué país se ven los eventos: por ubicación o fijado a mano. */}
+          <button
+            type="button"
+            onClick={() => setShowCountry(true)}
+            className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors cursor-pointer text-left"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+                <MapPin className="size-5" />
+              </div>
+              <div className="min-w-0">
+                <span className="font-bold text-ink block text-[15px]">País de los eventos</span>
+                <span className="text-xs text-ink-2 block truncate">{eventCountryLabel}</span>
+              </div>
+            </div>
+            <ChevronRight className="size-5 text-ink-3 shrink-0" />
+          </button>
+
           {/* Foto de Perfil */}
           <button
             type="button"
@@ -499,6 +521,8 @@ export default function SettingsPage() {
           </p>
         )}
       </div>
+
+      <EventCountrySettingsSheet isOpen={showCountry} onClose={() => setShowCountry(false)} />
 
       <ProfilePhotoSheet isOpen={showEditModal} onClose={() => setShowEditModal(false)} />
 

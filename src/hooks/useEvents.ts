@@ -48,7 +48,7 @@ export function useEvent(id: string) {
 
 export function useFeaturedEvents() {
   const [events, setEvents] = useState<Event[]>([]);
-  const request = useMutation<{ data: Event[] }, void>(eventsApi.getFeaturedEvents, {
+  const request = useMutation<{ data: Event[] }, void>(() => eventsApi.getFeaturedEvents(), {
     onSuccess: (response) => setEvents(response.data || []),
   });
   const mutate = request.mutate;

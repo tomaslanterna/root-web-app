@@ -21,7 +21,7 @@ import {
 } from "@/lib/permissionsPrompt";
 
 /** Avisa a las otras instancias (la hoja y el banner de la fiesta) que algo cambió. */
-const PERMISSIONS_CHANGED = "root:permissions-changed";
+export const PERMISSIONS_CHANGED = "root:permissions-changed";
 
 /**
  * Estado de los permisos de la fiesta (ubicación, actividad física, salud) en la app nativa. Se vuelve a consultar al
@@ -87,6 +87,8 @@ export function useAppPermissions(enabled = true) {
 
   return {
     permissions,
+    /** En la app nativa, hasta la primera consulta: todavía no se sabe si hay que mostrar la hoja. */
+    isChecking: enabled && permissions === null && supportsAppPermissions(),
     showPrompt: enabled && shouldShowPermissionsPrompt(permissions, prompted),
     missing: missingPermissions(permissions, prompted),
     isRequesting,

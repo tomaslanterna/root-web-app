@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useEventCountry } from "@/hooks/useEventCountry";
 import { useMutation } from "@/hooks/useMutation";
 import { useKycGate } from "@/context/KycGateContext";
 import { aftersApi } from "@/services/afters";
@@ -225,7 +226,10 @@ export function useAfterEventChoices(initialEventId: string | null) {
   const [upcoming, setUpcoming] = useState<Event[]>([]);
   const [upcomingStatus, setUpcomingStatus] = useState<LoadStatus>("loading");
   const { mutate: fetchEvent } = useMutation((eventId: string) => eventsApi.getEventById(eventId));
-  const { mutate: fetchUpcoming } = useMutation(() => eventsApi.getEvents({ limit: 30, offset: 0 }));
+  const { country } = useEventCountry();
+  const { mutate: fetchUpcoming } = useMutation(() =>
+    eventsApi.getEvents({ limit: 30, offset: 0, country: country ?? undefined }),
+  );
 
   useEffect(() => {
     if (!initialEventId) return;

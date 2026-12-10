@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useMutation } from "@/hooks/useMutation";
+import { useEventCountry } from "@/hooks/useEventCountry";
 import { compressImageToJpeg } from "@/lib/compressImage";
 import {
   createCommunityAnnouncement,
@@ -441,6 +442,7 @@ export function useCommunityChat(
 // ==========================================
 
 export function useCommunityPromotedEvents(communityId: string) {
+  const { country } = useEventCountry();
   const [promotedEvents, setPromotedEvents] = useState<Event[]>([]);
   const [catalog, setCatalog] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -448,13 +450,13 @@ export function useCommunityPromotedEvents(communityId: string) {
   const [error, setError] = useState<string | null>(null);
 
   const loadEvents = useCallback(async () => {
-    if (!communityId) return;
+    if (!communityId || !country) return;
     setIsLoading(true);
     setError(null);
     try {
       const [promoted, allEvents] = await Promise.all([
         getCommunityPromotedEvents(communityId),
-        getPlatformEventsCatalog(),
+        getPlatformEventsCatalog(country),
       ]);
       setPromotedEvents(promoted);
       setCatalog(allEvents);
@@ -463,7 +465,7 @@ export function useCommunityPromotedEvents(communityId: string) {
     } finally {
       setIsLoading(false);
     }
-  }, [communityId]);
+  }, [communityId, country]);
 
   const updatePromoted = useCallback(
     async (eventIds: string[]) => {

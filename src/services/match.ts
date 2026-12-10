@@ -2,6 +2,7 @@ import { api } from "@/lib/api";
 import type { EventSquad } from "@/types/match";
 import type { UserVibeProfile } from "@/lib/mocks";
 import type { Event, EventListResponse } from "@/types/events";
+import type { EventCountry } from "@/lib/eventCountry";
 
 export interface PermanentCrewMember {
   userId: string;
@@ -46,8 +47,8 @@ export interface CrewInvitePreview {
 }
 
 export const matchApi = {
-  getEvents: async (): Promise<Event[]> => {
-    const { data } = await api.get<EventListResponse>("/v1/events");
+  getEvents: async (country: EventCountry): Promise<Event[]> => {
+    const { data } = await api.get<EventListResponse>("/v1/events", { params: { country } });
     return data.data ?? [];
   },
   getPermanentCrews: async (): Promise<PermanentCrew[]> => {

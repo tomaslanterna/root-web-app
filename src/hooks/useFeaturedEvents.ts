@@ -2,44 +2,52 @@
 
 import { useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useEventCountry } from "@/hooks/useEventCountry";
 import { INTERESTS_UPDATED } from "@/hooks/useInterests";
 import { eventsApi } from "@/services/events";
 import { useMutation } from "@/hooks/useMutation";
+import type { EventCountry } from "@/lib/eventCountry";
 import type { Event } from "@/types/events";
 
-/** Últimos destacados cargados, por usuario: al volver a la pantalla se muestran al instante y se refrescan por detrás. */
-let featuredCache: { userId: string; events: Event[] } | null = null;
+/** Últimos destacados cargados, por usuario y país: al volver a la pantalla se muestran al instante y se refrescan por detrás. */
+let featuredCache: { userId: string; country: EventCountry; events: Event[] } | null = null;
 
 /**
  * Eventos marcados como destacados (isFeatured), independientes de los filtros del listado. Con sesión vienen
- * ordenados según los intereses musicales: se vuelven a pedir al iniciar sesión y al guardar intereses.
+ * ordenados según los intereses musicales: se vuelven a pedir al iniciar sesión y al guardar intereses. Si cambia el
+ * país, EventsPage monta la pantalla de nuevo: por eso acá no se mezclan los de uno y otro.
  */
 export function useFeaturedEvents() {
   const { user } = useAuth();
   const userId = user?.id ?? "";
-  const load = useMutation<Event[], void>(async () => {
-    const response = await eventsApi.getFeaturedEvents();
+  const { country } = useEventCountry();
+  const load = useMutation<Event[], EventCountry>(async (requested) => {
+    const response = await eventsApi.getFeaturedEvents(requested);
     const events: Event[] = response?.data ?? [];
     const featured = events.filter((event) => event.isFeatured);
-    featuredCache = { userId, events: featured };
+    featuredCache = { userId, country: requested, events: featured };
     return featured;
   });
-  const cached = featuredCache && featuredCache.userId === userId ? featuredCache.events : undefined;
+  const cached =
+    featuredCache && featuredCache.userId === userId && featuredCache.country === country
+      ? featuredCache.events
+      : undefined;
   const { mutate } = load;
 
   useEffect(() => {
-    void mutate().catch(() => undefined);
-  }, [mutate, user?.id]);
+    if (country) void mutate(country).catch(() => undefined);
+  }, [mutate, user?.id, country]);
 
   useEffect(() => {
-    const reload = () => void mutate().catch(() => undefined);
+    if (!country) return;
+    const reload = () => void mutate(country).catch(() => undefined);
     window.addEventListener(INTERESTS_UPDATED, reload);
     return () => window.removeEventListener(INTERESTS_UPDATED, reload);
-  }, [mutate]);
+  }, [mutate, country]);
 
   return {
     featuredEvents: load.data ?? cached ?? [],
     isLoading: load.isLoading,
-    refresh: () => mutate().catch(() => undefined),
+    refresh: () => (country ? mutate(country).catch(() => undefined) : Promise.resolve(undefined)),
   };
 }
