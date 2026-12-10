@@ -15,6 +15,7 @@ import { CapacitorSetup } from "@/components/CapacitorSetup";
 import { ContentProtection } from "@/components/ContentProtection";
 import { TermsAcceptanceSheet } from "@/components/TermsAcceptanceSheet";
 import { ReviewReminder } from "@/components/profile/ReviewReminder";
+import { EventCountrySync } from "@/components/EventCountrySheet";
 import { InterestsPrompt } from "@/components/InterestsPrompt";
 import { AppSplash } from "@/components/AppSplash";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
@@ -83,6 +84,7 @@ export default function RootLayout({
                 <ReviewReminder />
                 <TermsAcceptanceSheet />
                 <InterestsPrompt />
+                <EventCountrySync />
                 <PushNotificationsProvider>
                   <ChatRealtimeProvider>
                     <MatchProvider>

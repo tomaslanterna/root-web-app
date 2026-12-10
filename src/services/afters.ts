@@ -32,6 +32,7 @@ export const aftersApi = {
         from: params.from ?? new Date().toISOString(),
         until: params.until,
         zone: params.zone?.trim() || undefined,
+        country: params.country,
         limit: params.limit ?? 20,
         offset: params.offset ?? 0,
       },

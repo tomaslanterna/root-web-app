@@ -107,3 +107,15 @@ test("el detalle distingue sesión (401), permiso (403 con el mensaje del back) 
   const hooks = read("../../hooks/useAfters.ts");
   assert.match(hooks, /setLoadError\(error\)/);
 });
+
+test("los afters se listan por país y al mandar un evento se elige el país", () => {
+  const hook = read("../../hooks/useAfters.ts");
+  assert.match(hook, /fetchList\(\{ from, until, zone, country: country \?\? undefined, limit \}\)/);
+  assert.match(hook, /if \(enabled && country\) void reload\(\)/, "sin saber el país no se pide");
+  assert.match(hook, /const cacheKey = `\$\{country \?\? ""\}/, "la copia en memoria es por país");
+  assert.match(read("../../services/afters.ts"), /country: params\.country/);
+  const form = read("../events/EventSubmissionForm.tsx");
+  assert.match(form, /¿En qué país es\?/);
+  assert.match(form, /const country = chosenCountry \?\? currentCountry/);
+  assert.match(form, /if \(!isValid \|\| !flyer \|\| !country\)/);
+});
