@@ -46,7 +46,6 @@ export default function CommunitiesPage() {
 
   // Sin la respuesta de esta pestaña se muestra el esqueleto: si no, el estado vacío aparecía un instante al entrar.
   const isPending = loadedScope !== scope || (isLoading && communities.length === 0);
-  const isEmpty = !error && !isPending && communities.length === 0;
 
   useEffect(() => {
     if (!user) return;
@@ -91,9 +90,8 @@ export default function CommunitiesPage() {
       </header>
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 pt-5 md:px-8">
-        {/* Banner para crear comunidad idéntico al de /match (solo RRPP y ADMIN). Si no hay ninguna, el botón está en
-            el estado vacío. */}
-        {canCreate && !(isEmpty && scope === "explore") && (
+        {/* Banner para crear comunidad idéntico al de /match (solo RRPP y ADMIN). Siempre visible, en las dos pestañas. */}
+        {canCreate && (
           <div className="px-3.5 py-3 rounded-2xl bg-black text-white border-[1.5px] border-white grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
             <span className="font-display text-base whitespace-nowrap">Armá tu comunidad</span>
             <button
@@ -132,7 +130,7 @@ export default function CommunitiesPage() {
             key={scope}
             communities={communities}
             isLoading={isPending}
-            empty={<CommunitiesEmptyState scope={scope} canCreate={canCreate} onCreate={handleOpenCreate} onExplore={() => setScope("explore")} />}
+            empty={<CommunitiesEmptyState scope={scope} canCreate={canCreate} onExplore={() => setScope("explore")} />}
           />
         )}
 
