@@ -3,6 +3,8 @@
  * Contrato del backend en `root-backend-service/AFTERS.md`.
  */
 
+import type { EventCountry } from "@/lib/eventCountry";
+
 export type EventSubmitterRole = "organizer" | "rrpp" | "fan";
 export type EventSubmissionStatus = "pending" | "published" | "rejected";
 
@@ -12,6 +14,8 @@ export interface EventSubmission {
   startsAt: string;
   venueName: string;
   venueAddress: string;
+  /** null en los envíos anteriores a que se preguntara. */
+  country?: EventCountry | null;
   flyerUrl: string;
   ticketUrl: string | null;
   lineup: string | null;
@@ -29,6 +33,7 @@ export interface EventSubmissionInput {
   startsAt: string;
   venueName: string;
   venueAddress: string;
+  country: EventCountry;
   flyerKey: string;
   ticketUrl?: string;
   lineup?: string;

@@ -90,5 +90,6 @@ The application is built with **Next.js** (App Router) and **TypeScript**.
   - **Cuándo:** al abrir, al volver a la app (cada 10 min como mínimo) y al dar el permiso de ubicación. Mientras tanto se usa el último país guardado (`localStorage` `root.events.country`); `country` es `null` solo la primera vez que se abre, y las pantallas esperan a tenerlo para pedir eventos.
   - **Al cambiar de país** `EventsPage` vuelve a montar la pantalla (otros eventos, sin filtros). Lo que guarde eventos en memoria tiene que ir por país (`eventsSnapshot`, `featuredCache`).
   - **Filtro de ubicación:** las zonas salen de `GET /v1/events/filters?country=` (`useEventZones`, al abrir el filtro). Elegir una manda `zone=`; texto libre, `location=`. No volver a poner ciudades fijas.
+  - **Afters y "Mandanos tu evento":** `useAftersList` pide los afters del país (`GET /v1/afters?country=`). `EventSubmissionForm` pregunta "¿En qué país es?" (arranca en el que se está viendo) y manda `country`.
   - **Hojas al abrir:** Términos → intereses → permisos → país, siempre de a una (`InterestsPrompt`).
   - **En desarrollo** el país de la conexión es UY; `DEV_IP_COUNTRY=BR npm run dev` simula otro.

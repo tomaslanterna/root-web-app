@@ -24,12 +24,13 @@ interface ListState {
 const listCache = new Map<string, { afters: AfterSummary[]; total: number }>();
 
 /**
- * Afters próximos o en curso (`GET /v1/afters`). Si el backend no responde queda "unavailable"
+ * Afters próximos o en curso (`GET /v1/afters`) del país de los eventos (`useEventCountry`). Si el backend no responde queda "unavailable"
  * y la pantalla no muestra nada de afters.
  */
 export function useAftersList(params: AfterListParams, enabled = true) {
   const { from, until, zone, limit = 50 } = params;
-  const cacheKey = `${until ?? ""}|${zone ?? ""}|${limit}`;
+  const { country } = useEventCountry();
+  const cacheKey = `${country ?? ""}|${until ?? ""}|${zone ?? ""}|${limit}`;
   const [state, setState] = useState<ListState>(() => {
     const cached = listCache.get(cacheKey);
     return cached ? { ...cached, status: "ready" } : { afters: [], total: 0, status: "loading" };
@@ -38,7 +39,7 @@ export function useAftersList(params: AfterListParams, enabled = true) {
 
   const reload = useCallback(
     () =>
-      fetchList({ from, until, zone, limit }).then(
+      fetchList({ from, until, zone, country: country ?? undefined, limit }).then(
         (response) => {
           const next = { afters: response.data ?? [], total: response.meta?.total ?? response.data?.length ?? 0 };
           listCache.set(cacheKey, next);
@@ -46,12 +47,13 @@ export function useAftersList(params: AfterListParams, enabled = true) {
         },
         () => setState((current) => (current.status === "ready" ? current : { ...current, status: "unavailable" })),
       ),
-    [fetchList, from, until, zone, limit, cacheKey],
+    [fetchList, from, until, zone, country, limit, cacheKey],
   );
 
   useEffect(() => {
-    if (enabled) void reload();
-  }, [enabled, reload]);
+    // Hasta saber el país no se pide: sin él, el backend devuelve los de Uruguay.
+    if (enabled && country) void reload();
+  }, [enabled, country, reload]);
 
   return { ...state, reload };
 }
