@@ -137,7 +137,8 @@ export function ChatConversation({ chatId }: { chatId: string }) {
   };
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#0B0D10] text-white">
+    // data-fixed-screen: la pantalla no rebota en iOS aunque no haya mensajes (ver globals.css).
+    <div data-fixed-screen className="flex flex-col h-[100dvh] bg-[#0B0D10] text-white">
       <header className="px-4 pb-3 pt-safe-header border-b border-white/10 flex items-center gap-3 glass-header-obsidian sticky top-0 z-40 shrink-0">
         <SwipeBack href="/chat" />
         <Link href="/chat" className="p-1 rounded-full hover:bg-white/10 text-white transition-colors md:hidden">
@@ -209,7 +210,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       <div ref={chatAreaRef} onScroll={() => {
         const area = chatAreaRef.current;
         if (area) nearBottomRef.current = area.scrollHeight - area.scrollTop - area.clientHeight < 100;
-      }} className="flex-1 overflow-y-auto px-4 py-4">
+      }} className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">
         {hasMore && <button onClick={() => void loadOlderMessages().catch(() => undefined)} disabled={isLoadingMore} className="mb-4 w-full text-xs text-neutral-400">{isLoadingMore ? "Cargando…" : "Cargar mensajes anteriores"}</button>}
         {error && <button onClick={() => void refreshMessages().catch(() => undefined)} className="mb-3 text-xs text-red-300">{error}</button>}
         {isLoadingChat && messages.length === 0 ? (

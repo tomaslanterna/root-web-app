@@ -93,6 +93,10 @@ export const matchApi = {
     const { data } = await api.patch<{ isPublic: boolean }>(`/v1/crews/${encodeURIComponent(crewId)}`, { isPublic });
     return data.isPublic;
   },
+  /** Borra la crew con su chat (solo quien la creó; 403 para el resto). */
+  deleteCrew: async (crewId: string): Promise<void> => {
+    await api.delete(`/v1/crews/${encodeURIComponent(crewId)}`);
+  },
   /** Datos básicos de la crew dueña de un código de invitación (público: sirve antes de iniciar sesión). */
   getCrewInvite: async (code: string): Promise<CrewInvitePreview> => {
     const { data } = await api.get<CrewInvitePreview>(`/v1/crews/invite/${encodeURIComponent(code.trim())}`, {

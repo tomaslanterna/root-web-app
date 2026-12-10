@@ -1,18 +1,19 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { matchApi } from "@/services/match";
 import { useAuth } from "@/context/AuthContext";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight, Clock3, Loader2, Lock, MessageSquare, Plus, Share2, UserPlus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Clock3, Loader2, Lock, MessageSquare, Plus, Share2, Trash2, UserPlus } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Avatar } from "@/components/ui/Avatar";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { isNetworkError } from "@/lib/apiErrors";
 import { Button } from "@/components/ui/Button";
+import { ConfirmModal } from "@/components/ui/Modal";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { cn } from "@/lib/utils";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
@@ -64,6 +65,8 @@ const FALLBACK_EVENT_IMAGE =
 export default function CrewDetailPage() {
   const { id } = useParams<{ id: string }>();
   const goBack = useBackNavigation("/match");
+  const router = useRouter();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const { user } = useAuth();
   const [view, setView] = useState<"ranking" | "members">("ranking");
   // Referencia fija para separar eventos próximos de finalizados.
@@ -278,6 +281,10 @@ export default function CrewDetailPage() {
       onError: (_err, { isPublic }) => setCrew((prev) => (prev ? { ...prev, isPublic: !isPublic } : prev)),
     },
   );
+  // Borrar la crew (solo quien la creó): se va con su chat, como "Eliminar grupo" en WhatsApp.
+  const { mutate: deleteCrew, isLoading: isDeleting, error: deleteError } = useMutation(matchApi.deleteCrew, {
+    onSuccess: () => router.replace("/match"),
+  });
   const toggleVisibility = () => {
     if (!crew) return;
     const next = !crew.isPublic;
@@ -555,6 +562,16 @@ export default function CrewDetailPage() {
 
         {temp && endedNotice && (
           <p className="hidden lg:block mt-4 mb-0 text-[13px] text-ink-3">{endedNotice}</p>
+        )}
+
+        {(isHost || isTempHost) && (
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(true)}
+            className="mt-4 w-full min-h-12 px-3.5 flex items-center gap-3 rounded-card bg-surface border border-line text-left text-[15px] font-semibold text-danger hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-danger"
+          >
+            <Trash2 className="size-5 shrink-0" aria-hidden="true" /> Eliminar crew
+          </button>
         )}
         </div>
 
@@ -872,6 +889,21 @@ export default function CrewDetailPage() {
           void loadCrewData();
         }}
       />
+
+      {(isHost || isTempHost) && (
+        <ConfirmModal
+          isOpen={confirmDelete}
+          onClose={() => { if (!isDeleting) setConfirmDelete(false); }}
+          title={`¿Eliminar ${crew.name}?`}
+          message="Se borra para todos los integrantes, junto con su chat y su ranking. No se puede deshacer."
+          confirmText="Eliminar"
+          variant="danger"
+          isLoading={isDeleting}
+          onConfirm={() => void deleteCrew(String(id)).catch(() => undefined)}
+        >
+          {deleteError && <p role="alert" className="mt-3 mb-0 text-xs font-semibold text-danger">No se pudo eliminar la crew. Probá de nuevo.</p>}
+        </ConfirmModal>
+      )}
 
       <AddCrewMembersModal
         isOpen={isAddMembersOpen}
