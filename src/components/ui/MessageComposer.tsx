@@ -24,6 +24,16 @@ interface MessageComposerProps {
   autoFocus?: boolean;
   inputRef?: Ref<HTMLTextAreaElement>;
   className?: string;
+  /**
+   * `chat`: la barra de una conversación, como la de WhatsApp: píldora rellena sin borde, más baja, y en el
+   * celular Enter hace un salto de línea (se envía con el botón). En desktop Enter sigue enviando.
+   */
+  variant?: "default" | "chat";
+}
+
+/** Celular o tablet: el teclado en pantalla no tiene Shift+Enter cómodo, así que Enter no envía en el chat. */
+function isTouchKeyboard() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 }
 
 /**
@@ -45,7 +55,9 @@ export function MessageComposer({
   autoFocus,
   inputRef,
   className,
+  variant = "default",
 }: MessageComposerProps) {
+  const isChat = variant === "chat";
   const hintId = useId();
   const errorId = useId();
   const canSend = value.trim().length > 0 && !sending && !disabled;
@@ -62,7 +74,7 @@ export function MessageComposer({
           {hint}
         </p>
       )}
-      <div className="flex items-end gap-2">
+      <div className={cn("flex items-end", isChat ? "gap-1.5" : "gap-2")}>
         <label className="min-w-0 flex-1">
           <span className="sr-only">{label}</span>
           <textarea
@@ -73,22 +85,33 @@ export function MessageComposer({
             disabled={disabled}
             autoFocus={autoFocus}
             placeholder={placeholder}
+            enterKeyHint={isChat ? "enter" : "send"}
+            autoCapitalize="sentences"
+            autoCorrect="on"
+            spellCheck
             aria-invalid={Boolean(error)}
             aria-describedby={[hint ? hintId : "", error ? errorId : ""].filter(Boolean).join(" ") || undefined}
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                if (isChat && isTouchKeyboard()) return;
                 event.preventDefault();
                 submit();
               }
             }}
             className={cn(
               // field-sizing: crece con el texto sin JS; max-h corta en ~5 líneas y de ahí scrollea adentro.
-              "block min-h-12 max-h-36 w-full resize-none rounded-[24px] border bg-surface-2/70 px-5 py-3 text-[15px] leading-6 text-ink [field-sizing:content]",
+              "block w-full resize-none border text-ink [field-sizing:content]",
               "placeholder:text-ink-3 transition-[border-color,background-color,box-shadow] duration-200 focus:outline-none disabled:opacity-60",
+              isChat
+                ? // 16px: iOS no hace zoom al enfocar una caja con letra de 16 o más.
+                  "min-h-11 max-h-32 rounded-[22px] border-transparent bg-[#23262D] px-4 py-2.5 text-base leading-6"
+                : "min-h-12 max-h-36 rounded-[24px] bg-surface-2/70 px-5 py-3 text-[15px] leading-6",
               error
                 ? "border-danger/60"
-                : "border-line-strong hover:border-white/20 focus:border-white/25 focus:bg-surface-2 focus:shadow-[0_0_0_4px_rgba(255,255,255,0.04)]",
+                : isChat
+                  ? "focus:bg-[#272A32]"
+                  : "border-line-strong hover:border-white/20 focus:border-white/25 focus:bg-surface-2 focus:shadow-[0_0_0_4px_rgba(255,255,255,0.04)]",
             )}
           />
         </label>
@@ -97,7 +120,8 @@ export function MessageComposer({
           disabled={!canSend}
           aria-label={sendLabel}
           className={cn(
-            "flex size-12 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,box-shadow] duration-200 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+            isChat ? "size-11" : "size-12",
+            "flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform,box-shadow] duration-200 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
             canSend || sending
               ? "bg-accent text-on-accent shadow-[0_6px_20px_-6px_rgba(212,255,0,0.55)] hover:bg-accent-hover active:scale-90"
               : "bg-surface-2 text-ink-3",
