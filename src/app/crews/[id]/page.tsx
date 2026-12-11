@@ -28,8 +28,7 @@ import {
   CrewPodium,
   CrewRankList,
   CrewRankingEmpty,
-  EventContextCard,
-  EventPickerSheet,
+  EventSelector,
   GeneralContextCard,
   RankingSegmented,
   type EventOption,
@@ -659,7 +658,13 @@ export default function CrewDetailPage() {
                   nights={nightsLabel(rankingTotals.nights ?? countNightsWithSteps(rankingEvents, now))}
                 />
               ) : (
-                <EventContextCard option={selectedOption} onOpen={() => setIsEventPickerOpen(true)} />
+                <EventSelector
+                  option={selectedOption}
+                  options={eventOptions}
+                  open={isEventPickerOpen}
+                  onToggle={setIsEventPickerOpen}
+                  onSelect={(eventId) => void handleSelectEventRanking(eventId)}
+                />
               )}
             </div>
 
@@ -911,14 +916,6 @@ export default function CrewDetailPage() {
           {deleteError && <p role="alert" className="mt-3 mb-0 text-xs font-semibold text-danger">No se pudo eliminar la crew. Probá de nuevo.</p>}
         </ConfirmModal>
       )}
-
-      <EventPickerSheet
-        isOpen={isEventPickerOpen}
-        onClose={() => setIsEventPickerOpen(false)}
-        options={eventOptions}
-        selectedId={selectedEventId}
-        onSelect={(eventId) => void handleSelectEventRanking(eventId)}
-      />
 
       <CrewActionsSheet
         isOpen={isInviteSheetOpen}

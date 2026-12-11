@@ -1,8 +1,8 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { Check, ChevronsUpDown, Lock, UserPlus } from "lucide-react";
+import { ChevronDown, Lock, UserPlus } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassSheet } from "@/components/ui/GlassSheet";
 import { DancerFigureIcon } from "@/components/ui/DancerIcon";
@@ -22,6 +22,7 @@ import {
 export const CARD = "bg-[#16161A]";
 export const MUTED = "text-[#8E8E93]";
 const DISPLAY = "font-display [font-stretch:115%]";
+const HAIRLINE_TOP = "border-[rgba(255,255,255,0.08)] [border-width:0.5px_0_0_0]";
 const HAIRLINE = "border-[rgba(255,255,255,0.08)] [border-width:0_0_0.5px_0]";
 const AVATAR_FALLBACK_BG = "bg-[linear-gradient(180deg,#5C5C62,#3A3A3F)] border-0 text-[#F5F5F7]";
 
@@ -159,8 +160,34 @@ function EventSubtitle({ option }: { option: EventOption }) {
   );
 }
 
-/** Tarjeta de contexto de "Por evento": es el selector; abre la hoja con los eventos de la crew. */
-export function EventContextCard({ option, onOpen }: { option: EventOption | null; onOpen: () => void }) {
+function EventPoster({ url }: { url: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="size-10 shrink-0 rounded-[8px] bg-white/[0.06] bg-cover bg-center"
+      style={{ backgroundImage: `url(${url})` }}
+    />
+  );
+}
+
+/**
+ * "Por evento": la tarjeta de contexto es un selector que se despliega en el lugar (acordeón, como los menús de iOS)
+ * con los eventos de la crew. Elegir uno lo cierra. Cerrado mide 60px, igual que la tarjeta de "General".
+ */
+export function EventSelector({
+  option,
+  options,
+  open,
+  onToggle,
+  onSelect,
+}: {
+  option: EventOption | null;
+  options: EventOption[];
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  onSelect: (id: string) => void;
+}) {
+  const listId = useId();
   if (!option) {
     return (
       <div className={cn(CARD, "h-[60px] px-2.5 rounded-[14px] flex items-center gap-3")}>
@@ -172,78 +199,61 @@ export function EventContextCard({ option, onOpen }: { option: EventOption | nul
       </div>
     );
   }
+  const others = options.filter((o) => o.id !== option.id);
+  const canExpand = others.length > 0;
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-haspopup="dialog"
-      aria-label={`Evento: ${option.title}. Cambiar evento`}
-      className={cn(
-        CARD,
-        "w-full h-[60px] px-2.5 rounded-[14px] flex items-center gap-3 text-left hover:bg-[#1C1C21] transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+    <div className={cn(CARD, "rounded-[14px] overflow-hidden")}>
+      <button
+        type="button"
+        onClick={() => canExpand && onToggle(!open)}
+        aria-expanded={canExpand ? open : undefined}
+        aria-controls={canExpand ? listId : undefined}
+        aria-label={`Evento: ${option.title}${canExpand ? ". Cambiar evento" : ""}`}
+        className="w-full h-[60px] px-2.5 flex items-center gap-3 text-left hover:bg-white/[0.03] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      >
+        <EventPoster url={option.imageUrl} />
+        <span className="flex-1 min-w-0 flex flex-col">
+          <span className="text-[15px] font-semibold text-[#F5F5F7] truncate">{option.title}</span>
+          <EventSubtitle option={option} />
+        </span>
+        {canExpand && (
+          <ChevronDown
+            className={cn("size-[18px] shrink-0 transition-transform duration-300", MUTED, open && "rotate-180")}
+            aria-hidden="true"
+          />
+        )}
+      </button>
+      {canExpand && (
+        // grid-rows 0fr → 1fr: anima el alto real de la lista sin medirla.
+        <div
+          className={cn(
+            "grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+            open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+          )}
+        >
+          <ul id={listId} aria-label="Otros eventos de la crew" className="min-h-0 overflow-hidden m-0 p-0 list-none" inert={!open}>
+            {others.map((o) => (
+              <li key={o.id} className={HAIRLINE_TOP}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggle(false);
+                    onSelect(o.id);
+                  }}
+                  className="w-full h-[60px] px-2.5 flex items-center gap-3 text-left hover:bg-white/[0.04] active:bg-white/[0.07] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                >
+                  <EventPoster url={o.imageUrl} />
+                  <span className="flex-1 min-w-0 flex flex-col">
+                    <span className="text-[15px] font-semibold text-[#F5F5F7] truncate">{o.title}</span>
+                    <EventSubtitle option={o} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-    >
-      <span
-        aria-hidden="true"
-        className="size-10 shrink-0 rounded-[8px] bg-white/[0.06] bg-cover bg-center"
-        style={{ backgroundImage: `url(${option.imageUrl})` }}
-      />
-      <span className="flex-1 min-w-0 flex flex-col">
-        <span className="text-[15px] font-semibold text-[#F5F5F7] truncate">{option.title}</span>
-        <EventSubtitle option={option} />
-      </span>
-      <ChevronsUpDown className={cn("size-[18px] shrink-0", MUTED)} aria-hidden="true" />
-    </button>
-  );
-}
-
-/** Hoja con los eventos de la crew (reemplaza la fila de chips). */
-export function EventPickerSheet({
-  isOpen,
-  onClose,
-  options,
-  selectedId,
-  onSelect,
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  options: EventOption[];
-  selectedId: string;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <GlassSheet open={isOpen} onClose={onClose} title="Eventos de la crew">
-      <ul role="listbox" aria-label="Eventos de la crew" className="m-0 p-0 list-none flex flex-col gap-1">
-        {options.map((option) => {
-          const selected = option.id === selectedId;
-          return (
-            <li key={option.id} role="none">
-              <button
-                type="button"
-                role="option"
-                aria-selected={selected}
-                onClick={() => {
-                  onClose();
-                  onSelect(option.id);
-                }}
-                className="w-full min-h-[60px] px-2.5 rounded-[14px] flex items-center gap-3 text-left hover:bg-white/[0.06] transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <span
-                  aria-hidden="true"
-                  className="size-10 shrink-0 rounded-[8px] bg-white/[0.06] bg-cover bg-center"
-                  style={{ backgroundImage: `url(${option.imageUrl})` }}
-                />
-                <span className="flex-1 min-w-0 flex flex-col">
-                  <span className="text-[15px] font-semibold text-[#F5F5F7] truncate">{option.title}</span>
-                  <EventSubtitle option={option} />
-                </span>
-                {selected && <Check className="size-5 shrink-0 text-accent" aria-hidden="true" />}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </GlassSheet>
+    </div>
   );
 }
 
