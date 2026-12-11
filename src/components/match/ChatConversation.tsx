@@ -2,7 +2,7 @@
 
 import { Avatar } from "@/components/ui/Avatar";
 import { MessageComposer } from "@/components/ui/MessageComposer";
-import { Ban, Check, CheckCheck, ChevronLeft, ChevronRight, Clock3, Flag, MoreHorizontal, Pin, UserRound } from "lucide-react";
+import { Ban, Check, CheckCheck, ChevronLeft, Clock3, Flag, MoreHorizontal, Pin, Trophy, UserRound } from "lucide-react";
 import { TemporalTag, formatTempCrewEventDate } from "@/components/match/TempCrewCards";
 import Link from "next/link";
 import React, { useState, useEffect, useRef } from "react";
@@ -220,7 +220,6 @@ export function ChatConversation({ chatId }: { chatId: string }) {
             </p>
             )}
           </div>
-            <ChevronRight className="size-4 shrink-0 text-neutral-500" aria-hidden="true" />
           </Link>
         ) : (
           <>
@@ -266,6 +265,15 @@ export function ChatConversation({ chatId }: { chatId: string }) {
             )}
           </div>
           </>
+        )}
+        {/* Acceso visible al ranking (antes solo una flecha): la crew y sus pasos en un toque. */}
+        {crewInfoHref && (
+          <Link
+            href={crewInfoHref}
+            className="h-8 shrink-0 px-2.5 rounded-full bg-white/[0.06] border border-white/10 flex items-center gap-1 text-xs font-semibold text-white hover:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-[#D4FF00]"
+          >
+            <Trophy className="size-3.5 text-[#D4FF00]" aria-hidden="true" /> Ranking
+          </Link>
         )}
         {chatInfo.event_id && !isTempCrew && <Link href={`/events/${chatInfo.event_id}`} className="shrink-0 tech-label text-[10px] text-[#D4FF00]">Ver evento</Link>}
         {isDirect && (
