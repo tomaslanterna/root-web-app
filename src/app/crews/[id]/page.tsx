@@ -9,9 +9,8 @@ import { useEventCountry } from "@/hooks/useEventCountry";
 import { DEFAULT_EVENT_COUNTRY, type EventCountry } from "@/lib/eventCountry";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import Link from "next/link";
-import { Check, ChevronLeft, Clock3, Lock, MessageSquare, Plus, Share2, Trash2, UserPlus } from "lucide-react";
+import { Check, ChevronLeft, Clock3, Link2, Lock, MessageCircle, MessageSquare, Plus, Share2, Trash2, UserPlus } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
-import { Avatar } from "@/components/ui/Avatar";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { isNetworkError } from "@/lib/apiErrors";
 import { Button } from "@/components/ui/Button";
@@ -21,7 +20,32 @@ import { cn } from "@/lib/utils";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import { AddCrewMembersModal, type FriendToInvite } from "@/components/match/AddCrewMembersModal";
 import { CrewDetailSkeleton } from "@/components/match/CrewDetailSkeleton";
-import { CrewInviteLinkReset, CrewInviteShareButton } from "@/components/match/CrewInviteLink";
+import { CrewInviteLinkReset, shareCrewInvite } from "@/components/match/CrewInviteLink";
+import { ActionSheet } from "@/components/ui/ActionSheet";
+import {
+  CIRCLE_BUTTON,
+  CrewHeading,
+  CrewPodium,
+  CrewRankList,
+  CrewRankingEmpty,
+  EventContextCard,
+  EventPickerSheet,
+  GeneralContextCard,
+  RankingSegmented,
+  type EventOption,
+} from "@/components/match/CrewRanking";
+import {
+  countNightsWithSteps,
+  formatLongEventDate,
+  formatShortEventDate,
+  formatSteps,
+  isUpcoming,
+  nightsLabel,
+  pickDefaultEventId,
+  sortRanking,
+  totalSteps,
+  type CrewRankingEvent,
+} from "@/lib/crewRanking";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useMutation } from "@/hooks/useMutation";
 import { useTempCrewRequests } from "@/hooks/useTempCrews";
@@ -63,6 +87,28 @@ interface CrewData {
 const FALLBACK_EVENT_IMAGE =
   "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?q=80&w=1200&auto=format&fit=crop";
 
+/** Lo que usa el ranking de un evento de GET /v1/crews/{id}/events. */
+interface CrewEventLike {
+  id?: string;
+  title?: string;
+  date?: string;
+  cinematicBannerUrl?: string | null;
+  crewSteps?: number;
+}
+
+function toRankingEvent(ev: CrewEventLike): CrewRankingEvent {
+  return {
+    id: String(ev?.id ?? ""),
+    start: ev?.date ? parseEventRealDate(ev.date) : new Date(NaN),
+    crewSteps: typeof ev?.crewSteps === "number" ? ev.crewSteps : undefined,
+  };
+}
+
+function eventImage(ev: CrewEventLike): string {
+  const raw = typeof ev?.cinematicBannerUrl === "string" ? ev.cinematicBannerUrl.trim() : "";
+  return raw.startsWith("http://") || raw.startsWith("https://") ? raw : FALLBACK_EVENT_IMAGE;
+}
+
 export default function CrewDetailPage() {
   const { id } = useParams<{ id: string }>();
   const goBack = useBackNavigation("/match");
@@ -77,6 +123,10 @@ export default function CrewDetailPage() {
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [crew, setCrew] = useState<CrewData | null>(null);
   const [eventLeaderboard, setEventLeaderboard] = useState<LeaderboardEntry[]>([]);
+  /** Evento al que corresponde eventLeaderboard (para no mezclar el total de un evento con otro). */
+  const [eventLeaderboardFor, setEventLeaderboardFor] = useState("");
+  const [isInviteSheetOpen, setIsInviteSheetOpen] = useState(false);
+  const [isEventPickerOpen, setIsEventPickerOpen] = useState(false);
   const [isLoadingEventRanking, setIsLoadingEventRanking] = useState(false);
   const eventRankingRequest = useRef(0);
   const [crewEvents, setCrewEvents] = useState<any[]>([]);
@@ -117,6 +167,7 @@ export default function CrewDetailPage() {
         setCrewEvents(demo.events);
         setEventLeaderboard(demo.leaderboardAllTime);
         setSelectedEventId(demo.events[0]?.id ?? "");
+        setEventLeaderboardFor(demo.events[0]?.id ?? "");
       } catch {
         setCrew(null);
       } finally {
@@ -140,12 +191,22 @@ export default function CrewDetailPage() {
       setCrewEvents(evList);
       // "Por evento" muestra solo el ranking de ese evento; nunca el general como relleno (parecía que el
       // filtro no respondía). Sin pasos en el evento, el backend manda null: lista vacía.
-      setEventLeaderboard(rankingsRes?.data?.byEvent ?? []);
-      if (rankingsRes?.data?.eventId) {
-        setSelectedEventId(rankingsRes.data.eventId);
-      } else if (evList.length > 0) {
-        setSelectedEventId(evList[0].id);
+      // Por defecto, el último evento finalizado (si no hay, el próximo). Si el backend mandó el ranking de
+      // otro evento, se pide el del elegido.
+      const backendEventId: string = rankingsRes?.data?.eventId ?? "";
+      const defaultEventId = pickDefaultEventId(evList.map(toRankingEvent), Date.now()) || backendEventId;
+      setSelectedEventId(defaultEventId);
+      if (defaultEventId && defaultEventId !== backendEventId) {
+        try {
+          const res = await api.get(`/v1/crews/${id}/rankings?eventId=${encodeURIComponent(defaultEventId)}`);
+          setEventLeaderboard(res.data?.byEvent ?? []);
+        } catch {
+          setEventLeaderboard([]);
+        }
+      } else {
+        setEventLeaderboard(rankingsRes?.data?.byEvent ?? []);
       }
+      setEventLeaderboardFor(defaultEventId);
     } catch (err) {
       console.error("Error fetching crew data:", err);
       setLoadFailedOffline(isNetworkError(err));
@@ -160,9 +221,7 @@ export default function CrewDetailPage() {
     void loadCrewData();
   }, [loadCrewData]);
 
-  const handleSelectEventRanking = async (eventId: string) => {
-    setSelectedEventId(eventId);
-    setRankingType("event");
+  const fetchEventRanking = useCallback(async (eventId: string) => {
     if (!id || !eventId) return;
     // Solo vale la última respuesta: si se tocan dos eventos seguidos, la del primero no pisa al segundo.
     const request = ++eventRankingRequest.current;
@@ -172,11 +231,18 @@ export default function CrewDetailPage() {
       if (request !== eventRankingRequest.current) return;
       // Sin pasos en ese evento llega null: se muestra vacío en vez de dejar el ranking del evento anterior.
       setEventLeaderboard(res.data?.byEvent ?? []);
+      setEventLeaderboardFor(eventId);
     } catch (err) {
       console.error("Error fetching event ranking:", err);
     } finally {
       if (request === eventRankingRequest.current) setIsLoadingEventRanking(false);
     }
+  }, [id]);
+
+  const handleSelectEventRanking = async (eventId: string) => {
+    setSelectedEventId(eventId);
+    setRankingType("event");
+    await fetchEventRanking(eventId);
   };
 
   const handleAddMembers = async (friends: FriendToInvite[]) => {
@@ -246,8 +312,7 @@ export default function CrewDetailPage() {
   const allTimeMembers: LeaderboardEntry[] =
     crew?.leaderboardAllTime || crew?.members || [];
 
-  const leaderboard: LeaderboardEntry[] =
-    rankingType === "allTime" ? allTimeMembers : eventLeaderboard;
+  const leaderboard: LeaderboardEntry[] = sortRanking(rankingType === "allTime" ? allTimeMembers : eventLeaderboard);
 
   const totalCrewSteps =
     crew?.totalSteps ??
@@ -318,15 +383,38 @@ export default function CrewDetailPage() {
     );
   }
 
-  const podium = leaderboard.length >= 3 ? [leaderboard[1], leaderboard[0], leaderboard[2]] : [];
-  const rest = leaderboard.length >= 3 ? leaderboard.slice(3) : leaderboard;
-  const podiumStyle = [
-    { place: 2, bar: "h-24 bg-surface-2", num: "text-[26px] text-ink-2", avatar: "size-[52px]" },
-    { place: 1, bar: "h-[132px] bg-accent text-on-accent", num: "text-[34px]", avatar: "size-16 ring-[3px] ring-accent ring-offset-[3px] ring-offset-bg" },
-    { place: 3, bar: "h-[72px] bg-surface-2", num: "text-[22px] text-ink-2", avatar: "size-[52px]" },
-  ];
-  const firstName = (member: LeaderboardEntry) => member.username || member.name.split(" ")[0];
-  const isMe = (member: LeaderboardEntry) => member.userId === user?.id;
+  const memberCount = crew.memberCount || allTimeMembers.length;
+  const rankingEvents = crewEvents.map(toRankingEvent);
+  const selectedEvent = crewEvents.find((ev) => ev.id === selectedEventId) ?? null;
+  const selectedRankingEvent = selectedEvent ? toRankingEvent(selectedEvent) : null;
+  const selectedUpcoming = !!selectedRankingEvent && isUpcoming(selectedRankingEvent, now);
+  const eventTotal = eventLeaderboardFor === selectedEventId ? totalSteps(eventLeaderboard) : 0;
+  const toEventOption = (ev: CrewEventLike): EventOption => {
+    const rev = toRankingEvent(ev);
+    const steps = ev.id === selectedEventId && eventLeaderboardFor === ev.id ? eventTotal : rev.crewSteps ?? 0;
+    return {
+      id: rev.id,
+      title: String(ev.title ?? ""),
+      imageUrl: eventImage(ev),
+      dateLabel: formatShortEventDate(rev.start),
+      upcoming: isUpcoming(rev, now),
+      stepsLabel: steps > 0 ? `${formatSteps(steps)} pasos de la crew` : "",
+    };
+  };
+  const eventOptions = crewEvents.map(toEventOption);
+  const selectedOption = selectedEvent ? toEventOption(selectedEvent) : null;
+  const rankingHasSteps = totalSteps(leaderboard) > 0;
+  const showEventLoading = rankingType === "event" && isLoadingEventRanking;
+  const podiumEntries = rankingHasSteps ? leaderboard.slice(0, 3) : [];
+  const listEntries = rankingHasSteps ? leaderboard.slice(podiumEntries.length) : [];
+  const emptyText =
+    rankingType === "allTime"
+      ? "Cuando salgan juntos, acá van a ver quién bailó más."
+      : selectedUpcoming && selectedRankingEvent
+        ? `El ranking arranca el ${formatLongEventDate(selectedRankingEvent.start)}. Esa noche Root cuenta los pasos de cada uno y acá ves quién bailó más.`
+        : "Nadie de la crew sumó pasos en esta noche.";
+  const emptyTitle = rankingType === "event" && selectedEvent && !selectedUpcoming ? "No hubo pasos" : "Todavía no hay pasos";
+  const openInvite = () => (crew.inviteCode ? setIsInviteSheetOpen(true) : setIsAddMembersOpen(true));
   const timeZone = "America/Montevideo";
 
   const tempHost = temp ? allTimeMembers.find((m) => m.userId === temp.hostId) ?? allTimeMembers.find((m) => m.role === "host") : undefined;
@@ -363,15 +451,15 @@ export default function CrewDetailPage() {
 
   return (
     <div className={cn("min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16", temp && !isMember && "pb-[calc(7rem+var(--root-safe-bottom))]")}>
-      <div className={cn("w-full max-w-2xl mx-auto px-4", temp && "lg:max-w-none lg:px-0 lg:grid lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-x-8 lg:items-start")}>
+      <div className={cn("w-full max-w-2xl mx-auto", temp ? "px-4" : "px-5", temp && "lg:max-w-none lg:px-0 lg:grid lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-x-8 lg:items-start")}>
         {/* Header fijo: volver y chat quedan a mano mientras se scrollea el ranking. */}
-        <header className={cn("sticky top-0 z-30 -mx-4 px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg/95 backdrop-blur-md flex items-center justify-between", temp && "lg:static lg:mx-0 lg:px-0 lg:pt-2 lg:pb-6 lg:bg-transparent lg:backdrop-blur-none lg:col-span-2")}>
+        <header className={cn("sticky top-0 z-30 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg/95 backdrop-blur-md flex items-center justify-between", temp ? "-mx-4 px-4" : "-mx-5 px-5", temp && "lg:static lg:mx-0 lg:px-0 lg:pt-2 lg:pb-6 lg:bg-transparent lg:backdrop-blur-none lg:col-span-2")}>
           <SwipeBack onBack={goBack} />
           <button
             type="button"
             onClick={goBack}
             aria-label="Volver a crews"
-            className="size-11 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+            className={CIRCLE_BUTTON}
           >
             <ChevronLeft className="size-[22px]" aria-hidden="true" />
           </button>
@@ -380,64 +468,56 @@ export default function CrewDetailPage() {
               type="button"
               onClick={() => void shareCrew()}
               aria-label="Compartir crew"
-              className="h-11 px-3.5 rounded-control bg-surface border border-line flex items-center gap-2 text-sm font-semibold hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+              className={CIRCLE_BUTTON}
             >
-              <Share2 className="size-[18px]" aria-hidden="true" /> <span className="hidden lg:inline">Compartir</span>
+              <Share2 className="size-[18px]" aria-hidden="true" />
             </button>
           ) : (
-            <Link
-              href={`/chat/squad/${id}`}
-              aria-label="Abrir chat de la crew"
-              className="h-11 px-3.5 rounded-control bg-surface border border-line flex items-center gap-2 text-sm font-semibold hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <MessageSquare className="size-[18px]" aria-hidden="true" /> Chat
-            </Link>
+            <div className="flex items-center gap-2.5">
+              {isMember && (
+                <button type="button" onClick={openInvite} aria-label="Invitar a la crew" aria-haspopup="dialog" className={CIRCLE_BUTTON}>
+                  <UserPlus className="size-5" aria-hidden="true" />
+                </button>
+              )}
+              <Link href={`/chat/squad/${id}`} aria-label="Abrir chat de la crew" className={CIRCLE_BUTTON}>
+                <MessageCircle className="size-5" aria-hidden="true" />
+              </Link>
+            </div>
           )}
         </header>
 
         <div className={leftColumnClass}>
-        <div className={cn("pt-2 flex items-center gap-4", temp && "lg:pt-0")}>
+        {!temp && (
+          <div className="pt-2">
+            <CrewHeading name={crew.name} isPublic={!!crew.isPublic} memberCount={memberCount} />
+          </div>
+        )}
+        {temp && (
+        <div className="pt-2 flex items-center gap-4 lg:pt-0">
           <CrewMonogram
             name={crew.name}
-            imageUrl={temp?.event.cinematicBannerUrl?.trim() || undefined}
-            className={cn("size-[72px] rounded-[18px] text-2xl", temp && "lg:size-[96px] lg:rounded-[24px]")}
+            imageUrl={temp.event.cinematicBannerUrl?.trim() || undefined}
+            className="size-[72px] rounded-[18px] text-2xl lg:size-[96px] lg:rounded-[24px]"
           />
           <div className="min-w-0 flex flex-col gap-1.5">
             <h1 className="font-display text-[26px] m-0">{crew.name}</h1>
-            {temp ? (
-              <span className="text-sm text-ink-2">
-                <span className="num-mono text-ink">{tempMemberCount}/{temp.capacity}</span> integrantes ·{" "}
-                {isTempHost ? "creada por vos" : `de ${tempHost?.name ?? "su creador"}`}
-              </span>
-            ) : (
-              <span className="text-sm text-ink-2">
-                {crew.memberCount || allTimeMembers.length} integrantes ·{" "}
-                <span className="num-mono">{totalCrewSteps.toLocaleString("es-AR")}</span> pasos
-              </span>
-            )}
-            {temp ? (
-              <span className="flex flex-wrap gap-1.5">
-                <TemporalTag />
-                {temp.isAdmitting && tempSpots > 0 ? (
-                  <AdmittingPill small />
-                ) : (
-                  <span className="h-6 px-2.5 rounded-full bg-surface-2 text-[11px] font-semibold text-ink-2 flex items-center">
-                    {tempSpots === 0 ? "Completa" : "Cerrada"}
-                  </span>
-                )}
-              </span>
-            ) : (
-              <span
-                className={cn(
-                  "self-start label-mono px-2 py-1 rounded-full",
-                  crew.isPublic ? "bg-accent/12 text-accent" : "bg-surface-2 text-ink-2",
-                )}
-              >
-                {crew.isPublic ? "Pública" : "Privada"}
-              </span>
-            )}
+            <span className="text-sm text-ink-2">
+              <span className="num-mono text-ink">{tempMemberCount}/{temp.capacity}</span> integrantes ·{" "}
+              {isTempHost ? "creada por vos" : `de ${tempHost?.name ?? "su creador"}`}
+            </span>
+            <span className="flex flex-wrap gap-1.5">
+              <TemporalTag />
+              {temp.isAdmitting && tempSpots > 0 ? (
+                <AdmittingPill small />
+              ) : (
+                <span className="h-6 px-2.5 rounded-full bg-surface-2 text-[11px] font-semibold text-ink-2 flex items-center">
+                  {tempSpots === 0 ? "Completa" : "Cerrada"}
+                </span>
+              )}
+            </span>
           </div>
         </div>
+        )}
 
         {temp && (
           <>
@@ -510,20 +590,6 @@ export default function CrewDetailPage() {
           <p className="mt-4 mb-0 text-sm text-ink-2">Es una crew privada: para sumarte te tienen que pasar su link de invitación.</p>
         )}
 
-        {/* Invitar: una fila chica con dos botones, en vez de dos tarjetas grandes. */}
-        {isMember && (
-          <div className="mt-4 flex gap-2">
-            <button
-              type="button"
-              onClick={() => setIsAddMembersOpen(true)}
-              className="h-10 flex-1 min-w-0 px-3 rounded-full bg-surface border border-line flex items-center justify-center gap-2 text-sm font-semibold hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <UserPlus className="size-4 shrink-0 text-accent" aria-hidden="true" /> Invitar
-            </button>
-            {crew.inviteCode && <CrewInviteShareButton crewName={crew.name} inviteCode={crew.inviteCode} />}
-          </div>
-        )}
-
         {temp && endedNotice && (
           <p className="hidden lg:block mt-4 mb-0 text-[13px] text-ink-3">{endedNotice}</p>
         )}
@@ -567,113 +633,61 @@ export default function CrewDetailPage() {
           </section>
         )}
 
-        <section aria-labelledby="crew-ranking" className={cn("mt-7", temp && "lg:mt-0")}>
-            {/* Ranking directo, sin pestañas: cada fila ya es un integrante con sus pasos. */}
-            <div className="flex items-center justify-between gap-2">
-              <h2 id="crew-ranking" className="label-mono text-ink-2 m-0">Ranking de pasos</h2>
-              <div role="radiogroup" aria-label="Tipo de ranking" className="flex p-[2px] rounded-full bg-surface border border-line">
-                {(["allTime", "event"] as const).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    role="radio"
-                    aria-checked={rankingType === type}
-                    onClick={() => {
-                      if (type === "event" && selectedEventId) void handleSelectEventRanking(selectedEventId);
-                      else setRankingType(type);
-                    }}
-                    className={cn(
-                      "h-7 px-3 rounded-full text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                      rankingType === type ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
-                    )}
-                  >
-                    {type === "allTime" ? "General" : "Por evento"}
-                  </button>
-                ))}
-              </div>
+        <section aria-labelledby="crew-ranking" className={cn("mt-6", temp && "lg:mt-0")}>
+            <h2 id="crew-ranking" className="sr-only">Ranking de pasos</h2>
+            <RankingSegmented
+              value={rankingType}
+              onChange={(type) => {
+                if (type === "event" && selectedEventId) void handleSelectEventRanking(selectedEventId);
+                else setRankingType(type);
+              }}
+            />
+
+            {/* Mismo alto y lugar en las dos pestañas: el podio no salta al cambiar. */}
+            <div className="mt-4">
+              {rankingType === "allTime" ? (
+                <GeneralContextCard
+                  total={`${formatSteps(totalCrewSteps)} pasos en total`}
+                  nights={nightsLabel(countNightsWithSteps(rankingEvents, now))}
+                />
+              ) : (
+                <EventContextCard option={selectedOption} onOpen={() => setIsEventPickerOpen(true)} />
+              )}
             </div>
 
-            {rankingType === "event" && crewEvents.length > 0 && (
-              <div className="-mx-4 px-4 pt-3 flex gap-2 overflow-x-auto overscroll-x-contain touch-pan-x hide-scrollbar">
-                {crewEvents.map((ev) => (
-                  <button
-                    key={ev.id}
-                    type="button"
-                    aria-pressed={selectedEventId === ev.id}
-                    onClick={() => void handleSelectEventRanking(ev.id)}
-                    className={cn(
-                      "h-8 px-2.5 shrink-0 rounded-full text-xs font-medium whitespace-nowrap border transition-colors",
-                      selectedEventId === ev.id
-                        ? "bg-ink text-bg border-ink"
-                        : "bg-surface text-ink-2 border-white/10 hover:text-ink",
-                    )}
-                  >
-                    {ev.title}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <div aria-busy={rankingType === "event" && isLoadingEventRanking} className={cn("transition-opacity duration-150", rankingType === "event" && isLoadingEventRanking && "opacity-50")}>
-            {podium.length === 3 && (
-              <section aria-label="Podio" className="mt-5 grid grid-cols-3 gap-2 items-end">
-                {podium.map((member, i) => {
-                  const style = podiumStyle[i];
-                  return (
-                    <div key={member.userId} className="flex flex-col items-center gap-2 min-w-0">
-                      <Avatar src={member.avatarUrl} fallback={member.name} username={member.username} className={cn("rounded-full", style.avatar)} />
-                      <span className="text-sm font-semibold truncate max-w-full">
-                        {firstName(member)}
-                        {isMe(member) && <span className="font-normal text-ink-3"> (vos)</span>}
-                      </span>
-                      <div className={cn("w-full rounded-t-[14px] rounded-b-md flex flex-col items-center justify-center gap-0.5", style.bar)}>
-                        <span className={cn("font-display", style.num)}>{style.place}</span>
-                        <span className="num-mono text-[13px] font-semibold">
-                          {(member.steps || 0).toLocaleString("es-AR")}
-                        </span>
-                      </div>
+            <div
+              aria-busy={showEventLoading}
+              aria-live="polite"
+              className={cn("mt-7 transition-opacity duration-150", showEventLoading && "opacity-50")}
+            >
+              {rankingHasSteps ? (
+                <>
+                  <CrewPodium
+                    top={podiumEntries}
+                    label={rankingType === "event" && selectedOption ? `Podio de ${selectedOption.title}` : "Podio general"}
+                  />
+                  {listEntries.length > 0 && (
+                    <div className="mt-4">
+                      <CrewRankList
+                        entries={listEntries}
+                        start={podiumEntries.length + 1}
+                        meId={user?.id}
+                        label={rankingType === "event" ? "Resto del ranking del evento" : "Resto del ranking general"}
+                      />
                     </div>
-                  );
-                })}
-              </section>
-            )}
-
-            {rest.length > 0 && (
-              <ol
-                start={podium.length + 1}
-                className="mt-4 p-0 list-none rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06]"
-              >
-                {rest.map((member, idx) => (
-                  <li key={member.userId}>
-                    <Link
-                      href={member.username ? `/profile/${member.username}` : "#"}
-                      className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors"
-                    >
-                      <span className="num-mono w-6 text-sm text-ink-3">{podium.length + idx + 1}</span>
-                      <Avatar src={member.avatarUrl} fallback={member.name} className="size-9 rounded-full" />
-                      <span className="flex-1 min-w-0 text-[15px] font-semibold truncate">
-                        {firstName(member)}
-                        {isMe(member) && <span className="font-normal text-ink-3"> (vos)</span>}
-                        {member.role === "host" && <span className="label-mono text-accent ml-2">Creador</span>}
-                      </span>
-                      <span className="num-mono text-sm font-semibold">{(member.steps || 0).toLocaleString("es-AR")}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ol>
-            )}
-
-            {leaderboard.length === 0 && (
-              <p className="py-8 text-center text-[15px] text-ink-2">
-                {rankingType === "event"
-                  ? crewEvents.length === 0
-                    ? "Asociá un evento a la crew para ver su ranking."
-                    : isLoadingEventRanking
-                      ? "Cargando…"
-                      : "Nadie de la crew sumó pasos en este evento todavía."
-                  : "Todavía no hay pasos registrados en esta crew."}
-              </p>
-            )}
+                  )}
+                </>
+              ) : rankingType === "event" && crewEvents.length === 0 ? null : showEventLoading && eventLeaderboardFor !== selectedEventId ? (
+                <p className="py-8 text-center text-[15px] text-ink-2">Cargando…</p>
+              ) : (
+                <CrewRankingEmpty
+                  title={emptyTitle}
+                  text={emptyText}
+                  members={allTimeMembers}
+                  memberCount={memberCount}
+                  onInvite={isMember ? openInvite : undefined}
+                />
+              )}
             </div>
 
             {/* Las crews temporales ya están atadas a un evento: no hace falta la lista de eventos. */}
@@ -889,6 +903,38 @@ export default function CrewDetailPage() {
           {deleteError && <p role="alert" className="mt-3 mb-0 text-xs font-semibold text-danger">No se pudo eliminar la crew. Probá de nuevo.</p>}
         </ConfirmModal>
       )}
+
+      <EventPickerSheet
+        isOpen={isEventPickerOpen}
+        onClose={() => setIsEventPickerOpen(false)}
+        options={eventOptions}
+        selectedId={selectedEventId}
+        onSelect={(eventId) => void handleSelectEventRanking(eventId)}
+      />
+
+      <ActionSheet
+        isOpen={isInviteSheetOpen}
+        onClose={() => setIsInviteSheetOpen(false)}
+        title="Invitar a la crew"
+        actions={[
+          {
+            id: "invite",
+            label: "Invitar amigos",
+            icon: <UserPlus className="size-5" aria-hidden="true" />,
+            onSelect: () => setIsAddMembersOpen(true),
+          },
+          ...(crew.inviteCode
+            ? [
+                {
+                  id: "link",
+                  label: "Compartir link de invitación",
+                  icon: <Link2 className="size-5" aria-hidden="true" />,
+                  onSelect: () => void shareCrewInvite(crew.name, crew.inviteCode!).catch(() => undefined),
+                },
+              ]
+            : []),
+        ]}
+      />
 
       <AddCrewMembersModal
         isOpen={isAddMembersOpen}

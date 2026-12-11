@@ -1,29 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Link2, Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { matchApi } from "@/services/match";
 import { buildShareableDeepLink } from "@/lib/deepLinks";
 
 import { shareLink as openShareSheet } from "@/lib/share";
 
-/** Botón chico para compartir el link de invitación de la crew (cualquiera que lo abra puede unirse). */
-export function CrewInviteShareButton({ crewName, inviteCode }: { crewName: string; inviteCode: string }) {
-  const share = async () => {
-    const url = buildShareableDeepLink(`crews/join/${inviteCode}`);
-    await openShareSheet({ title: `Sumate a ${crewName} en root`, text: `Te invito a mi crew "${crewName}" en root`, url });
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={() => void share().catch(() => undefined)}
-      aria-label="Compartir link de invitación"
-      className="h-10 flex-1 min-w-0 px-3 rounded-full bg-surface border border-line flex items-center justify-center gap-2 text-sm font-semibold hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-    >
-      <Link2 className="size-4 shrink-0 text-accent" aria-hidden="true" /> Compartir link
-    </button>
-  );
+/** Abre la hoja de compartir con el link de invitación de la crew (cualquiera que lo abra puede unirse). */
+export async function shareCrewInvite(crewName: string, inviteCode: string) {
+  const url = buildShareableDeepLink(`crews/join/${inviteCode}`);
+  await openShareSheet({ title: `Sumate a ${crewName} en root`, text: `Te invito a mi crew "${crewName}" en root`, url });
 }
 
 interface CrewInviteLinkResetProps {
