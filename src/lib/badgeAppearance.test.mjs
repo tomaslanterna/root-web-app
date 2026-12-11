@@ -42,3 +42,11 @@ test("months use actual attendance and Montevideo calendar, merge pagination bou
   assert.deepEqual(Array.from(groups[1].badges,b=>b.eventId),["c","d"]);
   assert.equal(groups[1].key,"2026-12"); assert.equal(api.groupBadges([]).length,0);
 });
+test("manual badges use the event date, not the day they were granted", () => {
+  const groups = api.groupBadges([
+    {eventId:"k",source:"manual",confirmedAt:"2026-10-20T15:00:00Z",eventDate:"2026-10-31T23:00:00-03:00"},
+    {eventId:"m",source:"manual",confirmedAt:"2026-10-20T15:00:00Z",eventDate:"2026-08-15T23:00:00-03:00"},
+  ]);
+  assert.deepEqual(Array.from(groups,g=>g.key),["2026-10","2026-08"]);
+  assert.equal(api.badgeMonthDate({source:"geofence",confirmedAt:"2026-12-01T00:00:00Z",eventDate:"2026-11-01T00:00:00Z"}),"2026-12-01T00:00:00Z");
+});

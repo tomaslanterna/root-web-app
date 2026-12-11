@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Loader2, ChevronLeft, X } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
+import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { EventCard } from "@/components/ui/EventCard";
@@ -16,6 +17,7 @@ type TabType = "usuarios" | "eventos" | "comunidades";
 
 export default function SearchPage() {
   const router = useRouter();
+  const goBack = useBackNavigation("/events");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [query, setQuery] = useState("");
@@ -86,10 +88,10 @@ export default function SearchPage() {
         <div className="w-full max-w-4xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-1.5 md:pt-6">
           {/* Fila 1: Botón volver + Input de búsqueda */}
           <div className="flex items-center gap-2.5">
-            <SwipeBack />
+            <SwipeBack onBack={goBack} />
             <button
               type="button"
-              onClick={() => router.back()}
+              onClick={goBack}
               aria-label="Volver"
               className="size-9 md:size-10 shrink-0 rounded-xl bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
             >

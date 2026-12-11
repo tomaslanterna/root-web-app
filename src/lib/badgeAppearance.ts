@@ -50,6 +50,14 @@ export function badgeRingDate(value: string) {
 export function badgeRingLabel(badge: Pick<EventBadge, "department" | "location" | "eventDate" | "headliner" | "headliners" | "title">) {
   return [badgeLocality(badge), badge.location?.trim() || "Venue no informado", badgeRingDate(badge.eventDate), badgeDJ(badge)].join(" · ");
 }
+/**
+ * Fecha que ubica la insignia en el archivo. Las de geocerca van por la llegada real; las asignadas a mano
+ * (`source: "manual"`) por la fecha del evento, porque su `confirmedAt` es el día en que se asignaron
+ * (si no, todas caían en el mes en que se cargaron). El backend ordena con el mismo criterio.
+ */
+export function badgeMonthDate(badge: Pick<EventBadge, "confirmedAt" | "eventDate" | "source">) {
+  return badge.source === "manual" && badge.eventDate ? badge.eventDate : badge.confirmedAt;
+}
 export function groupBadges(badges: EventBadge[]) {
   const months = new Map<string, { key: string; label: string; badges: EventBadge[] }>();
   const keyFormat = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", timeZone: badgeCalendarTimeZone });
@@ -57,7 +65,7 @@ export function groupBadges(badges: EventBadge[]) {
   // Backend order is authoritative: confirmedAt DESC, eventId DESC. Pages append
   // to the same month rather than creating duplicate headings at a page boundary.
   for (const badge of badges) {
-    const date = new Date(badge.confirmedAt);
+    const date = new Date(badgeMonthDate(badge));
     const valid = Number.isFinite(date.getTime());
     const parts = valid ? keyFormat.formatToParts(date) : [];
     const key = valid ? `${parts.find(p => p.type === "year")?.value}-${parts.find(p => p.type === "month")?.value}` : "unknown";

@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
+import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, Info } from "lucide-react";
 import { CommunityDetailSkeleton } from "@/components/communities/CommunityDetailSkeleton";
@@ -115,7 +116,9 @@ export default function CommunityDetailPage({ params }: CommunityDetailPageProps
     );
   }
 
-  const goBack = () => router.push(origin || "/communities");
+  // Volver de verdad en el historial (si no, desde el buscador quedaba un bucle evento ↔ buscador);
+  // `origin` solo se usa si se entró directo, sin pantalla previa en la app.
+  const goBack = useBackNavigation(origin || "/communities");
 
   // La pantalla no scrollea: arriba la franja (volver + info) y las tabs; lo que scrollea es el contenido de cada
   // tab, y la caja para escribir queda fija abajo.
