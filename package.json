@@ -13,7 +13,7 @@
     "android:open": "cap open android",
     "android:icons": "node scripts/android-icons.mjs",
     "test:android-icons": "node --test scripts/android-icons.test.mjs",
-    "test:push": "node --test src/services/notifications.test.mjs",
+    "test:push": "node --test src/services/notifications.test.mjs src/lib/notificationGroups.test.mjs",
     "test:forms": "node --test src/lib/alias.test.mjs src/lib/requiredFields.test.mjs src/app/register/register.test.mjs src/app/complete-profile/complete-profile.test.mjs"
   },
   "dependencies": {
