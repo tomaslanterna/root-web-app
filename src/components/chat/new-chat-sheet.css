@@ -107,3 +107,17 @@
     transition: opacity 150ms linear;
   }
 }
+
+/* GlassSheet (components/ui/GlassSheet.tsx): la misma hoja, pero del alto de su contenido (menús cortos como elegir
+   evento o invitar a la crew). */
+.new-chat__sheet--fit {
+  top: auto;
+  max-height: calc(100dvh - max(var(--root-safe-top), 20px) - 30px);
+}
+
+@media (min-width: 640px) {
+  .new-chat__sheet--fit {
+    height: auto;
+    max-height: min(620px, 80vh);
+  }
+}
