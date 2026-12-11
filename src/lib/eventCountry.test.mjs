@@ -121,3 +121,42 @@ test("detectedFromIso: UY, AR, otro o nada", () => {
   assert.equal(detectedFromIso(null), null);
   assert.equal(detectedFromIso(""), null);
 });
+
+test("un link con país manda mientras la app está abierta, sin cambiar el guardado", () => {
+  const storage = new Map();
+  const lib = open(storage);
+  lib.setDetectedCountry("UY");
+  lib.setLinkCountry("AR");
+  assert.equal(look(lib), "AR");
+  assert.equal(lib.getEventCountryState().linkCountry, "AR");
+  assert.equal(JSON.parse(storage.get(KEY)).last, "UY");
+  lib.setLinkCountry(null);
+  assert.equal(look(lib), "UY");
+  // Al volver a abrir la app sigue el propio.
+  lib.setLinkCountry("AR");
+  const again = open(storage);
+  assert.equal(look(again), "UY");
+});
+
+test("el link del propio país no se marca, y en otro país no hace falta la hoja", () => {
+  const lib = open();
+  lib.setDetectedCountry("AR");
+  lib.setLinkCountry("AR");
+  assert.equal(lib.getEventCountryState().linkCountry, null);
+  const abroad = open();
+  abroad.setDetectedCountry("other");
+  assert.equal(look(abroad), "UY + hoja");
+  abroad.setLinkCountry("AR");
+  assert.equal(look(abroad), "AR");
+  abroad.setLinkCountry(null);
+  assert.equal(look(abroad), "UY + hoja");
+});
+
+test("elegir país a mano saca el del link", () => {
+  const lib = open();
+  lib.setDetectedCountry("UY");
+  lib.setLinkCountry("AR");
+  lib.setEventCountryPreference("UY");
+  assert.equal(lib.getEventCountryState().linkCountry, null);
+  assert.equal(look(lib), "UY");
+});

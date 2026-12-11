@@ -29,3 +29,13 @@ test("login returns to the screen where an action needed a session", () => {
     assert.equal(api.loginHref(next), "/login");
   }
 });
+
+test("login returns to the events screen with the filters of a link", () => {
+  for (const next of ["/events?going=1", "/events?city=punta-del-este&when=weekend&going=1&afters=1&country=uy", "/events?from=2026-12-24&to=2026-12-31&going=1"]) {
+    assert.equal(api.loginDestination(`?next=${encodeURIComponent(next)}`), next);
+    assert.equal(api.loginHref(next), `/login?next=${encodeURIComponent(next)}`);
+  }
+  for (const next of ["/events?", "/events?going=1&", "/events?next=https://evil.example", "/events?going=1&x=//evil", "/events?city=a/../b", "/events?city=%2F%2Fevil", "/events?going=1#x", "/events?going=1&going=1&going=1&going=1&going=1&going=1&going=1&going=1"]) {
+    assert.equal(api.loginDestination(`?next=${encodeURIComponent(next)}`), "/feed", next);
+  }
+});
