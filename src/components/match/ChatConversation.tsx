@@ -19,6 +19,7 @@ import { ConfirmModal } from "@/components/ui/Modal";
 import { useBlockActions } from "@/hooks/useBlocks";
 import type { ReportTarget } from "@/types/moderation";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { useKeyboardFrame } from "@/hooks/useKeyboardInset";
 
 /** Mantener presionado un mensaje ajeno este tiempo abre "Denunciar mensaje". */
 const LONG_PRESS_MS = 500;
@@ -34,6 +35,10 @@ export function ChatConversation({ chatId }: { chatId: string }) {
   const chatAreaRef = useRef<HTMLDivElement>(null);
   const hasScrolledToBottomRef = useRef(false);
   const nearBottomRef = useRef(true);
+  // Cuánto falta para llegar al último mensaje. Al abrir o cerrar el teclado se mantiene (como WhatsApp):
+  // lo último que estabas viendo sube con la caja de texto en vez de quedar tapado.
+  const distanceFromBottomRef = useRef(0);
+  const keyboard = useKeyboardFrame();
   const previousLastIdRef = useRef<string | undefined>(undefined);
 
   const { messages, isLoading: isLoadingChat, sendMessage, retryMessage, hasMore, loadMore, isLoadingMore, error, refreshMessages, isBlocked } = useChat(chatId, currentUser?.id);
@@ -81,6 +86,19 @@ export function ChatConversation({ chatId }: { chatId: string }) {
 
     return () => cancelAnimationFrame(animationFrame);
   }, [isLoadingInfo, isLoadingChat, messages]);
+
+  useEffect(() => {
+    const area = chatAreaRef.current;
+    if (isLoadingInfo || !area || typeof ResizeObserver === "undefined") return;
+    let lastHeight = area.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (area.clientHeight === lastHeight) return;
+      lastHeight = area.clientHeight;
+      area.scrollTop = area.scrollHeight - area.clientHeight - distanceFromBottomRef.current;
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [isLoadingInfo, chatInfo]);
 
   const loadOlderMessages = async () => {
     const area = chatAreaRef.current;
@@ -138,7 +156,13 @@ export function ChatConversation({ chatId }: { chatId: string }) {
 
   return (
     // data-fixed-screen: la pantalla no rebota en iOS aunque no haya mensajes (ver globals.css).
-    <div data-fixed-screen className="flex flex-col h-[100dvh] bg-[#0B0D10] text-white">
+    // Con el teclado abierto (iOS) la pantalla ocupa solo lo que queda visible: el encabezado no se va
+    // para arriba y la caja de texto queda pegada al teclado (useKeyboardFrame).
+    <div
+      data-fixed-screen
+      className={`flex flex-col h-[100dvh] bg-[#0B0D10] text-white${keyboard ? " max-md:fixed max-md:inset-x-0 max-md:z-50" : ""}`}
+      style={keyboard ? { top: keyboard.top, height: keyboard.height } : undefined}
+    >
       <header className="px-4 pb-3 pt-safe-header border-b border-white/10 flex items-center gap-3 glass-header-obsidian sticky top-0 z-40 shrink-0">
         <SwipeBack href="/chat" />
         <Link href="/chat" className="p-1 rounded-full hover:bg-white/10 text-white transition-colors md:hidden">
@@ -160,13 +184,21 @@ export function ChatConversation({ chatId }: { chatId: string }) {
                 <span className="text-[15px] font-bold truncate">{chatInfo.name || "Crew temporal"}</span>
                 <TemporalTag />
               </span>
-              <span className="text-xs text-neutral-400">{chatInfo.participants?.length ?? 0} integrantes</span>
+              <span className="flex items-baseline gap-1 text-xs text-neutral-400">
+                <span className="font-semibold text-neutral-300 tabular-nums">{chatInfo.participants?.length ?? 0}</span>
+                <span>integrantes</span>
+              </span>
             </div>
           ) : (
           <p className="text-xs font-black uppercase tracking-wider text-white truncate">
             {chatInfo.type === "CREWS" ? (
-              <span>
-                Crew · <span className="num-display text-xs text-[#D4FF00]">{chatInfo.participants?.length ?? 0}</span> <span className="tech-label text-[9px] text-neutral-400">integrantes</span>
+              <span className="inline-flex items-baseline gap-2">
+                <span>Crew</span>
+                <span aria-hidden="true" className="text-neutral-500">·</span>
+                <span className="inline-flex items-baseline gap-1.5">
+                  <span className="num-display text-xs text-[#D4FF00] pr-px">{chatInfo.participants?.length ?? 0}</span>
+                  <span className="tech-label text-[9px] text-neutral-400">integrantes</span>
+                </span>
               </span>
             ) : (
               <>
@@ -209,7 +241,10 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       {/* Chat Area */}
       <div ref={chatAreaRef} onScroll={() => {
         const area = chatAreaRef.current;
-        if (area) nearBottomRef.current = area.scrollHeight - area.scrollTop - area.clientHeight < 100;
+        if (!area) return;
+        const distance = Math.max(0, area.scrollHeight - area.scrollTop - area.clientHeight);
+        distanceFromBottomRef.current = distance;
+        nearBottomRef.current = distance < 100;
       }} className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">
         {hasMore && <button onClick={() => void loadOlderMessages().catch(() => undefined)} disabled={isLoadingMore} className="mb-4 w-full text-xs text-neutral-400">{isLoadingMore ? "Cargando…" : "Cargar mensajes anteriores"}</button>}
         {error && <button onClick={() => void refreshMessages().catch(() => undefined)} className="mb-3 text-xs text-red-300">{error}</button>}
@@ -346,7 +381,9 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       </div>
 
       {/* Input Area */}
-      <div className="shrink-0 px-3 pt-3 pb-[calc(0.75rem+var(--root-safe-bottom))] bg-bg border-t border-line">
+      {/* Barra de escribir como la de WhatsApp: fondo oscuro sin línea arriba; con el teclado abierto no deja el
+          espacio de la barra de inicio de iOS (lo tapa el teclado). */}
+      <div className={`shrink-0 px-2 pt-2 bg-[#0B0D10] md:px-4 md:pt-3 ${keyboard ? "pb-2" : "pb-[calc(0.5rem+var(--root-safe-bottom))] md:pb-[calc(0.75rem+var(--root-safe-bottom))]"}`}>
         {composerBlocked ? (
           <p role="status" className="m-0 py-3 text-center text-sm text-neutral-400">
             No podés enviar mensajes a esta cuenta.
@@ -360,6 +397,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
           label="Escribir mensaje"
           sendLabel="Enviar mensaje"
           maxLength={4000}
+          variant="chat"
         />
         )}
       </div>
