@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { matchApi } from "@/services/match";
@@ -77,6 +77,8 @@ export default function CrewDetailPage() {
   const [selectedEventId, setSelectedEventId] = useState<string>("");
   const [crew, setCrew] = useState<CrewData | null>(null);
   const [eventLeaderboard, setEventLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [isLoadingEventRanking, setIsLoadingEventRanking] = useState(false);
+  const eventRankingRequest = useRef(0);
   const [crewEvents, setCrewEvents] = useState<any[]>([]);
   const [availableEvents, setAvailableEvents] = useState<any[]>([]);
   /** País de los eventos ya cargados para elegir: si cambió, se piden de nuevo. */
@@ -136,12 +138,9 @@ export default function CrewDetailPage() {
       const evList = await enrichCrewEventsImages(rawEvList);
       setCrew(crewData);
       setCrewEvents(evList);
-      setEventLeaderboard(
-        rankingsRes?.data?.byEvent ||
-          rankingsRes?.data?.allTime ||
-          crewData.leaderboardAllTime ||
-          [],
-      );
+      // "Por evento" muestra solo el ranking de ese evento; nunca el general como relleno (parecía que el
+      // filtro no respondía). Sin pasos en el evento, el backend manda null: lista vacía.
+      setEventLeaderboard(rankingsRes?.data?.byEvent ?? []);
       if (rankingsRes?.data?.eventId) {
         setSelectedEventId(rankingsRes.data.eventId);
       } else if (evList.length > 0) {
@@ -165,13 +164,18 @@ export default function CrewDetailPage() {
     setSelectedEventId(eventId);
     setRankingType("event");
     if (!id || !eventId) return;
+    // Solo vale la última respuesta: si se tocan dos eventos seguidos, la del primero no pisa al segundo.
+    const request = ++eventRankingRequest.current;
+    setIsLoadingEventRanking(true);
     try {
-      const res = await api.get(`/v1/crews/${id}/rankings?eventId=${eventId}`);
-      if (res.data?.byEvent) {
-        setEventLeaderboard(res.data.byEvent);
-      }
+      const res = await api.get(`/v1/crews/${id}/rankings?eventId=${encodeURIComponent(eventId)}`);
+      if (request !== eventRankingRequest.current) return;
+      // Sin pasos en ese evento llega null: se muestra vacío en vez de dejar el ranking del evento anterior.
+      setEventLeaderboard(res.data?.byEvent ?? []);
     } catch (err) {
       console.error("Error fetching event ranking:", err);
+    } finally {
+      if (request === eventRankingRequest.current) setIsLoadingEventRanking(false);
     }
   };
 
@@ -574,7 +578,10 @@ export default function CrewDetailPage() {
                     type="button"
                     role="radio"
                     aria-checked={rankingType === type}
-                    onClick={() => setRankingType(type)}
+                    onClick={() => {
+                      if (type === "event" && selectedEventId) void handleSelectEventRanking(selectedEventId);
+                      else setRankingType(type);
+                    }}
                     className={cn(
                       "h-7 px-3 rounded-full text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
                       rankingType === type ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
@@ -587,7 +594,7 @@ export default function CrewDetailPage() {
             </div>
 
             {rankingType === "event" && crewEvents.length > 0 && (
-              <div className="-mx-4 px-4 pt-3 flex gap-2 overflow-x-auto hide-scrollbar">
+              <div className="-mx-4 px-4 pt-3 flex gap-2 overflow-x-auto overscroll-x-contain touch-pan-x hide-scrollbar">
                 {crewEvents.map((ev) => (
                   <button
                     key={ev.id}
@@ -607,6 +614,7 @@ export default function CrewDetailPage() {
               </div>
             )}
 
+            <div aria-busy={rankingType === "event" && isLoadingEventRanking} className={cn("transition-opacity duration-150", rankingType === "event" && isLoadingEventRanking && "opacity-50")}>
             {podium.length === 3 && (
               <section aria-label="Podio" className="mt-5 grid grid-cols-3 gap-2 items-end">
                 {podium.map((member, i) => {
@@ -656,8 +664,17 @@ export default function CrewDetailPage() {
             )}
 
             {leaderboard.length === 0 && (
-              <p className="py-8 text-center text-[15px] text-ink-2">Todavía no hay pasos registrados en esta crew.</p>
+              <p className="py-8 text-center text-[15px] text-ink-2">
+                {rankingType === "event"
+                  ? crewEvents.length === 0
+                    ? "Asociá un evento a la crew para ver su ranking."
+                    : isLoadingEventRanking
+                      ? "Cargando…"
+                      : "Nadie de la crew sumó pasos en este evento todavía."
+                  : "Todavía no hay pasos registrados en esta crew."}
+              </p>
             )}
+            </div>
 
             {/* Las crews temporales ya están atadas a un evento: no hace falta la lista de eventos. */}
             {!temp && (
