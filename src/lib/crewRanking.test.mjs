@@ -60,3 +60,23 @@ test("fechas cortas y largas en hora de Uruguay", () => {
   assert.equal(r.formatShortEventDate(new Date("2026-11-14T02:00:00Z")), "Vie 13 nov");
   assert.equal(r.formatLongEventDate(new Date("2027-01-31T01:00:00Z")), "sábado 30 de enero");
 });
+
+test("rankMovements: ▲ y ▼ respecto al evento anterior, nada sin pasos previos", () => {
+  const e = (userId, username, steps) => ({ userId, name: "", username, steps });
+  const prev = [e("a", "ana", 100), e("b", "bea", 300), e("c", "caro", 200)];
+  const cur = [e("a", "ana", 900), e("b", "bea", 100), e("c", "caro", 500)];
+  const m = r.rankMovements(cur, prev);
+  assert.equal(m.a, 2);
+  assert.equal(m.b, -2);
+  assert.equal(m.c, undefined);
+  assert.equal(Object.keys(r.rankMovements(cur, [e("a", "ana", 0)])).length, 0);
+  assert.equal(Object.keys(r.rankMovements(cur, null)).length, 0);
+});
+
+test("previousFinishedEventId y sortEventsByDate", () => {
+  const events = [ev("c", "2027-01-30T23:00:00Z"), ev("a", "2026-10-01T23:00:00Z"), ev("b", "2026-11-13T23:00:00Z")];
+  assert.equal(r.sortEventsByDate(events).map((x) => x.id).join(","), "a,b,c");
+  assert.equal(r.previousFinishedEventId(events, "b", now), "a");
+  assert.equal(r.previousFinishedEventId(events, "a", now), "");
+  assert.equal(r.previousFinishedEventId(events, "c", now), "b");
+});

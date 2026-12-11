@@ -97,3 +97,53 @@ export function nightsLabel(n: number): string {
 export function membersLabel(n: number): string {
   return `${n} ${n === 1 ? "integrante" : "integrantes"}`;
 }
+
+/** Puesto (1, 2, 3…) de cada integrante en un ranking ya ordenado con sortRanking. */
+export function rankPositions(sorted: readonly CrewRankingEntry[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  sorted.forEach((e, i) => {
+    out[e.userId] = i + 1;
+  });
+  return out;
+}
+
+/**
+ * Cuántos puestos subió (positivo) o bajó (negativo) cada integrante respecto al evento anterior.
+ * Solo hay comparación si el evento anterior tuvo pasos; si alguien no estaba en ese ranking, no se le muestra nada.
+ */
+export function rankMovements(
+  current: readonly CrewRankingEntry[],
+  previous: readonly CrewRankingEntry[] | null | undefined,
+): Record<string, number> {
+  if (!previous || totalSteps(previous) <= 0) return {};
+  const before = rankPositions(sortRanking(previous));
+  const now = rankPositions(sortRanking(current));
+  const out: Record<string, number> = {};
+  for (const id of Object.keys(now)) {
+    if (before[id] === undefined) continue;
+    const diff = before[id] - now[id];
+    if (diff !== 0) out[id] = diff;
+  }
+  return out;
+}
+
+/** El evento finalizado anterior al elegido (por fecha), para comparar puestos. */
+export function previousFinishedEventId(events: readonly CrewRankingEvent[], selectedId: string, now: number): string {
+  const sel = events.find((e) => e.id === selectedId);
+  if (!sel || !hasDate(sel)) return "";
+  const before = events
+    .filter((e) => hasDate(e) && e.id !== selectedId && e.start.getTime() < sel.start.getTime() && e.start.getTime() <= now)
+    .sort((a, b) => b.start.getTime() - a.start.getTime());
+  return before[0]?.id ?? "";
+}
+
+/** Eventos ordenados por fecha (los sin fecha al final). */
+export function sortEventsByDate<T extends CrewRankingEvent>(events: readonly T[]): T[] {
+  return [...events].sort((a, b) => {
+    const ta = a.start.getTime();
+    const tb = b.start.getTime();
+    if (Number.isNaN(ta)) return 1;
+    if (Number.isNaN(tb)) return -1;
+    return ta - tb;
+  });
+}

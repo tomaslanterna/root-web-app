@@ -28,7 +28,8 @@ import {
   CrewPodium,
   CrewRankList,
   CrewRankingEmpty,
-  EventSelector,
+  WalletEventStack,
+  useFlip,
   GeneralContextCard,
   RankingSegmented,
   type EventOption,
@@ -41,6 +42,9 @@ import {
   isUpcoming,
   nightsLabel,
   pickDefaultEventId,
+  previousFinishedEventId,
+  rankMovements,
+  sortEventsByDate,
   sortRanking,
   totalSteps,
   type CrewRankingEvent,
@@ -56,6 +60,7 @@ import { JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
 import type { TempCrewDetailExtras, TempCrewSummary } from "@/types/tempCrews";
 import { eventPath } from "@/lib/eventPath";
 import { appUrl, shareLink } from "@/lib/share";
+import { haptic } from "@/lib/haptics";
 
 interface LeaderboardEntry {
   userId: string;
@@ -125,6 +130,10 @@ export default function CrewDetailPage() {
   /** Evento al que corresponde eventLeaderboard (para no mezclar el total de un evento con otro). */
   const [eventLeaderboardFor, setEventLeaderboardFor] = useState("");
   const [isInviteSheetOpen, setIsInviteSheetOpen] = useState(false);
+  /** Rankings por evento ya pedidos (para comparar puestos con el evento anterior: ▲/▼). */
+  const [leaderboardCache, setLeaderboardCache] = useState<Record<string, LeaderboardEntry[]>>({});
+  const rankingRef = useRef<HTMLDivElement>(null);
+  const lastFirstRef = useRef<string>("");
   /** Totales del backend (GET /rankings), calculados con el mismo criterio que el ranking. null = backend viejo. */
   const [rankingTotals, setRankingTotals] = useState<{ nights: number | null; allTime: number | null }>({ nights: null, allTime: null });
   const [isLoadingEventRanking, setIsLoadingEventRanking] = useState(false);
@@ -226,6 +235,33 @@ export default function CrewDetailPage() {
     void loadCrewData();
   }, [loadCrewData]);
 
+  // Si cambió el 1º del evento, un toque háptico leve.
+  useEffect(() => {
+    if (!eventLeaderboardFor) return;
+    const first = sortRanking(eventLeaderboard).find((e) => e.steps > 0)?.userId ?? "";
+    if (lastFirstRef.current && first && first !== lastFirstRef.current) haptic("light");
+    lastFirstRef.current = first;
+  }, [eventLeaderboard, eventLeaderboardFor]);
+
+  // Para ▲/▼: el ranking del evento finalizado anterior al elegido (se pide una vez, en silencio).
+  const previousEventId = previousFinishedEventId(crewEvents.map(toRankingEvent), selectedEventId, now);
+  useEffect(() => {
+    if (!id || !previousEventId || previousEventId in leaderboardCache) return;
+    let cancelled = false;
+    api
+      .get(`/v1/crews/${id}/rankings?eventId=${encodeURIComponent(previousEventId)}`)
+      .then((res) => {
+        if (!cancelled) setLeaderboardCache((prev) => ({ ...prev, [previousEventId]: res.data?.byEvent ?? [] }));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, previousEventId, leaderboardCache]);
+
+  // Las fotos del podio y la lista se acomodan animadas a su nuevo puesto al cambiar de evento o de pestaña.
+  useFlip(rankingRef, `${rankingType}:${rankingType === "event" ? eventLeaderboardFor : ""}`);
+
   const fetchEventRanking = useCallback(async (eventId: string) => {
     if (!id || !eventId) return;
     // Solo vale la última respuesta: si se tocan dos eventos seguidos, la del primero no pisa al segundo.
@@ -235,8 +271,10 @@ export default function CrewDetailPage() {
       const res = await api.get(`/v1/crews/${id}/rankings?eventId=${encodeURIComponent(eventId)}`);
       if (request !== eventRankingRequest.current) return;
       // Sin pasos en ese evento llega null: se muestra vacío en vez de dejar el ranking del evento anterior.
-      setEventLeaderboard(res.data?.byEvent ?? []);
+      const rows: LeaderboardEntry[] = res.data?.byEvent ?? [];
+      setEventLeaderboard(rows);
       setEventLeaderboardFor(eventId);
+      setLeaderboardCache((prev) => ({ ...prev, [eventId]: rows }));
     } catch (err) {
       console.error("Error fetching event ranking:", err);
     } finally {
@@ -407,7 +445,14 @@ export default function CrewDetailPage() {
       stepsLabel: steps > 0 ? `${formatSteps(steps)} pasos de la crew` : "",
     };
   };
-  const eventOptions = crewEvents.map(toEventOption);
+  // Pila ordenada por fecha (la más vieja arriba de todo; scroll hacia abajo = eventos siguientes).
+  const eventOptions = sortEventsByDate(
+    crewEvents.map((ev) => ({ id: String(ev.id), start: toRankingEvent(ev).start, option: toEventOption(ev) })),
+  ).map((item) => item.option);
+  const movements =
+    rankingType === "event" && eventLeaderboardFor === selectedEventId && previousEventId
+      ? rankMovements(eventLeaderboard, leaderboardCache[previousEventId])
+      : {};
   const selectedOption = selectedEvent ? toEventOption(selectedEvent) : null;
   const rankingHasSteps = totalSteps(leaderboard) > 0;
   const showEventLoading = rankingType === "event" && isLoadingEventRanking;
@@ -650,22 +695,23 @@ export default function CrewDetailPage() {
             />
 
             {/* Mismo alto y lugar en las dos pestañas: el podio no salta al cambiar. */}
-            <div className="mt-4 h-[72px]">
+            <div className="mt-4 h-[76px]">
               {rankingType === "allTime" ? (
                 <GeneralContextCard
                   total={`${formatSteps(totalCrewSteps)} pasos en total`}
                   nights={nightsLabel(rankingTotals.nights ?? countNightsWithSteps(rankingEvents, now))}
                 />
               ) : (
-                <EventSelector
-                  option={selectedOption}
+                <WalletEventStack
                   options={eventOptions}
+                  selectedId={selectedEventId}
                   onSelect={(eventId) => void handleSelectEventRanking(eventId)}
                 />
               )}
             </div>
 
             <div
+              ref={rankingRef}
               aria-busy={showEventLoading}
               aria-live="polite"
               className={cn("mt-5 transition-opacity duration-150", showEventLoading && "opacity-50")}
@@ -674,6 +720,7 @@ export default function CrewDetailPage() {
                 <>
                   <CrewPodium
                     top={podiumEntries}
+                    movements={movements}
                     label={rankingType === "event" && selectedOption ? `Podio de ${selectedOption.title}` : "Podio general"}
                   />
                   {listEntries.length > 0 && (
@@ -682,6 +729,7 @@ export default function CrewDetailPage() {
                         entries={listEntries}
                         start={podiumEntries.length + 1}
                         meId={user?.id}
+                        movements={movements}
                         label={rankingType === "event" ? "Resto del ranking del evento" : "Resto del ranking general"}
                       />
                     </div>
