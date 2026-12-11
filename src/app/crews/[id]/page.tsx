@@ -127,7 +127,6 @@ export default function CrewDetailPage() {
   const [isInviteSheetOpen, setIsInviteSheetOpen] = useState(false);
   /** Totales del backend (GET /rankings), calculados con el mismo criterio que el ranking. null = backend viejo. */
   const [rankingTotals, setRankingTotals] = useState<{ nights: number | null; allTime: number | null }>({ nights: null, allTime: null });
-  const [isEventPickerOpen, setIsEventPickerOpen] = useState(false);
   const [isLoadingEventRanking, setIsLoadingEventRanking] = useState(false);
   const eventRankingRequest = useRef(0);
   const [crewEvents, setCrewEvents] = useState<any[]>([]);
@@ -651,7 +650,7 @@ export default function CrewDetailPage() {
             />
 
             {/* Mismo alto y lugar en las dos pestañas: el podio no salta al cambiar. */}
-            <div className="mt-4">
+            <div className="mt-4 h-[72px]">
               {rankingType === "allTime" ? (
                 <GeneralContextCard
                   total={`${formatSteps(totalCrewSteps)} pasos en total`}
@@ -661,8 +660,6 @@ export default function CrewDetailPage() {
                 <EventSelector
                   option={selectedOption}
                   options={eventOptions}
-                  open={isEventPickerOpen}
-                  onToggle={setIsEventPickerOpen}
                   onSelect={(eventId) => void handleSelectEventRanking(eventId)}
                 />
               )}
@@ -671,7 +668,7 @@ export default function CrewDetailPage() {
             <div
               aria-busy={showEventLoading}
               aria-live="polite"
-              className={cn("mt-7 transition-opacity duration-150", showEventLoading && "opacity-50")}
+              className={cn("mt-5 transition-opacity duration-150", showEventLoading && "opacity-50")}
             >
               {rankingHasSteps ? (
                 <>
