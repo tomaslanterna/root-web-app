@@ -2,7 +2,7 @@
 
 import { Avatar } from "@/components/ui/Avatar";
 import { MessageComposer } from "@/components/ui/MessageComposer";
-import { Ban, Check, CheckCheck, ChevronLeft, Clock3, Flag, MoreHorizontal, Pin, UserRound } from "lucide-react";
+import { Ban, Check, CheckCheck, ChevronLeft, ChevronRight, Clock3, Flag, MoreHorizontal, Pin, UserRound } from "lucide-react";
 import { TemporalTag, formatTempCrewEventDate } from "@/components/match/TempCrewCards";
 import Link from "next/link";
 import React, { useState, useEffect, useRef } from "react";
@@ -20,6 +20,7 @@ import { useBlockActions } from "@/hooks/useBlocks";
 import type { ReportTarget } from "@/types/moderation";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { useKeyboardFrame } from "@/hooks/useKeyboardInset";
+import { useBackNavigation } from "@/hooks/useBackNavigation";
 
 /** Mantener presionado un mensaje ajeno este tiempo abre "Denunciar mensaje". */
 const LONG_PRESS_MS = 500;
@@ -39,6 +40,8 @@ export function ChatConversation({ chatId }: { chatId: string }) {
   // lo último que estabas viendo sube con la caja de texto en vez de quedar tapado.
   const distanceFromBottomRef = useRef(0);
   const keyboard = useKeyboardFrame();
+  // Volver regresa a donde estabas (Mensajes o Crews); solo si se entró directo (un aviso) va a Mensajes.
+  const goBack = useBackNavigation("/chat");
   const previousLastIdRef = useRef<string | undefined>(undefined);
 
   const { messages, isLoading: isLoadingChat, sendMessage, retryMessage, hasMore, loadMore, isLoadingMore, error, refreshMessages, isBlocked } = useChat(chatId, currentUser?.id);
@@ -124,6 +127,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
 
   const isDirect = chatInfo.type === "DIRECT" && !!otherUser && otherUser.id !== currentUser?.id;
   const otherUsername = otherUser?.username;
+  const crewInfoHref = chatInfo.type === "CREWS" && chatInfo.squad_id ? `/crews/${chatInfo.squad_id}` : null;
   const composerBlocked = isBlocked || blockedHereChat === chatId;
 
   const handleBlock = async () => {
@@ -164,51 +168,105 @@ export function ChatConversation({ chatId }: { chatId: string }) {
       style={keyboard ? { top: keyboard.top, height: keyboard.height } : undefined}
     >
       <header className="px-4 pb-3 pt-safe-header border-b border-white/10 flex items-center gap-3 glass-header-obsidian sticky top-0 z-40 shrink-0">
-        <SwipeBack href="/chat" />
-        <Link href="/chat" className="p-1 rounded-full hover:bg-white/10 text-white transition-colors md:hidden">
-          <ChevronLeft className="w-5 h-5" />
-        </Link>
-        {isTempCrew ? (
-          <span
-            aria-hidden="true"
-            className="size-10 shrink-0 rounded-xl bg-surface-2 bg-cover bg-center border border-white/10"
-            style={tempEventBanner ? { backgroundImage: `url(${tempEventBanner})` } : undefined}
-          />
-        ) : (
-          <Avatar src={otherUser?.avatarUrl} fallback={otherUser?.name || "U"} username={otherUser?.username} size="sm" className="ring-2 ring-[#D4FF00]/40" />
-        )}
-        <div className="min-w-0 flex-1">
+        <SwipeBack onBack={goBack} />
+        <button type="button" onClick={goBack} aria-label="Volver" className="p-1 rounded-full hover:bg-white/10 text-white transition-colors md:hidden">
+          <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+        </button>
+        {/* En una crew, tocar la foto o el nombre abre la crew (integrantes, ranking), como la info de un grupo de WhatsApp. */}
+        {crewInfoHref ? (
+          <Link
+            href={crewInfoHref}
+            aria-label={`Ver la crew ${chatInfo.name || ""}`.trim()}
+            className="min-w-0 flex-1 flex items-center gap-3 -my-1 py-1 -mx-1 px-1 rounded-xl hover:bg-white/[0.04] transition-colors focus-visible:outline-2 focus-visible:outline-[#D4FF00]"
+          >
           {isTempCrew ? (
-            <div className="min-w-0 flex flex-col gap-0.5">
-              <span className="flex items-center gap-2 min-w-0">
-                <span className="text-[15px] font-bold truncate">{chatInfo.name || "Crew temporal"}</span>
-                <TemporalTag />
-              </span>
-              <span className="flex items-baseline gap-1 text-xs text-neutral-400">
-                <span className="font-semibold text-neutral-300 tabular-nums">{chatInfo.participants?.length ?? 0}</span>
-                <span>integrantes</span>
-              </span>
-            </div>
+            <span
+              aria-hidden="true"
+              className="size-10 shrink-0 rounded-xl bg-surface-2 bg-cover bg-center border border-white/10"
+              style={tempEventBanner ? { backgroundImage: `url(${tempEventBanner})` } : undefined}
+            />
           ) : (
-          <p className="text-xs font-black uppercase tracking-wider text-white truncate">
-            {chatInfo.type === "CREWS" ? (
-              <span className="inline-flex items-baseline gap-2">
-                <span>Crew</span>
-                <span aria-hidden="true" className="text-neutral-500">·</span>
-                <span className="inline-flex items-baseline gap-1.5">
-                  <span className="num-display text-xs text-[#D4FF00] pr-px">{chatInfo.participants?.length ?? 0}</span>
-                  <span className="tech-label text-[9px] text-neutral-400">integrantes</span>
-                </span>
-              </span>
-            ) : (
-              <>
-                {otherUser?.name}
-                {otherUser?.isKycVerified && <VerifiedBadge className="ml-1" />}
-              </>
-            )}
-          </p>
+            <Avatar src={otherUser?.avatarUrl} fallback={otherUser?.name || "U"} username={crewInfoHref ? undefined : otherUser?.username} size="sm" className="ring-2 ring-[#D4FF00]/40" />
           )}
-        </div>
+          <div className="min-w-0 flex-1">
+            {isTempCrew ? (
+              <div className="min-w-0 flex flex-col gap-0.5">
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="text-[15px] font-bold truncate">{chatInfo.name || "Crew temporal"}</span>
+                  <TemporalTag />
+                </span>
+                <span className="flex items-baseline gap-1 text-xs text-neutral-400">
+                  <span className="font-semibold text-neutral-300 tabular-nums">{chatInfo.participants?.length ?? 0}</span>
+                  <span>integrantes</span>
+                </span>
+              </div>
+            ) : (
+            <p className="text-xs font-black uppercase tracking-wider text-white truncate">
+              {chatInfo.type === "CREWS" ? (
+                <span className="inline-flex items-baseline gap-2">
+                  <span>Crew</span>
+                  <span aria-hidden="true" className="text-neutral-500">·</span>
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <span className="num-display text-xs text-[#D4FF00] pr-px">{chatInfo.participants?.length ?? 0}</span>
+                    <span className="tech-label text-[9px] text-neutral-400">integrantes</span>
+                  </span>
+                </span>
+              ) : (
+                <>
+                  {otherUser?.name}
+                  {otherUser?.isKycVerified && <VerifiedBadge className="ml-1" />}
+                </>
+              )}
+            </p>
+            )}
+          </div>
+            <ChevronRight className="size-4 shrink-0 text-neutral-500" aria-hidden="true" />
+          </Link>
+        ) : (
+          <>
+          {isTempCrew ? (
+            <span
+              aria-hidden="true"
+              className="size-10 shrink-0 rounded-xl bg-surface-2 bg-cover bg-center border border-white/10"
+              style={tempEventBanner ? { backgroundImage: `url(${tempEventBanner})` } : undefined}
+            />
+          ) : (
+            <Avatar src={otherUser?.avatarUrl} fallback={otherUser?.name || "U"} username={crewInfoHref ? undefined : otherUser?.username} size="sm" className="ring-2 ring-[#D4FF00]/40" />
+          )}
+          <div className="min-w-0 flex-1">
+            {isTempCrew ? (
+              <div className="min-w-0 flex flex-col gap-0.5">
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="text-[15px] font-bold truncate">{chatInfo.name || "Crew temporal"}</span>
+                  <TemporalTag />
+                </span>
+                <span className="flex items-baseline gap-1 text-xs text-neutral-400">
+                  <span className="font-semibold text-neutral-300 tabular-nums">{chatInfo.participants?.length ?? 0}</span>
+                  <span>integrantes</span>
+                </span>
+              </div>
+            ) : (
+            <p className="text-xs font-black uppercase tracking-wider text-white truncate">
+              {chatInfo.type === "CREWS" ? (
+                <span className="inline-flex items-baseline gap-2">
+                  <span>Crew</span>
+                  <span aria-hidden="true" className="text-neutral-500">·</span>
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <span className="num-display text-xs text-[#D4FF00] pr-px">{chatInfo.participants?.length ?? 0}</span>
+                    <span className="tech-label text-[9px] text-neutral-400">integrantes</span>
+                  </span>
+                </span>
+              ) : (
+                <>
+                  {otherUser?.name}
+                  {otherUser?.isKycVerified && <VerifiedBadge className="ml-1" />}
+                </>
+              )}
+            </p>
+            )}
+          </div>
+          </>
+        )}
         {chatInfo.event_id && !isTempCrew && <Link href={`/events/${chatInfo.event_id}`} className="shrink-0 tech-label text-[10px] text-[#D4FF00]">Ver evento</Link>}
         {isDirect && (
           <button

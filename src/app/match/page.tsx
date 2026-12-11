@@ -221,9 +221,11 @@ export default function MatchPage() {
                     </h2>
                     <div className="flex flex-col rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06] lg:grid lg:grid-cols-2 lg:gap-3 lg:divide-y-0 lg:overflow-visible lg:bg-transparent lg:border-0">
                       {permanentCrews.map((crew) => (
+                        // Tocar una crew tuya abre su chat, como un grupo de WhatsApp; el detalle y el ranking
+                        // están a un toque desde el encabezado del chat.
                         <Link
                           key={crew.id}
-                          href={`/crews/${crew.id}`}
+                          href={`/chat/squad/${crew.id}`}
                           className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors lg:p-4 lg:rounded-card lg:bg-surface lg:border lg:border-line"
                         >
                           <CrewMonogram name={crew.name} />
@@ -255,10 +257,13 @@ export default function MatchPage() {
                       {tempCrewsMine.map((crew) => {
                         const pending = crew.pendingRequestsCount ?? 0;
                         const banner = crew.event.cinematicBannerUrl?.trim();
+                        // Integrantes van al chat. Quien creó la crew y tiene solicitudes por responder va al detalle
+                        // (ahí se aceptan); quien solo pidió unirse también, porque todavía no tiene chat.
+                        const opensChat = !!crew.viewerRole && !(crew.viewerRole === "host" && pending > 0);
                         return (
                           <Link
                             key={crew.id}
-                            href={`/crews/${crew.id}`}
+                            href={opensChat ? `/chat/squad/${crew.id}` : `/crews/${crew.id}`}
                             className={cn(
                               "flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors lg:p-4 lg:rounded-card lg:bg-surface lg:border lg:border-line",
                               crew.viewerRole === "host" && pending > 0 && "lg:border-accent/50",
