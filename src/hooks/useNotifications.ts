@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useMutation } from "@/hooks/useMutation";
 import {
@@ -12,7 +12,11 @@ import {
   updateNotificationPreferences,
 } from "@/services/notifications";
 import { parsePendingFollowRequests, setFollowRequestCount } from "@/lib/followRequestCount";
+import { groupNotifications, type NotificationGroup } from "@/lib/notificationGroups";
 import type { AppNotification, NotificationPreferences } from "@/types/notifications";
+
+/** Con un backend viejo (una fila por mensaje) se marcan como mucho estas filas por toque; el resto queda agrupado igual. */
+const MAX_GROUP_READS = 20;
 
 export function useNotifications() {
   const { user } = useAuth();
@@ -33,13 +37,18 @@ export function useNotifications() {
     if (!user) return;
     void load(0).catch(() => setHasLoaded(true));
   }, [user, load]);
-  const markRead = useCallback(async (item: AppNotification) => {
-    if (item.readAt) return;
-    await markNotificationRead(item.id);
+  // Los mensajes de un mismo chat (una crew, por ejemplo) se muestran en una sola fila.
+  const groups = useMemo(() => groupNotifications(items), [items]);
+  const markRead = useCallback(async (group: NotificationGroup) => {
+    const unreadIds = new Set(items.filter((entry) => !entry.readAt && group.ids.includes(entry.id)).map((entry) => entry.id));
+    if (unreadIds.size === 0) return;
+    const ids = [...unreadIds].slice(0, MAX_GROUP_READS);
+    await Promise.all(ids.map((id) => markNotificationRead(id)));
     const readAt = new Date().toISOString();
-    setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt } : entry));
-    setUnreadCount((current) => Math.max(0, current - 1));
-  }, []);
+    const marked = new Set(ids);
+    setItems((current) => current.map((entry) => marked.has(entry.id) ? { ...entry, readAt } : entry));
+    setUnreadCount((current) => Math.max(0, current - marked.size));
+  }, [items]);
   const markAll = useCallback(async () => {
     await markAllNotificationsRead();
     const readAt = new Date().toISOString();
@@ -47,7 +56,7 @@ export function useNotifications() {
     setUnreadCount(0);
   }, []);
   const pathFor = useCallback((item: AppNotification) => user ? notificationPath({ ...item.data, type: item.type, recipient_id: user.id }, user.id) : null, [user]);
-  return { items, unreadCount, hasLoaded, isLoading: list.isLoading, error: list.error, markRead, markAll, pathFor, reload: () => load(0) };
+  return { items, groups, unreadCount, hasLoaded, isLoading: list.isLoading, error: list.error, markRead, markAll, pathFor, reload: () => load(0) };
 }
 
 export function useNotificationPreferences() {

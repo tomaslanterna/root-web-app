@@ -6,8 +6,9 @@ import { Bell, CalendarDays, CheckCheck, ChevronLeft, LockOpen, MessageCircle, R
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/hooks/useNotifications";
+import { groupCountLabel, type NotificationGroup } from "@/lib/notificationGroups";
 import { cn } from "@/lib/utils";
-import type { AppNotification, NotificationCategory } from "@/types/notifications";
+import type { NotificationCategory } from "@/types/notifications";
 
 const categoryIcon: Record<NotificationCategory, typeof Bell> = {
   messages: MessageCircle,
@@ -46,9 +47,9 @@ export default function NotificationsPage() {
     if (!authLoading && !user) router.replace("/login");
   }, [authLoading, router, user]);
 
-  const open = async (item: AppNotification) => {
-    await notifications.markRead(item).catch(() => undefined);
-    const path = notifications.pathFor(item);
+  const open = async (group: NotificationGroup) => {
+    await notifications.markRead(group).catch(() => undefined);
+    const path = notifications.pathFor(group.item);
     if (path) router.push(path);
   };
 
@@ -62,14 +63,17 @@ export default function NotificationsPage() {
             <ChevronLeft className="size-5" aria-hidden="true" />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="font-display m-0 text-[28px]">Notificaciones</h1>
-            <p className="m-0 text-xs text-ink-2">{notifications.unreadCount ? `${notifications.unreadCount} sin leer` : "Estás al día"}</p>
+            <h1 className="font-display m-0 truncate text-[26px] sm:text-[28px]">Notificaciones</h1>
+            {/* "Leer todas" va junto al contador: al lado del título lo pisaba en celulares. */}
+            <div className="flex min-h-6 items-center gap-3">
+              <p className="m-0 text-xs text-ink-2">{notifications.unreadCount ? `${notifications.unreadCount} sin leer` : "Estás al día"}</p>
+              {notifications.unreadCount > 0 && (
+                <button type="button" onClick={() => void notifications.markAll()} className="-my-2 flex min-h-10 items-center gap-1 px-1 text-xs font-semibold text-accent">
+                  <CheckCheck className="size-4" aria-hidden="true" /> Leer todas
+                </button>
+              )}
+            </div>
           </div>
-          {notifications.unreadCount > 0 && (
-            <button type="button" onClick={() => void notifications.markAll()} className="flex min-h-11 items-center gap-1.5 px-2 text-xs font-semibold text-accent">
-              <CheckCheck className="size-4" aria-hidden="true" /> Leer todas
-            </button>
-          )}
         </div>
       </header>
 
@@ -92,19 +96,24 @@ export default function NotificationsPage() {
           </div>
         ) : (
           <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-            {notifications.items.map((item) => {
-              const Icon = typeIcon[item.type] || categoryIcon[item.category] || Bell;
+            {notifications.groups.map((group) => {
+              const { item } = group;
+              const unread = group.isUnread;
+              const count = groupCountLabel(group);
+              // Mensajes de una crew: ícono de crew aunque la categoría sea "mensajes".
+              const Icon = typeIcon[item.type] || (item.data?.chat_kind === "crew" ? Users : categoryIcon[item.category]) || Bell;
               return (
-                <button key={item.id} type="button" onClick={() => void open(item)} className="flex min-h-[92px] w-full items-start gap-3 p-4 text-left transition-colors hover:bg-surface-2">
-                  <span className={cn("mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-control", item.readAt ? "bg-surface-2 text-ink-2" : "bg-accent/12 text-accent")}>
+                <button key={item.id} type="button" onClick={() => void open(group)} className="flex min-h-[92px] w-full items-start gap-3 p-4 text-left transition-colors hover:bg-surface-2">
+                  <span className={cn("mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-control", unread ? "bg-accent/12 text-accent" : "bg-surface-2 text-ink-2")}>
                     <Icon className="size-5" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-start justify-between gap-2">
-                      <span className={cn("text-sm", item.readAt ? "font-semibold" : "font-black")}>{item.title}</span>
-                      {!item.readAt && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent" aria-label="Sin leer" />}
+                      <span className={cn("text-sm", unread ? "font-black" : "font-semibold")}>{item.title}</span>
+                      {unread && <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent" aria-label="Sin leer" />}
                     </span>
-                    <span className="mt-1 block text-[13px] leading-relaxed text-ink-2">{item.body}</span>
+                    <span className="mt-1 line-clamp-2 block text-[13px] leading-relaxed text-ink-2">{item.body}</span>
+                    {count && <span className="mt-2 inline-flex rounded-full bg-accent/12 px-2 py-0.5 text-[11px] font-bold text-accent">{count}</span>}
                     <span className="label-mono mt-2 block text-ink-3">{relativeTime(item.createdAt)}</span>
                   </span>
                 </button>
