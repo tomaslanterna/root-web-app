@@ -1,10 +1,10 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { Check, ChevronsUpDown, Lock, UserPlus } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
-import { BottomSheet } from "@/components/ui/BottomSheet";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { DancerFigureIcon } from "@/components/ui/DancerIcon";
 import { initialsOf } from "@/components/match/CrewMonogram";
 import { cn } from "@/lib/utils";
@@ -211,9 +211,8 @@ export function EventPickerSheet({
   selectedId: string;
   onSelect: (id: string) => void;
 }) {
-  const height = Math.min(620, 96 + options.length * 64 + 40);
   return (
-    <BottomSheet isOpen={isOpen} onClose={onClose} title="Eventos de la crew" initialHeight={height} minHeight={Math.min(height, 280)} bodyClassName="px-3 pt-1 pb-[calc(1rem+var(--root-safe-bottom))]">
+    <GlassSheet open={isOpen} onClose={onClose} title="Eventos de la crew">
       <ul role="listbox" aria-label="Eventos de la crew" className="m-0 p-0 list-none flex flex-col gap-1">
         {options.map((option) => {
           const selected = option.id === selectedId;
@@ -244,7 +243,52 @@ export function EventPickerSheet({
           );
         })}
       </ul>
-    </BottomSheet>
+    </GlassSheet>
+  );
+}
+
+export interface SheetAction {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  onSelect: () => void;
+}
+
+/** Hoja de "Invitar a la crew" (mismo estilo que "Nuevo chat"): invitar amigos y compartir el link. */
+export function CrewActionsSheet({
+  isOpen,
+  onClose,
+  title,
+  actions,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  actions: SheetAction[];
+}) {
+  return (
+    <GlassSheet open={isOpen} onClose={onClose} title={title}>
+      <ul role="menu" aria-label={title} className="m-0 p-0 list-none flex flex-col gap-1">
+        {actions.map((action) => (
+          <li key={action.id} role="none">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onClose();
+                action.onSelect();
+              }}
+              className="w-full h-14 px-2.5 rounded-[14px] flex items-center gap-3 text-left text-[16px] font-semibold text-[#F5F5F7] hover:bg-white/[0.06] active:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <span aria-hidden="true" className="size-10 shrink-0 rounded-full bg-white/[0.08] text-accent shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12)] flex items-center justify-center">
+                {action.icon}
+              </span>
+              {action.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </GlassSheet>
   );
 }
 

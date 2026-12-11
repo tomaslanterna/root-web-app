@@ -21,9 +21,9 @@ import { parseEventRealDate } from "@/hooks/useDanceSync";
 import { AddCrewMembersModal, type FriendToInvite } from "@/components/match/AddCrewMembersModal";
 import { CrewDetailSkeleton } from "@/components/match/CrewDetailSkeleton";
 import { CrewInviteLinkReset, shareCrewInvite } from "@/components/match/CrewInviteLink";
-import { ActionSheet } from "@/components/ui/ActionSheet";
 import {
   CIRCLE_BUTTON,
+  CrewActionsSheet,
   CrewHeading,
   CrewPodium,
   CrewRankList,
@@ -126,6 +126,8 @@ export default function CrewDetailPage() {
   /** Evento al que corresponde eventLeaderboard (para no mezclar el total de un evento con otro). */
   const [eventLeaderboardFor, setEventLeaderboardFor] = useState("");
   const [isInviteSheetOpen, setIsInviteSheetOpen] = useState(false);
+  /** Totales del backend (GET /rankings), calculados con el mismo criterio que el ranking. null = backend viejo. */
+  const [rankingTotals, setRankingTotals] = useState<{ nights: number | null; allTime: number | null }>({ nights: null, allTime: null });
   const [isEventPickerOpen, setIsEventPickerOpen] = useState(false);
   const [isLoadingEventRanking, setIsLoadingEventRanking] = useState(false);
   const eventRankingRequest = useRef(0);
@@ -194,6 +196,11 @@ export default function CrewDetailPage() {
       // Por defecto, el último evento finalizado (si no hay, el próximo). Si el backend mandó el ranking de
       // otro evento, se pide el del elegido.
       const backendEventId: string = rankingsRes?.data?.eventId ?? "";
+      const numOrNull = (v: unknown) => (typeof v === "number" ? v : null);
+      setRankingTotals({
+        nights: numOrNull(rankingsRes?.data?.nightsWithSteps),
+        allTime: numOrNull(rankingsRes?.data?.allTimeTotalSteps),
+      });
       const defaultEventId = pickDefaultEventId(evList.map(toRankingEvent), Date.now()) || backendEventId;
       setSelectedEventId(defaultEventId);
       if (defaultEventId && defaultEventId !== backendEventId) {
@@ -315,6 +322,7 @@ export default function CrewDetailPage() {
   const leaderboard: LeaderboardEntry[] = sortRanking(rankingType === "allTime" ? allTimeMembers : eventLeaderboard);
 
   const totalCrewSteps =
+    rankingTotals.allTime ??
     crew?.totalSteps ??
     allTimeMembers.reduce((sum, m) => sum + (Number(m.steps) || 0), 0);
 
@@ -648,7 +656,7 @@ export default function CrewDetailPage() {
               {rankingType === "allTime" ? (
                 <GeneralContextCard
                   total={`${formatSteps(totalCrewSteps)} pasos en total`}
-                  nights={nightsLabel(countNightsWithSteps(rankingEvents, now))}
+                  nights={nightsLabel(rankingTotals.nights ?? countNightsWithSteps(rankingEvents, now))}
                 />
               ) : (
                 <EventContextCard option={selectedOption} onOpen={() => setIsEventPickerOpen(true)} />
@@ -912,7 +920,7 @@ export default function CrewDetailPage() {
         onSelect={(eventId) => void handleSelectEventRanking(eventId)}
       />
 
-      <ActionSheet
+      <CrewActionsSheet
         isOpen={isInviteSheetOpen}
         onClose={() => setIsInviteSheetOpen(false)}
         title="Invitar a la crew"
