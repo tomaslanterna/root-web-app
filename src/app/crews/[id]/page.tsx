@@ -9,7 +9,7 @@ import { useEventCountry } from "@/hooks/useEventCountry";
 import { DEFAULT_EVENT_COUNTRY, type EventCountry } from "@/lib/eventCountry";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import Link from "next/link";
-import { Check, ChevronLeft, ChevronRight, Clock3, Loader2, Lock, MessageSquare, Plus, Share2, Trash2, UserPlus } from "lucide-react";
+import { Check, ChevronLeft, Clock3, Lock, MessageSquare, Plus, Share2, Trash2, UserPlus } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Avatar } from "@/components/ui/Avatar";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -21,8 +21,7 @@ import { cn } from "@/lib/utils";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import { AddCrewMembersModal, type FriendToInvite } from "@/components/match/AddCrewMembersModal";
 import { CrewDetailSkeleton } from "@/components/match/CrewDetailSkeleton";
-import { CrewInviteLink } from "@/components/match/CrewInviteLink";
-import { TabIndicator } from "@/components/ui/TabIndicator";
+import { CrewInviteLinkReset, CrewInviteShareButton } from "@/components/match/CrewInviteLink";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useMutation } from "@/hooks/useMutation";
 import { useTempCrewRequests } from "@/hooks/useTempCrews";
@@ -71,7 +70,6 @@ export default function CrewDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { user } = useAuth();
   const { country } = useEventCountry();
-  const [view, setView] = useState<"ranking" | "members">("ranking");
   // Referencia fija para separar eventos próximos de finalizados.
   const [now] = useState(() => Date.now());
   const [isAddMembersOpen, setIsAddMembersOpen] = useState(false);
@@ -508,78 +506,24 @@ export default function CrewDetailPage() {
           <p className="mt-4 mb-0 text-sm text-ink-2">Es una crew privada: para sumarte te tienen que pasar su link de invitación.</p>
         )}
 
-        {/* Solo quien la creó decide si es pública o privada. */}
-        {isHost && !temp && (
-          <div className="mt-4 p-3.5 flex items-center gap-3 rounded-card bg-surface border border-line">
-            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-              <span id="crew-visibility-label" className="text-[15px] font-semibold">Crew pública</span>
-              <span className="text-[13px] text-ink-2">
-                {crew.isPublic ? "Aparece en Crews y cualquiera se puede sumar." : "Solo se suman con tu link de invitación."}
-              </span>
-              {visibilityError && <span role="alert" className="text-[13px] text-rose-400">No se pudo guardar el cambio.</span>}
-            </span>
+        {/* Invitar: una fila chica con dos botones, en vez de dos tarjetas grandes. */}
+        {isMember && (
+          <div className="mt-4 flex gap-2">
             <button
               type="button"
-              role="switch"
-              aria-checked={!!crew.isPublic}
-              aria-labelledby="crew-visibility-label"
-              disabled={isSavingVisibility}
-              onClick={toggleVisibility}
-              className={cn(
-                "relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                crew.isPublic ? "bg-accent" : "bg-surface-2 border border-line-strong",
-              )}
+              onClick={() => setIsAddMembersOpen(true)}
+              className="h-10 flex-1 min-w-0 px-3 rounded-full bg-surface border border-line flex items-center justify-center gap-2 text-sm font-semibold hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
             >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "absolute top-1/2 size-5 -translate-y-1/2 rounded-full transition-[left,background-color] duration-200",
-                  crew.isPublic ? "left-[26px] bg-on-accent" : "left-1 bg-ink-2",
-                )}
-              />
+              <UserPlus className="size-4 shrink-0 text-accent" aria-hidden="true" /> Invitar
             </button>
+            {crew.inviteCode && <CrewInviteShareButton crewName={crew.name} inviteCode={crew.inviteCode} />}
           </div>
-        )}
-
-        {isMember && (
-          <button
-            type="button"
-            onClick={() => setIsAddMembersOpen(true)}
-            className="mt-4 w-full p-3.5 flex items-center gap-3 rounded-card bg-surface border border-dashed border-accent/45 text-left hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <span className="size-10 shrink-0 rounded-xl bg-accent/12 text-accent flex items-center justify-center">
-              <UserPlus className="size-5" aria-hidden="true" />
-            </span>
-            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-              <span className="text-[15px] font-semibold">Invitar amigos</span>
-              <span className="text-[13px] text-ink-2">Buscalos por nombre o @usuario</span>
-            </span>
-            <ChevronRight className="size-5 text-ink-2 shrink-0" aria-hidden="true" />
-          </button>
-        )}
-
-        {isMember && crew.inviteCode && (
-          <CrewInviteLink
-            crewId={String(id)}
-            crewName={crew.name}
-            inviteCode={crew.inviteCode}
-            onCodeChange={(inviteCode) => setCrew((prev) => (prev ? { ...prev, inviteCode } : prev))}
-          />
         )}
 
         {temp && endedNotice && (
           <p className="hidden lg:block mt-4 mb-0 text-[13px] text-ink-3">{endedNotice}</p>
         )}
 
-        {(isHost || isTempHost) && (
-          <button
-            type="button"
-            onClick={() => setConfirmDelete(true)}
-            className="mt-4 w-full min-h-12 px-3.5 flex items-center gap-3 rounded-card bg-surface border border-line text-left text-[15px] font-semibold text-danger hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-danger"
-          >
-            <Trash2 className="size-5 shrink-0" aria-hidden="true" /> Eliminar crew
-          </button>
-        )}
         </div>
 
         <div className={rightColumnClass}>
@@ -619,29 +563,11 @@ export default function CrewDetailPage() {
           </section>
         )}
 
-        <div role="tablist" aria-label="Crew" className={cn("relative mt-5 flex p-[2px] rounded-lg bg-surface border border-line", temp && "lg:mt-0")}>
-          <TabIndicator variant="pill" />
-          {(["ranking", "members"] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={view === tab}
-              onClick={() => setView(tab)}
-              className={cn(
-                "relative z-[1] flex-1 h-7 rounded-[6px] text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                view === tab ? "text-bg" : "text-ink-2 hover:text-ink",
-              )}
-            >
-              {tab === "ranking" ? "Ranking" : "Integrantes"}
-            </button>
-          ))}
-        </div>
-
-        {view === "ranking" ? (
-          <div key="ranking" className="tab-panel-in">
-            <div className="pt-4 flex items-center justify-between gap-2">
-              <div role="radiogroup" aria-label="Tipo de ranking" className="flex gap-1.5">
+        <section aria-labelledby="crew-ranking" className={cn("mt-7", temp && "lg:mt-0")}>
+            {/* Ranking directo, sin pestañas: cada fila ya es un integrante con sus pasos. */}
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="crew-ranking" className="label-mono text-ink-2 m-0">Ranking de pasos</h2>
+              <div role="radiogroup" aria-label="Tipo de ranking" className="flex p-[2px] rounded-full bg-surface border border-line">
                 {(["allTime", "event"] as const).map((type) => (
                   <button
                     key={type}
@@ -650,17 +576,14 @@ export default function CrewDetailPage() {
                     aria-checked={rankingType === type}
                     onClick={() => setRankingType(type)}
                     className={cn(
-                      "h-8 px-2.5 rounded-full text-xs font-medium border transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                      rankingType === type
-                        ? "border-accent/40 bg-accent/12 text-accent"
-                        : "border-white/10 bg-surface text-ink-2 hover:text-ink",
+                      "h-7 px-3 rounded-full text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                      rankingType === type ? "bg-ink text-bg" : "text-ink-2 hover:text-ink",
                     )}
                   >
                     {type === "allTime" ? "General" : "Por evento"}
                   </button>
                 ))}
               </div>
-              <span className="label-mono text-ink-3">Pasos</span>
             </div>
 
             {rankingType === "event" && crewEvents.length > 0 && (
@@ -713,14 +636,20 @@ export default function CrewDetailPage() {
                 className="mt-4 p-0 list-none rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06]"
               >
                 {rest.map((member, idx) => (
-                  <li key={member.userId} className="flex items-center gap-3 p-3.5">
-                    <span className="num-mono w-6 text-sm text-ink-3">{podium.length + idx + 1}</span>
-                    <Avatar src={member.avatarUrl} fallback={member.name} username={member.username} className="size-9 rounded-full" />
-                    <span className="flex-1 min-w-0 text-[15px] font-semibold truncate">
-                      {firstName(member)}
-                      {isMe(member) && <span className="font-normal text-ink-3"> (vos)</span>}
-                    </span>
-                    <span className="num-mono text-sm font-semibold">{(member.steps || 0).toLocaleString("es-AR")}</span>
+                  <li key={member.userId}>
+                    <Link
+                      href={member.username ? `/profile/${member.username}` : "#"}
+                      className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors"
+                    >
+                      <span className="num-mono w-6 text-sm text-ink-3">{podium.length + idx + 1}</span>
+                      <Avatar src={member.avatarUrl} fallback={member.name} className="size-9 rounded-full" />
+                      <span className="flex-1 min-w-0 text-[15px] font-semibold truncate">
+                        {firstName(member)}
+                        {isMe(member) && <span className="font-normal text-ink-3"> (vos)</span>}
+                        {member.role === "host" && <span className="label-mono text-accent ml-2">Creador</span>}
+                      </span>
+                      <span className="num-mono text-sm font-semibold">{(member.steps || 0).toLocaleString("es-AR")}</span>
+                    </Link>
                   </li>
                 ))}
               </ol>
@@ -816,30 +745,62 @@ export default function CrewDetailPage() {
               )}
             </section>
             )}
+        </section>
+
+        {/* Ajustes juntos al final y chicos: lo que se usa poco no compite con el ranking. */}
+        {isMember && (isHost || isTempHost || crew.inviteCode) && (
+          <section aria-labelledby="crew-settings" className="mt-7">
+            <h2 id="crew-settings" className="label-mono text-ink-2 m-0 mb-2.5">Ajustes</h2>
+            <div className="rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06]">
+        {isHost && !temp && (
+          <div className="p-3.5 flex items-center gap-3">
+            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+              <span id="crew-visibility-label" className="text-[15px] font-semibold">Crew pública</span>
+              <span className="text-[13px] text-ink-2">
+                {crew.isPublic ? "Aparece en Crews y cualquiera se puede sumar." : "Solo se suman con tu link de invitación."}
+              </span>
+              {visibilityError && <span role="alert" className="text-[13px] text-rose-400">No se pudo guardar el cambio.</span>}
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!!crew.isPublic}
+              aria-labelledby="crew-visibility-label"
+              disabled={isSavingVisibility}
+              onClick={toggleVisibility}
+              className={cn(
+                "relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                crew.isPublic ? "bg-accent" : "bg-surface-2 border border-line-strong",
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "absolute top-1/2 size-5 -translate-y-1/2 rounded-full transition-[left,background-color] duration-200",
+                  crew.isPublic ? "left-[26px] bg-on-accent" : "left-1 bg-ink-2",
+                )}
+              />
+            </button>
           </div>
-        ) : (
-          <ul key="members" className="tab-panel-in mt-4 p-0 list-none rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06]">
-            {allTimeMembers.map((member) => (
-              <li key={member.userId}>
-                <Link
-                  href={member.username ? `/profile/${member.username}` : "#"}
-                  className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors"
+        )}
+
+              {crew.inviteCode && (
+                <CrewInviteLinkReset
+                  crewId={String(id)}
+                  onCodeChange={(inviteCode) => setCrew((prev) => (prev ? { ...prev, inviteCode } : prev))}
+                />
+              )}
+              {(isHost || isTempHost) && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="w-full min-h-12 px-3.5 flex items-center gap-3 text-left text-[15px] font-semibold text-danger hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-danger"
                 >
-                  <Avatar src={member.avatarUrl} fallback={member.name} className="size-10 rounded-full" />
-                  <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-                    <span className="text-[15px] font-semibold truncate">
-                      {member.name}
-                      {member.role === "host" && <span className="label-mono text-accent ml-2">Creador</span>}
-                    </span>
-                    <span className="text-[13px] text-ink-2 truncate">@{member.username}</span>
-                  </span>
-                  <span className="num-mono text-sm text-ink-2 shrink-0">
-                    {(member.steps || 0).toLocaleString("es-AR")}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+                  <Trash2 className="size-5 shrink-0" aria-hidden="true" /> Eliminar crew
+                </button>
+              )}
+            </div>
+          </section>
         )}
         {temp && endedNotice && (
           <p className="mt-6 mb-0 text-center text-[13px] text-ink-3 lg:hidden">{endedNotice}</p>
