@@ -83,7 +83,7 @@ export default function AfterDetailPage({ params }: { params: Promise<{ id: stri
   // Ver un after es público: un 401 solo puede venir de una sesión vencida. Se manda a iniciar sesión.
   const loadErrorKind = status === "error" ? afterLoadErrorKind(apiErrorStatus(loadError)) : null;
   useEffect(() => {
-    if (loadErrorKind === "session") router.replace("/login");
+    if (loadErrorKind === "session") router.replace(loginHref());
   }, [loadErrorKind, router]);
 
   if ((status === "loading" && !after) || loadErrorKind === "session") return <AfterDetailSkeleton />;
