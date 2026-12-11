@@ -1,9 +1,10 @@
 "use client";
 
 import "./crew-ranking.css";
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { haptic, prefersReducedMotion } from "@/lib/haptics";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Lock, UserPlus } from "lucide-react";
+import { Lock, UserPlus } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassSheet } from "@/components/ui/GlassSheet";
 import { DancerFigureIcon } from "@/components/ui/DancerIcon";
@@ -35,14 +36,17 @@ function PersonAvatar({
   className,
   text = "text-[11px]",
   style,
+  flipId,
 }: {
   entry: CrewRankingEntry;
+  /** Marca para animar la foto a su nuevo puesto al cambiar de evento (useFlip). */
+  flipId?: string;
   className: string;
   text?: string;
   style?: CSSProperties;
 }) {
   return (
-    <span className={cn("relative inline-flex shrink-0 rounded-full", className)} style={style}>
+    <span data-flip={flipId} className={cn("relative inline-flex shrink-0 rounded-full", className)} style={style}>
       <Avatar
         src={entry.avatarUrl}
         fallback={initialsOf(entry.name || entry.username || "?")}
@@ -149,6 +153,7 @@ export interface EventOption {
 }
 
 function EventSubtitle({ option }: { option: EventOption }) {
+  // Próximo: punto lima de 6px + "Sáb 30 ene · Próximo"; finalizado: "Vie 13 nov · 6.355 pasos de la crew".
   return (
     <span className={cn("flex items-center gap-1.5 text-[13px] truncate", MUTED)}>
       {option.upcoming && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />}
@@ -170,28 +175,135 @@ function EventPoster({ url }: { url: string }) {
   );
 }
 
-const SWIPE_THRESHOLD = 56;
+const STEP_PX = 36;
+const WHEEL_STEP_PX = 16;
+const IDLE_CONFIRM_MS = 600;
+
+function EventStrip({ option, className, style }: { option: EventOption; className: string; style?: CSSProperties }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute inset-x-0 h-12 px-2.5 pb-1.5 rounded-[14px] flex items-end gap-2 shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.10),0_-3px_10px_rgba(0,0,0,0.35)]",
+        className,
+      )}
+      style={style}
+    >
+      <span
+        className="size-[22px] shrink-0 rounded-[5px] bg-white/[0.06] bg-cover bg-center"
+        style={{ backgroundImage: `url(${option.imageUrl})` }}
+      />
+      <span className="flex-1 min-w-0 text-[13px] font-semibold text-[#F5F5F7] truncate leading-[22px]">{option.title}</span>
+      <span className={cn("shrink-0 flex items-center gap-1 text-[12px] leading-[22px] tabular-nums", MUTED)}>
+        {option.upcoming && <span className="size-[5px] rounded-full bg-accent" />}
+        {option.dateLabel}
+      </span>
+    </span>
+  );
+}
 
 /**
- * "Por evento": los eventos de la crew como una pila de tarjetas (estilo pila de widgets / Wallet). Se ve la de
- * arriba y asoman los bordes de las de atrás. Deslizando a los costados pasa a la siguiente (o a la anterior) y el
- * ranking cambia a ese evento. En escritorio y con teclado: flechas.
+ * "Por evento": los eventos de la crew como una pila de la Wallet de Apple (ordenados por fecha).
+ * Cerrada: el evento elegido y dos bordes que asoman. Tocarla o deslizar hacia abajo la abre apenas (128px) por encima
+ * del ranking; el scroll sobre la pila pasa de evento (uno por tramo, con rebote en las puntas). Al soltar o tras
+ * 600 ms quieta se cierra con el evento de adelante. Accesible como listbox: flechas, Enter confirma, Escape cancela.
  */
-export function EventSelector({
-  option,
+export function WalletEventStack({
   options,
+  selectedId,
   onSelect,
 }: {
-  option: EventOption | null;
   options: EventOption[];
+  selectedId: string;
   onSelect: (id: string) => void;
 }) {
-  const [dx, setDx] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const [enterFrom, setEnterFrom] = useState<"left" | "right" | null>(null);
-  const start = useRef<{ x: number; y: number; id: number; horizontal: boolean | null } | null>(null);
+  const baseId = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [preview, setPreview] = useState(0);
+  const [dir, setDir] = useState<1 | -1 | 0>(0);
+  const [bounce, setBounce] = useState<1 | -1 | 0>(0);
+  const [backdropTop, setBackdropTop] = useState(0);
+  const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const acc = useRef(0);
+  const lastWheelStep = useRef(0);
+  const pointer = useRef<{ y: number; startY: number; moved: boolean; id: number } | null>(null);
 
-  if (!option) {
+  const selectedIndex = Math.max(0, options.findIndex((o) => o.id === selectedId));
+  const active = open ? preview : selectedIndex;
+  const count = options.length;
+
+  const clearIdle = () => {
+    if (idle.current) clearTimeout(idle.current);
+    idle.current = null;
+  };
+  const close = useCallback(() => {
+    clearIdle();
+    setOpen(false);
+    setDir(0);
+    acc.current = 0;
+  }, []);
+  const confirm = useCallback(
+    (index: number) => {
+      close();
+      const chosen = options[index];
+      if (chosen && chosen.id !== selectedId) onSelect(chosen.id);
+    },
+    [close, options, selectedId, onSelect],
+  );
+  // Último valor para los temporizadores y la rueda (se actualiza junto con setPreview).
+  const previewRef = useRef(0);
+  const armIdle = () => {
+    clearIdle();
+    idle.current = setTimeout(() => confirm(previewRef.current), IDLE_CONFIRM_MS);
+  };
+
+  const openStack = () => {
+    if (count < 2 || open) return;
+    const rect = rootRef.current?.getBoundingClientRect();
+    setBackdropTop(rect ? rect.top + 76 : 0);
+    previewRef.current = selectedIndex;
+    setPreview(selectedIndex);
+    setDir(0);
+    setOpen(true);
+  };
+
+  const step = (d: 1 | -1) => {
+    const next = previewRef.current + d;
+    if (next < 0 || next >= count) {
+      setBounce(d);
+      return;
+    }
+    previewRef.current = next;
+    setPreview(next);
+    setDir(d);
+    haptic("selection");
+  };
+
+  // La rueda necesita un listener no pasivo para no mover la página mientras la pila está abierta.
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || !open) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      // Un evento por tramo: la rueda de un mouse manda ~100px por clic y un trackpad muchos pasos chicos con
+      // inercia, así que se pasa de a uno y se ignora la inercia durante un instante.
+      const t = performance.now();
+      acc.current += e.deltaY;
+      if (t - lastWheelStep.current > 140 && Math.abs(acc.current) >= WHEEL_STEP_PX) {
+        step(acc.current > 0 ? 1 : -1);
+        acc.current = 0;
+        lastWheelStep.current = t;
+      }
+      armIdle();
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  });
+
+  useEffect(() => () => clearIdle(), []);
+
+  if (count === 0) {
     return (
       <div className={cn(CARD, "h-[60px] px-2.5 rounded-[14px] flex items-center gap-3")}>
         <span className="size-10 shrink-0 rounded-[8px] bg-white/[0.06]" aria-hidden="true" />
@@ -203,119 +315,143 @@ export function EventSelector({
     );
   }
 
-  const index = Math.max(0, options.findIndex((o) => o.id === option.id));
-  const count = options.length;
+  const front = options[active];
+  const next1 = open ? options[active + 1] : undefined;
+  const next2 = open ? options[active + 2] : undefined;
   const behind = Math.min(2, count - 1);
-  const go = (step: 1 | -1) => {
-    const next = index + step;
-    if (next < 0 || next >= count) return;
-    setEnterFrom(step === 1 ? "right" : "left");
-    onSelect(options[next].id);
-  };
-
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (count < 2) return;
-    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, horizontal: null };
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const s = start.current;
-    if (!s || s.id !== e.pointerId) return;
-    const mx = e.clientX - s.x;
-    const my = e.clientY - s.y;
-    if (s.horizontal === null && Math.abs(mx) + Math.abs(my) > 8) {
-      s.horizontal = Math.abs(mx) > Math.abs(my);
-      if (s.horizontal) {
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        setDragging(true);
-      }
-    }
-    if (!s.horizontal) return;
-    // En las puntas la tarjeta se resiste, como en iOS.
-    const atEdge = (mx > 0 && index === 0) || (mx < 0 && index === count - 1);
-    setDx(atEdge ? mx / 4 : mx);
-  };
-  const onPointerEnd = () => {
-    const s = start.current;
-    start.current = null;
-    if (!s?.horizontal) return;
-    setDragging(false);
-    const moved = dx;
-    setDx(0);
-    if (moved <= -SWIPE_THRESHOLD) go(1);
-    else if (moved >= SWIPE_THRESHOLD) go(-1);
-  };
 
   return (
-    <div
-      role="group"
-      aria-roledescription="carrusel"
-      aria-label="Eventos de la crew"
-      tabIndex={count > 1 ? 0 : undefined}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowRight") go(1);
-        if (e.key === "ArrowLeft") go(-1);
-      }}
-      className="relative h-[72px] rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      {/* Bordes de las tarjetas de atrás: asoman abajo, más angostas, para que se note que hay más. */}
-      {Array.from({ length: behind }, (_, i) => behind - i).map((depth) => (
-        <span
-          key={depth}
+    <div className="relative h-[76px]">
+      {open && (
+        <div
+          aria-hidden="true"
+          onClick={close}
+          className="fixed inset-x-0 bottom-0 z-30 bg-[rgba(10,10,13,0.45)] backdrop-blur-[3px] wallet-fade-in"
+          style={{ top: backdropTop }}
+        />
+      )}
+      <div
+        ref={rootRef}
+        role="listbox"
+        tabIndex={0}
+        aria-label="Evento del ranking"
+        aria-roledescription="selector de eventos"
+        aria-expanded={open}
+        aria-activedescendant={`${baseId}-opt-${active}`}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            if (!open) openStack();
+            else step(e.key === "ArrowDown" ? 1 : -1);
+          } else if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (open) confirm(preview);
+            else openStack();
+          } else if (e.key === "Escape" && open) {
+            close();
+          }
+        }}
+        onPointerDown={(e) => {
+          pointer.current = { y: e.clientY, startY: e.clientY, moved: false, id: e.pointerId };
+          acc.current = 0;
+        }}
+        onPointerMove={(e) => {
+          const p = pointer.current;
+          if (!p || p.id !== e.pointerId) return;
+          const dy = e.clientY - p.y;
+          p.y = e.clientY;
+          if (!open) {
+            if (e.clientY - p.startY > 8) {
+              p.moved = true;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              openStack();
+            }
+            return;
+          }
+          if (Math.abs(e.clientY - p.startY) > 6) p.moved = true;
+          // Dedo hacia arriba = scroll hacia abajo = evento siguiente.
+          acc.current -= dy;
+          while (acc.current >= STEP_PX) {
+            acc.current -= STEP_PX;
+            step(1);
+          }
+          while (acc.current <= -STEP_PX) {
+            acc.current += STEP_PX;
+            step(-1);
+          }
+          armIdle();
+        }}
+        onPointerUp={() => {
+          const p = pointer.current;
+          pointer.current = null;
+          if (!p) return;
+          if (!open) {
+            if (!p.moved) openStack();
+            return;
+          }
+          // Tocar con la pila abierta o soltar después de recorrer: confirma el de adelante.
+          confirm(previewRef.current);
+        }}
+        onPointerCancel={() => {
+          pointer.current = null;
+        }}
+        onAnimationEnd={() => setBounce(0)}
+        className={cn(
+          "absolute inset-x-0 top-0 touch-none select-none rounded-[14px] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+          "transition-[height] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          open ? "z-40 h-[128px]" : "h-[76px]",
+          count > 1 && "cursor-pointer",
+          bounce === 1 && "wallet-bounce-down",
+          bounce === -1 && "wallet-bounce-up",
+        )}
+      >
+        {/* Lo que leen los lectores de pantalla: la lista entera de eventos. */}
+        <ul className="sr-only" role="presentation">
+          {options.map((o, i) => (
+            <li
+              key={o.id}
+              id={`${baseId}-opt-${i}`}
+              role="option"
+              aria-selected={i === selectedIndex}
+              onClick={() => confirm(i)}
+            >
+              {o.title}, {o.dateLabel}, {o.upcoming ? "próximo" : o.stepsLabel || "finalizado"}
+            </li>
+          ))}
+        </ul>
+
+        {!open &&
+          Array.from({ length: behind }, (_, i) => behind - i).map((depth) => (
+            <span
+              key={`peek-${depth}`}
+              aria-hidden="true"
+              className={cn(
+                "absolute inset-x-0 top-0 h-[60px] rounded-[14px] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.10),0_-3px_10px_rgba(0,0,0,0.35)]",
+                depth === 1 ? "bg-[#1A1A1F]" : "bg-[#121216]",
+              )}
+              style={{ transform: `translateY(${depth * 8}px)` }}
+            />
+          ))}
+        {next2 && <EventStrip key={`s2-${next2.id}`} option={next2} className="top-[80px] bg-[#141418] opacity-75" />}
+        {next1 && <EventStrip key={`s1-${next1.id}`} option={next1} className="top-[46px] bg-[#1A1A1F]" />}
+
+        <div
+          key={front.id}
           aria-hidden="true"
           className={cn(
-            "absolute inset-x-0 top-0 h-[60px] rounded-[14px] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.08)]",
-            depth === 1 ? "bg-[#24242A]" : "bg-[#1C1C21]",
+            CARD,
+            "absolute inset-x-0 top-0 h-[60px] px-2.5 rounded-[14px] flex items-center gap-3 shadow-[0_-3px_10px_rgba(0,0,0,0.3)]",
+            open && "shadow-[inset_0_0_0_1px_rgba(212,255,0,0.4),0_8px_24px_rgba(0,0,0,0.45)]",
+            dir === 1 && "wallet-in-from-below",
+            dir === -1 && "wallet-in-from-above",
           )}
-          style={{ transform: `translateY(${depth * 6}px) scaleX(${1 - depth * 0.05})` }}
-        />
-      ))}
-      <div
-        key={option.id}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-        onAnimationEnd={() => setEnterFrom(null)}
-        className={cn(
-          CARD,
-          "crew-stack-card absolute inset-x-0 top-0 h-[60px] px-2.5 rounded-[14px] flex items-center gap-3 touch-pan-y select-none shadow-[0_6px_18px_rgba(0,0,0,0.35),inset_0_0_0_0.5px_rgba(255,255,255,0.06)]",
-          !dragging && "transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
-          enterFrom === "right" && "crew-stack-in-right",
-          enterFrom === "left" && "crew-stack-in-left",
-          count > 1 && "cursor-grab active:cursor-grabbing",
-        )}
-        style={{ transform: dx ? `translateX(${dx}px) rotate(${dx / 40}deg)` : undefined }}
-      >
-        <EventPoster url={option.imageUrl} />
-        <span className="flex-1 min-w-0 flex flex-col" aria-live="polite">
-          <span className="text-[15px] font-semibold text-[#F5F5F7] truncate">{option.title}</span>
-          <EventSubtitle option={option} />
-        </span>
-        {count > 1 && (
-          <span className="shrink-0 flex items-center">
-            <button
-              type="button"
-              onClick={() => go(-1)}
-              disabled={index === 0}
-              aria-label="Evento anterior"
-              className={cn("hidden md:flex size-8 items-center justify-center rounded-full hover:bg-white/[0.08] disabled:opacity-30", MUTED)}
-            >
-              <ChevronLeft className="size-4" aria-hidden="true" />
-            </button>
-            <span className={cn("px-1 text-[12px] tabular-nums", MUTED)}>
-              {index + 1}/{count}
-            </span>
-            <button
-              type="button"
-              onClick={() => go(1)}
-              disabled={index === count - 1}
-              aria-label="Evento siguiente"
-              className={cn("hidden md:flex size-8 items-center justify-center rounded-full hover:bg-white/[0.08] disabled:opacity-30", MUTED)}
-            >
-              <ChevronRight className="size-4" aria-hidden="true" />
-            </button>
+        >
+          <EventPoster url={front.imageUrl} />
+          <span className="flex-1 min-w-0 flex flex-col">
+            <span className="text-[15px] font-semibold text-[#F5F5F7] truncate">{front.title}</span>
+            <EventSubtitle option={front} />
           </span>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -370,6 +506,45 @@ function stepsText(steps: number) {
   return steps > 0 ? formatSteps(steps) : "—";
 }
 
+/** Pasos que cuentan hasta el valor nuevo en ~400 ms al cambiar de evento (sin animación con reduced motion). */
+function CountUpSteps({ value, className }: { value: number; className?: string }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    from.current = value;
+    if (start === value || prefersReducedMotion()) {
+      setShown(value);
+      return;
+    }
+    let frame = 0;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / 400);
+      const eased = 1 - Math.pow(1 - k, 3);
+      setShown(Math.round(start + (value - start) * eased));
+      if (k < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <span className={className}>{stepsText(shown)}</span>;
+}
+
+/** "▲2" en lima si subió, "▼1" en gris si bajó, respecto al evento anterior. */
+function MovementTag({ delta, toFirst }: { delta?: number; toFirst?: boolean }) {
+  if (!delta) return null;
+  const up = delta > 0;
+  return (
+    <span
+      className={cn("font-mono text-[10px] leading-none tracking-[0.02em] tabular-nums shrink-0", up ? "text-accent" : MUTED)}
+      aria-label={up ? `subió ${delta} ${delta === 1 ? "puesto" : "puestos"}` : `bajó ${-delta} ${delta === -1 ? "puesto" : "puestos"}`}
+    >
+      {toFirst && up ? "▲ SUBIÓ AL 1º" : `${up ? "▲" : "▼"}${Math.abs(delta)}`}
+    </span>
+  );
+}
+
 const PODIUM = {
   1: { avatar: "size-20", step: "h-[72px] bg-[linear-gradient(180deg,rgba(212,255,0,0.22),rgba(212,255,0,0))]", num: "text-accent", steps: "text-accent" },
   2: { avatar: "size-16", step: "h-[52px] bg-[linear-gradient(180deg,rgba(255,255,255,0.08),rgba(255,255,255,0))]", num: MUTED, steps: MUTED },
@@ -377,7 +552,15 @@ const PODIUM = {
 } as const;
 
 /** Podio 2 · 1 · 3 alineado abajo, con escalones que se desvanecen (sin bloques sólidos). */
-export function CrewPodium({ top, label }: { top: CrewRankingEntry[]; label: string }) {
+export function CrewPodium({
+  top,
+  label,
+  movements = {},
+}: {
+  top: CrewRankingEntry[];
+  label: string;
+  movements?: Record<string, number>;
+}) {
   // Visualmente 2 · 1 · 3; en el DOM (y para el lector) va en orden 1, 2, 3.
   const order = [1, 0, 2];
   return (
@@ -398,12 +581,16 @@ export function CrewPodium({ top, label }: { top: CrewRankingEntry[]; label: str
             >
               <PersonAvatar
                 entry={entry}
+                flipId={entry.userId}
                 className={style.avatar}
                 text={place === 1 ? "text-[24px]" : "text-[20px]"}
                 style={place === 1 ? { boxShadow: "0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent)" } : undefined}
               />
               <span className="mt-2.5 max-w-full text-[14px] font-semibold text-[#F5F5F7] truncate">{rankingName(entry)}</span>
-              <span className={cn("mt-0.5 text-[15px] font-semibold tabular-nums", style.steps)}>{stepsText(entry.steps)}</span>
+              <CountUpSteps value={entry.steps} className={cn("mt-0.5 text-[15px] font-semibold tabular-nums", style.steps)} />
+              <span className="mt-1 h-[10px] flex items-center">
+                <MovementTag delta={movements[entry.userId]} toFirst={place === 1} />
+              </span>
               <span aria-hidden="true" className={cn("mt-2.5 w-full rounded-t-[14px] flex justify-center pt-2", style.step)}>
                 <span className={cn(DISPLAY, "text-[22px] leading-none", style.num)}>{place}</span>
               </span>
@@ -421,11 +608,13 @@ export function CrewRankList({
   start,
   meId,
   label,
+  movements = {},
 }: {
   entries: CrewRankingEntry[];
   start: number;
   meId?: string;
   label: string;
+  movements?: Record<string, number>;
 }) {
   return (
     <ol start={start} aria-label={label} className={cn(CARD, "m-0 p-0 list-none rounded-2xl overflow-hidden")}>
@@ -439,7 +628,7 @@ export function CrewRankList({
               className="h-[52px] pl-4 flex items-center gap-3 hover:bg-white/[0.04] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
             >
               <span className={cn("w-5 shrink-0 text-[15px] tabular-nums text-center", MUTED)}>{start + i}</span>
-              <PersonAvatar entry={entry} className="size-8" />
+              <PersonAvatar entry={entry} flipId={entry.userId} className="size-8" />
               {/* El separador arranca después de la foto, como en iOS. */}
               <span className={cn("flex-1 min-w-0 h-full pr-4 flex items-center gap-2", !last && HAIRLINE)}>
                 <span className="min-w-0 text-[16px] text-[#F5F5F7] truncate">{rankingName(entry)}</span>
@@ -448,8 +637,12 @@ export function CrewRankList({
                     VOS
                   </span>
                 )}
-                <span className={cn("ml-auto shrink-0 text-[16px] font-semibold tabular-nums", entry.steps > 0 ? "text-[#F5F5F7]" : MUTED)}>
-                  {stepsText(entry.steps)}
+                <span className="ml-auto flex items-center gap-2">
+                  <MovementTag delta={movements[entry.userId]} />
+                  <CountUpSteps
+                    value={entry.steps}
+                    className={cn("shrink-0 text-[16px] font-semibold tabular-nums", entry.steps > 0 ? "text-[#F5F5F7]" : MUTED)}
+                  />
                 </span>
               </span>
             </Link>
@@ -507,4 +700,42 @@ export function CrewRankingEmpty({
       )}
     </div>
   );
+}
+
+/**
+ * FLIP: cuando cambia `key` (el evento), cada foto marcada con data-flip se anima desde donde estaba (en el podio o en
+ * la lista) hasta su lugar nuevo. Las posiciones se miden relativas al contenedor, así el scroll no cuenta.
+ */
+export function useFlip(containerRef: React.RefObject<HTMLElement | null>, key: string) {
+  const last = useRef<{ key: string; rects: Map<string, { x: number; y: number; w: number }> }>({ key: "", rects: new Map() });
+  useLayoutEffect(() => {
+    const root = containerRef.current;
+    if (!root) return;
+    const base = root.getBoundingClientRect();
+    const rects = new Map<string, { x: number; y: number; w: number }>();
+    root.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => {
+      const r = el.getBoundingClientRect();
+      rects.set(el.dataset.flip!, { x: r.left - base.left, y: r.top - base.top, w: r.width });
+    });
+    const prev = last.current;
+    if (prev.key && prev.key !== key && !prefersReducedMotion()) {
+      root.querySelectorAll<HTMLElement>("[data-flip]").forEach((el) => {
+        const before = prev.rects.get(el.dataset.flip!);
+        const now = rects.get(el.dataset.flip!);
+        if (!before || !now) return;
+        const dx = before.x - now.x;
+        const dy = before.y - now.y;
+        const scale = before.w / now.w;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(scale - 1) < 0.01) return;
+        el.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px) scale(${scale})`, transformOrigin: "top left" },
+            { transform: "none", transformOrigin: "top left" },
+          ],
+          { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+        );
+      });
+    }
+    last.current = { key, rects };
+  });
 }
