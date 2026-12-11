@@ -4,6 +4,8 @@
  * En Automático manda dónde está el teléfono (o, sin permiso de ubicación, desde qué país se conecta). Si está en otro
  * país se pregunta una sola vez con una hoja y queda guardado. En Configuración se puede fijar uno a mano.
  *
+ * Un link con país (/events?pais=ar) manda solo mientras la app está abierta: no se guarda (setLinkCountry).
+ *
  * Todo se guarda en el teléfono: al abrir se usa el último país conocido, así la lista no espera a la ubicación.
  * Acá está la lógica y el store; la detección la hace useEventCountrySync (src/hooks/useEventCountry.ts).
  */
@@ -34,6 +36,8 @@ export interface EventCountryState extends SavedEventCountry {
   country: EventCountry | null;
   /** Hay que preguntar con la hoja. */
   needsChoice: boolean;
+  /** País puesto por un link y distinto del propio: se ve en la pantalla y se puede sacar. */
+  linkCountry: EventCountry | null;
 }
 
 const EMPTY: SavedEventCountry = { preference: "auto", choice: null, last: null };
@@ -88,12 +92,13 @@ export function parseSavedEventCountry(raw: string | null): SavedEventCountry {
 // --- Store: lo leen todas las pantallas que piden eventos. ---
 
 /** Lo que se ve en el servidor y al hidratar: todavía no se sabe. */
-export const UNKNOWN_EVENT_COUNTRY: EventCountryState = { ...EMPTY, country: null, needsChoice: false };
+export const UNKNOWN_EVENT_COUNTRY: EventCountryState = { ...EMPTY, country: null, needsChoice: false, linkCountry: null };
 
 let state: EventCountryState = UNKNOWN_EVENT_COUNTRY;
 let loaded = false;
 let detected: DetectedCountry | null = null;
 let checked = false;
+let requestedByLink: EventCountry | null = null;
 const listeners = new Set<() => void>();
 
 function ensureLoaded() {
@@ -105,7 +110,17 @@ function ensureLoaded() {
   } catch {
     // Sin almacenamiento: se detecta en cada visita.
   }
-  state = { ...saved, ...resolveEventCountry(saved, detected, checked) };
+  state = withLink(saved, resolveEventCountry(saved, detected, checked));
+}
+
+/** El país de un link va por encima del propio, y con él no hace falta preguntar. */
+function withLink(
+  saved: SavedEventCountry,
+  own: Pick<EventCountryState, "country" | "needsChoice">,
+): EventCountryState {
+  if (!requestedByLink) return { ...saved, ...own, linkCountry: null };
+  const differs = requestedByLink !== own.country;
+  return { ...saved, country: requestedByLink, needsChoice: false, linkCountry: differs ? requestedByLink : null };
 }
 
 function update(changes: Partial<SavedEventCountry>) {
@@ -118,7 +133,7 @@ function update(changes: Partial<SavedEventCountry>) {
   const resolved = resolveEventCountry(saved, detected, checked);
   // El que se muestra por defecto mientras se pregunta no cuenta como conocido.
   if (resolved.country && !resolved.needsChoice) saved.last = resolved.country;
-  const next: EventCountryState = { ...saved, ...resolved };
+  const next = withLink(saved, resolved);
   if ((Object.keys(next) as (keyof EventCountryState)[]).every((key) => next[key] === state[key])) return;
   state = next;
   try {
@@ -146,12 +161,20 @@ export function setDetectedCountry(value: DetectedCountry | null) {
   update({});
 }
 
+/** País de un link, hasta cerrar la app. null: vuelve el propio. */
+export function setLinkCountry(country: EventCountry | null) {
+  requestedByLink = country;
+  update({});
+}
+
 /** Respuesta de la hoja. */
 export function chooseEventCountry(country: EventCountry) {
+  requestedByLink = null;
   update({ choice: country });
 }
 
 /** Configuración → "País de los eventos". */
 export function setEventCountryPreference(preference: EventCountryPreference) {
+  requestedByLink = null;
   update({ preference });
 }

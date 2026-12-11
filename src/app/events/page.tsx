@@ -13,6 +13,7 @@
    LayoutGrid,
    List,
    Loader2,
+   Lock,
    MapPin,
    MessageSquare,
    Moon,
@@ -34,11 +35,15 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
  import { BottomSheet } from "@/components/ui/BottomSheet";
  import { useFeaturedEvents } from "@/hooks/useFeaturedEvents";
  import { useEventCountry } from "@/hooks/useEventCountry";
- import { useEventZones } from "@/hooks/useEventZones";
- import type { EventCountry } from "@/lib/eventCountry";
+ import { knownEventZones, useEventZones } from "@/hooks/useEventZones";
+ import { forgetEventsLink } from "@/hooks/useEventsLink";
+ import { EVENT_COUNTRIES, setLinkCountry, type EventCountry } from "@/lib/eventCountry";
+ import { localDay, parseEventsLink, pathForFilters, temporalRange, type LinkedFilters, type TemporalPreset } from "@/lib/eventsLink";
+ import { loginHref } from "@/lib/loginDestination";
  import { PullToRefresh } from "@/components/ui/PullToRefresh";
  import { LiveEventBanner } from "@/components/LiveEventBanner";
  import { parseEventRealDate } from "@/hooks/useDanceSync";
+ import { EventsLinkSync } from "@/components/events/EventsLinkSync";
  import { EventCalendarView } from "@/components/events/EventCalendarView";
  import { useMutation } from "@/hooks/useMutation";
  import { useAuth } from "@/context/AuthContext";
@@ -118,40 +123,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    return date.toISOString();
  }
 
- function getWeekendRange(): { startDate: string; endDate: string } {
-   const now = new Date();
-   const day = now.getDay(); // 0: Sun, 1: Mon, ..., 5: Fri, 6: Sat
-   const friday = new Date(now);
-   if (day === 0) {
-     friday.setDate(now.getDate() - 2);
-   } else if (day === 6) {
-     friday.setDate(now.getDate() - 1);
-   } else {
-     friday.setDate(now.getDate() + (5 - day));
-   }
-
-   const sunday = new Date(friday);
-   sunday.setDate(friday.getDate() + 2);
-
-   const format = (d: Date) => d.toISOString().split("T")[0];
-   return { startDate: format(friday), endDate: format(sunday) };
- }
-
- function getNext7DaysRange(): { startDate: string; endDate: string } {
-   const now = new Date();
-   const next = new Date(now);
-   next.setDate(now.getDate() + 7);
-   const format = (d: Date) => d.toISOString().split("T")[0];
-   return { startDate: format(now), endDate: format(next) };
- }
-
- function getThisMonthRange(): { startDate: string; endDate: string } {
-   const now = new Date();
-   const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-   const format = (d: Date) => d.toISOString().split("T")[0];
-   return { startDate: format(now), endDate: format(endOfMonth) };
- }
-
  function toQueryParams(
    filters: EventFilters,
    offset: number,
@@ -179,8 +150,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    if (query && query.trim()) params.query = query.trim();
    return params;
  }
-
- type TemporalPreset = "all" | "weekend" | "week" | "month";
 
  export interface ChronologicalGroup {
    id: string;
@@ -269,6 +238,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    return Array.from(groupsMap.values());
  }
 
+ /** Qué se pidió: si cambian los filtros con un pedido en camino, esa respuesta ya no sirve. */
+ const loadKey = ({ filters, query }: LoadVariables) => JSON.stringify([filters, query ?? ""]);
+
  /** Al cambiar de país la pantalla arranca de cero: otros eventos, otras zonas y sin los filtros que había. */
  export default function EventsPage() {
    const { country } = useEventCountry();
@@ -282,7 +254,8 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 
  function EventsScreen({ country }: { country: EventCountry | null }) {
    const router = useRouter();
-   const { user } = useAuth();
+   const { user, isLoading: isLoadingSession } = useAuth();
+   const { linkCountry } = useEventCountry();
    const inbox = useEventsInbox();
    const [events, setEvents] = useState<Event[]>(() => snapshotFor(user?.id, country)?.events ?? []);
    const [draftFilters, setDraftFilters] = useState<EventFilters>({ ...emptyFilters });
@@ -318,6 +291,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    const submitBannerRef = useRef<HTMLDivElement>(null);
    const submitBannerInnerRef = useRef<HTMLDivElement>(null);
    const lastFetchedQueryRef = useRef("");
+   const lastLoadRef = useRef("");
    // Zonas con eventos en este país: se piden recién al abrir un filtro que las usa.
    const zones = useEventZones(country, isGenreOpen || showFilters);
    const { featuredEvents, isLoading: isLoadingFeatured, refresh: refreshFeatured } = useFeaturedEvents();
@@ -470,14 +444,17 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
      isLoading: isLoadingEvents,
      error: eventsError,
    } = useMutation<EventListResponse, LoadVariables>(
-     async ({ filters, offset, query, limit }) => {
+     async (variables) => {
+       const { filters, offset, query, limit } = variables;
+       lastLoadRef.current = loadKey(variables);
        const response = await eventsApi.getEvents(
-         toQueryParams(filters, offset, query, limit, country, zones),
+         toQueryParams(filters, offset, query, limit, country, knownEventZones(country)),
        );
        return response;
      },
      {
        onSuccess: (response, variables) => {
+         if (loadKey(variables) !== lastLoadRef.current) return;
          setEvents((current) => {
            if (!variables.append) return response.data;
            const existingIds = new Set(current.map((ev) => ev.id));
@@ -498,6 +475,8 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    useEffect(() => {
      // La primera vez que se abre la app espera a saber el país.
      if (!country) return;
+     // Con filtros en la URL el primer pedido lo hace EventsLinkSync.
+     if (parseEventsLink(window.location.search, new Date())) return;
      // Con snapshot se refresca la misma cantidad que ya se tenía: si no, la lista se acortaría y perdería el scroll.
      const cached = snapshotFor(user?.id, country)?.events.length ?? 0;
      const limit = cached > pageSize ? Math.min(cached, 100) : undefined;
@@ -587,7 +566,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 
    // Calendario y filtro "voy!" necesitan el set completo
    useEffect(() => {
-     if ((viewMode !== "calendar" && !showGoingOnly) || !hasLoaded || !hasMore || isLoadingEvents) return;
+     if ((viewMode !== "calendar" && !(showGoingOnly && user)) || !hasLoaded || !hasMore || isLoadingEvents) return;
      void fetchEvents({
        filters: appliedFilters,
        offset: events.length,
@@ -595,7 +574,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
        query: debouncedQuery,
        limit: 50,
      }).catch(() => undefined);
-   }, [viewMode, showGoingOnly, hasLoaded, hasMore, isLoadingEvents, events.length, appliedFilters, debouncedQuery, fetchEvents]);
+   }, [viewMode, showGoingOnly, user, hasLoaded, hasMore, isLoadingEvents, events.length, appliedFilters, debouncedQuery, fetchEvents]);
 
    // Orden y filtrado en memoria
    const displayEvents = useMemo(() => {
@@ -659,6 +638,38 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
        .catch(() => undefined);
    };
 
+   // Filtros que pueden venir en un link (src/lib/eventsLink.ts).
+   const linkedFilters: LinkedFilters = {
+     location: appliedFilters.location,
+     startDate: appliedFilters.startDate,
+     endDate: appliedFilters.endDate,
+     going: showGoingOnly,
+     afters: showAfters,
+   };
+
+   const applyLink = ({ location, startDate, endDate, going, afters }: LinkedFilters, preset: TemporalPreset) => {
+     const next = { ...emptyFilters, location, startDate, endDate };
+     setDraftFilters(next);
+     setAppliedFilters(next);
+     setTemporalPreset(preset);
+     setCityQuery(location);
+     setShowGoingOnly(going);
+     setShowAfters(afters);
+     setIsWhenOpen(false);
+     setIsGenreOpen(false);
+     setIsDatesOpen(false);
+     void fetchEvents({ filters: next, offset: 0, append: false, query: debouncedQuery }).catch(() => undefined);
+   };
+
+   const leaveLinkCountry = () => {
+     forgetEventsLink();
+     setLinkCountry(null);
+   };
+
+   // "Voy" es de cada cuenta: sin sesión se pide ingresar y al volver siguen los mismos filtros.
+   const needsLoginForGoing = showGoingOnly && !user && !isLoadingSession;
+   const goToLogin = () => router.push(loginHref(pathForFilters(linkedFilters, temporalPreset, linkCountry)));
+
    const clearFilters = () => {
      const cleared = { ...emptyFilters };
      setDraftFilters(cleared);
@@ -677,12 +688,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 
    const selectTemporalPreset = (preset: TemporalPreset) => {
      setTemporalPreset(preset);
-     let nextDates = { startDate: "", endDate: "" };
-     if (preset === "weekend") nextDates = getWeekendRange();
-     else if (preset === "week") nextDates = getNext7DaysRange();
-     else if (preset === "month") nextDates = getThisMonthRange();
-
-     const nextDraft = { ...draftFilters, ...nextDates };
+     const nextDraft = { ...draftFilters, ...temporalRange(preset, new Date()) };
      setDraftFilters(nextDraft);
      setAppliedFilters(nextDraft);
      void fetchEvents({ filters: nextDraft, offset: 0, append: false, query: debouncedQuery }).catch(() => undefined);
@@ -757,6 +763,10 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
      if (isCustomDateActive) {
        if (appliedFilters.startDate && appliedFilters.endDate) {
          if (appliedFilters.startDate === appliedFilters.endDate) {
+           const now = new Date();
+           if (appliedFilters.startDate === localDay(now)) return "Hoy";
+           now.setDate(now.getDate() + 1);
+           if (appliedFilters.startDate === localDay(now)) return "Mañana";
            return formatShortDate(appliedFilters.startDate);
          }
          return `${formatShortDate(appliedFilters.startDate)} - ${formatShortDate(appliedFilters.endDate)}`;
@@ -766,6 +776,8 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
      }
      return "¿Cuándo?";
    };
+
+   const linkCountryInfo = EVENT_COUNTRIES.find(({ code }) => code === linkCountry);
 
    const isLocationActive = Boolean(appliedFilters.location.trim());
 
@@ -841,6 +853,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
          if (link && !hasActiveChips && viewMode === "grid") pendingScrollY = window.scrollY;
        }}
      >
+       <EventsLinkSync country={country} current={linkedFilters} onApply={applyLink} />
        {/* Header: marca, búsqueda y mensajes. Desde md (iPad) ya está la barra de arriba de BottomNav, que trae lo
            mismo: este se esconde para no mostrar dos logos y dos lupas. */}
        <header
@@ -1146,6 +1159,20 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
                className="relative -mx-4 px-4 md:-mx-6 md:px-6 border-t border-line py-2.5"
              >
                <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar whitespace-nowrap py-0.5">
+             {/* País de un link: no es el propio, se saca con la X. */}
+             {linkCountry && (
+               <button
+                 type="button"
+                 onClick={leaveLinkCountry}
+                 aria-label={`Dejar de ver eventos de ${linkCountryInfo?.name}`}
+                 className="root-logo-type shrink-0 h-8 md:h-8.5 flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/12 pl-2.5 pr-2 text-[11px] tracking-[-0.04em] text-accent select-none touch-manipulation focus-visible:outline-2 focus-visible:outline-accent"
+               >
+                 <span aria-hidden="true">{linkCountryInfo?.flag}</span>
+                 {linkCountryInfo?.name}
+                 <X className="size-3" aria-hidden="true" />
+               </button>
+             )}
+
              {/* Filtro 1: voy! */}
              <div
                className={cn(
@@ -1702,7 +1729,18 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
            )}
 
            {/* Listado de Eventos (Skeleton, Error o Vistas) */}
-           {showAfters ? (
+           {needsLoginForGoing ? (
+             <div className="space-y-3 rounded-card border border-line bg-surface p-8 text-center">
+               <Lock className="mx-auto size-8 text-ink-3" aria-hidden="true" />
+               <p className="text-base font-semibold">Ingresá para ver a qué vas</p>
+               <p className="text-sm text-ink-2">
+                 {showAfters ? "Tus afters confirmados están en tu cuenta." : "Los eventos que marcaste con “Voy” están en tu cuenta."}
+               </p>
+               <Button size="sm" onClick={goToLogin}>
+                 Iniciar sesión
+               </Button>
+             </div>
+           ) : showAfters ? (
              <AftersFilterResults
                afters={visibleAfters}
                status={aftersList.status}
@@ -1802,14 +1840,12 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
                </p>
                <p className="text-sm text-ink-2">
                  {showGoingOnly
-                   ? user
-                     ? "Cuando marques “Voy”, lo vas a encontrar acá."
-                     : "Iniciá sesión para ver tus eventos confirmados."
+                   ? "Cuando marques “Voy”, lo vas a encontrar acá."
                    : "Probá ampliar el rango o limpiar los filtros."}
                </p>
                {showGoingOnly ? (
-                 <Button size="sm" onClick={() => (user ? setShowGoingOnly(false) : router.push("/login"))}>
-                   {user ? "Explorar eventos" : "Iniciar sesión"}
+                 <Button size="sm" onClick={() => setShowGoingOnly(false)}>
+                   Explorar eventos
                  </Button>
                ) : (
                  <Button size="sm" onClick={clearFilters}>

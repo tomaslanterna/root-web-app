@@ -68,7 +68,7 @@ test("entrar por URL sin verificar muestra la hoja en lugar del formulario", () 
 test("eventos: filtro Afters y CTA, sin la franja de esta noche ni afters en la grilla", () => {
   assert.match(eventsPage, /aria-pressed=\{showAfters\}/);
   assert.doesNotMatch(eventsPage, /TonightAftersStrip|useTonightAfters/);
-  assert.match(eventsPage, /\{showAfters \? \(\s*<AftersFilterResults/);
+  assert.match(eventsPage, / showAfters \? \(\s*<AftersFilterResults/);
   // Solo el banner de arriba; la tarjeta "¿Organizás una fiesta? Sumala a root" del final de la lista se sacó.
   assert.equal(eventsPage.match(/<SubmitEventCta \/>/g)?.length, 1);
   assert.doesNotMatch(eventsPage, /hasMore && displayEvents\.length > 0 && <SubmitEventCta/);
@@ -102,7 +102,7 @@ test("el detalle distingue sesión (401), permiso (403 con el mensaje del back) 
   assert.match(kinds, /status === 401\) return "session"/);
   assert.match(kinds, /status >= 400 && status < 500\) return "forbidden"/);
   assert.match(kinds, /return "network"/, "sin respuesta o 5xx: el aviso de conexión");
-  assert.match(afterPage, /if \(loadErrorKind === "session"\) router\.replace\("\/login"\)/);
+  assert.match(afterPage, /if \(loadErrorKind === "session"\) router\.replace\(loginHref\(\)\)/);
   assert.match(afterPage, /apiErrorMessage\(loadError, /, "el 403 muestra el mensaje del backend (por ejemplo underage)");
   const hooks = read("../../hooks/useAfters.ts");
   assert.match(hooks, /setLoadError\(error\)/);

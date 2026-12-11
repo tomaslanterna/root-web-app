@@ -8,6 +8,7 @@ import { StatusBar, Style } from "@capacitor/status-bar";
 import { ConfirmModal } from "@/components/ui/Modal";
 import { useNativeBack } from "@/hooks/useNativeBack";
 import { resolveDeepLinkPath } from "@/lib/deepLinks";
+import { shouldOpenUrl } from "@/lib/launchUrl";
 
 export function CapacitorSetup() {
   const router = useRouter();
@@ -16,12 +17,12 @@ export function CapacitorSetup() {
     let urlListener: PluginListenerHandle | undefined;
     let disposed = false;
 
-    const handleIncomingUrl = (url?: string) => {
-      if (!url) return;
-      const targetPath = resolveDeepLinkPath(url);
-      if (targetPath) {
-        router.push(targetPath);
-      }
+    const handleIncomingUrl = (url: string | undefined, source: "launch" | "event") => {
+      const targetPath = url && resolveDeepLinkPath(url);
+      if (!targetPath || !shouldOpenUrl(url, source, window.sessionStorage)) return;
+      // La misma pantalla con otros filtros no suma un paso al volver.
+      if (targetPath.split(/[?#]/)[0] === window.location.pathname) router.replace(targetPath);
+      else router.push(targetPath);
     };
 
     const setupCapacitor = async () => {
@@ -53,7 +54,7 @@ export function CapacitorSetup() {
 
         try {
           const handle = await App.addListener("appUrlOpen", (event) => {
-            handleIncomingUrl(event.url);
+            handleIncomingUrl(event.url, "event");
           });
           if (disposed) {
             void handle.remove();
@@ -63,7 +64,7 @@ export function CapacitorSetup() {
 
           const launchUrl = await App.getLaunchUrl();
           if (launchUrl?.url) {
-            handleIncomingUrl(launchUrl.url);
+            handleIncomingUrl(launchUrl.url, "launch");
           }
         } catch (e) {
           console.error("Error setting up deep links", e);
