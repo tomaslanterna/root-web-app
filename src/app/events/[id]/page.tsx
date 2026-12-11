@@ -2,7 +2,8 @@
 
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useBackNavigation } from "@/hooks/useBackNavigation";
+import { useSearchParams } from "next/navigation";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import {
   ArrowUpRight,
@@ -49,11 +50,12 @@ const fallbackBanner =
 const openedEvents = new Map<string, Event>();
 
 export default function EventDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const router = useRouter();
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const origin = searchParams.get("origin");
-  const goBack = () => router.push(origin || "/events");
+  // Volver de verdad en el historial (si no, desde el buscador quedaba un bucle evento ↔ buscador);
+  // `origin` solo se usa si se entró directo, sin pantalla previa en la app.
+  const goBack = useBackNavigation(origin || "/events");
   const { id: eventId } = use(params);
   const [event, setEvent] = useState<Event | null>(() => openedEvents.get(eventId) ?? null);
   const [hasLoaded, setHasLoaded] = useState(() => openedEvents.has(eventId));

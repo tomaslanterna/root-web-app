@@ -94,3 +94,7 @@ The application is built with **Next.js** (App Router) and **TypeScript**.
   - **Afters y "Mandanos tu evento":** `useAftersList` pide los afters del país (`GET /v1/afters?country=`). `EventSubmissionForm` pregunta "¿En qué país es?" (arranca en el que se está viendo) y manda `country`.
   - **Hojas al abrir:** Términos → intereses → permisos → país, siempre de a una (`InterestsPrompt`).
   - **En desarrollo** el país de la conexión es UY; `DEV_IP_COUNTRY=BR npm run dev` simula otro.
+- **Volver desde evento/comunidad (Dic 2026):** el botón y el gesto de volver en `/events/[id]`, `/communities/[id]` y `/search` usan `useBackNavigation(origin || fallback)`: vuelven en el historial y solo van a `origin` si se entró directo. Antes hacían `router.push(origin)` y desde el buscador quedaba un bucle evento ↔ buscador.
+- **Solo vertical:** la app nativa no gira (Android `screenOrientation="portrait"`; iOS solo Portrait, también en iPad con `UIRequiresFullScreen`). Requiere `npx cap sync` y un build nuevo.
+- **Configuración sin pull to refresh:** `/settings` y sus subpáginas están en `EXCLUDED` de `GlobalPullToRefresh`.
+- **Insignias asignadas a mano** (`source: "manual"`) se agrupan y ordenan por la fecha del evento (`badgeMonthDate`), no por `confirmedAt`, que es el día en que se asignaron.

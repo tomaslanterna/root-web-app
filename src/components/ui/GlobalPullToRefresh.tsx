@@ -10,6 +10,7 @@ import { PullToRefresh } from "@/components/ui/PullToRefresh";
  * - Mensajes: la bandeja (ChatList) tiene el suyo, anclado a su header; los chats usan el arrastre para leer lo anterior.
  * - Cámara de KYC y evento en vivo usan el arrastre vertical para otra cosa.
  * - Formularios: refrescar borraría lo que la persona está escribiendo.
+ * - Configuración (/settings y sus subpáginas): no tiene nada que recargar.
  */
 const EXCLUDED: RegExp[] = [
   /^\/events\/?$/,
@@ -18,6 +19,7 @@ const EXCLUDED: RegExp[] = [
   /^\/kyc/,
   /^\/create\//,
   /^\/(login|register|forgot-password|reset-password|complete-profile)/,
+  /^\/settings(\/|$)/,
 ];
 
 /** Lo que dura el ícono como mínimo, para que el gesto tenga respuesta aunque la recarga sea instantánea. */
