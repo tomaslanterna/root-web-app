@@ -1,0 +1,18 @@
+/* Pila de eventos de la crew (EventSelector): la tarjeta nueva entra desde el costado hacia el que se deslizó. */
+@keyframes crew-stack-in-right {
+  from { transform: translateX(40%) scale(0.96); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes crew-stack-in-left {
+  from { transform: translateX(-40%) scale(0.96); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.crew-stack-in-right { animation: crew-stack-in-right 280ms cubic-bezier(0.32, 0.72, 0, 1); }
+.crew-stack-in-left { animation: crew-stack-in-left 280ms cubic-bezier(0.32, 0.72, 0, 1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .crew-stack-in-right,
+  .crew-stack-in-left { animation-duration: 1ms; }
+}

@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, type CSSProperties, type ReactNode } from "react";
+import "./crew-ranking.css";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
-import { ChevronDown, Lock, UserPlus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Lock, UserPlus } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassSheet } from "@/components/ui/GlassSheet";
 import { DancerFigureIcon } from "@/components/ui/DancerIcon";
@@ -22,7 +23,6 @@ import {
 export const CARD = "bg-[#16161A]";
 export const MUTED = "text-[#8E8E93]";
 const DISPLAY = "font-display [font-stretch:115%]";
-const HAIRLINE_TOP = "border-[rgba(255,255,255,0.08)] [border-width:0.5px_0_0_0]";
 const HAIRLINE = "border-[rgba(255,255,255,0.08)] [border-width:0_0_0.5px_0]";
 const AVATAR_FALLBACK_BG = "bg-[linear-gradient(180deg,#5C5C62,#3A3A3F)] border-0 text-[#F5F5F7]";
 
@@ -170,24 +170,27 @@ function EventPoster({ url }: { url: string }) {
   );
 }
 
+const SWIPE_THRESHOLD = 56;
+
 /**
- * "Por evento": la tarjeta de contexto es un selector que se despliega en el lugar (acordeón, como los menús de iOS)
- * con los eventos de la crew. Elegir uno lo cierra. Cerrado mide 60px, igual que la tarjeta de "General".
+ * "Por evento": los eventos de la crew como una pila de tarjetas (estilo pila de widgets / Wallet). Se ve la de
+ * arriba y asoman los bordes de las de atrás. Deslizando a los costados pasa a la siguiente (o a la anterior) y el
+ * ranking cambia a ese evento. En escritorio y con teclado: flechas.
  */
 export function EventSelector({
   option,
   options,
-  open,
-  onToggle,
   onSelect,
 }: {
   option: EventOption | null;
   options: EventOption[];
-  open: boolean;
-  onToggle: (open: boolean) => void;
   onSelect: (id: string) => void;
 }) {
-  const listId = useId();
+  const [dx, setDx] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [enterFrom, setEnterFrom] = useState<"left" | "right" | null>(null);
+  const start = useRef<{ x: number; y: number; id: number; horizontal: boolean | null } | null>(null);
+
   if (!option) {
     return (
       <div className={cn(CARD, "h-[60px] px-2.5 rounded-[14px] flex items-center gap-3")}>
@@ -199,60 +202,121 @@ export function EventSelector({
       </div>
     );
   }
-  const others = options.filter((o) => o.id !== option.id);
-  const canExpand = others.length > 0;
+
+  const index = Math.max(0, options.findIndex((o) => o.id === option.id));
+  const count = options.length;
+  const behind = Math.min(2, count - 1);
+  const go = (step: 1 | -1) => {
+    const next = index + step;
+    if (next < 0 || next >= count) return;
+    setEnterFrom(step === 1 ? "right" : "left");
+    onSelect(options[next].id);
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (count < 2) return;
+    start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, horizontal: null };
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = start.current;
+    if (!s || s.id !== e.pointerId) return;
+    const mx = e.clientX - s.x;
+    const my = e.clientY - s.y;
+    if (s.horizontal === null && Math.abs(mx) + Math.abs(my) > 8) {
+      s.horizontal = Math.abs(mx) > Math.abs(my);
+      if (s.horizontal) {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        setDragging(true);
+      }
+    }
+    if (!s.horizontal) return;
+    // En las puntas la tarjeta se resiste, como en iOS.
+    const atEdge = (mx > 0 && index === 0) || (mx < 0 && index === count - 1);
+    setDx(atEdge ? mx / 4 : mx);
+  };
+  const onPointerEnd = () => {
+    const s = start.current;
+    start.current = null;
+    if (!s?.horizontal) return;
+    setDragging(false);
+    const moved = dx;
+    setDx(0);
+    if (moved <= -SWIPE_THRESHOLD) go(1);
+    else if (moved >= SWIPE_THRESHOLD) go(-1);
+  };
+
   return (
-    <div className={cn(CARD, "rounded-[14px] overflow-hidden")}>
-      <button
-        type="button"
-        onClick={() => canExpand && onToggle(!open)}
-        aria-expanded={canExpand ? open : undefined}
-        aria-controls={canExpand ? listId : undefined}
-        aria-label={`Evento: ${option.title}${canExpand ? ". Cambiar evento" : ""}`}
-        className="w-full h-[60px] px-2.5 flex items-center gap-3 text-left hover:bg-white/[0.03] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+    <div
+      role="group"
+      aria-roledescription="carrusel"
+      aria-label="Eventos de la crew"
+      tabIndex={count > 1 ? 0 : undefined}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight") go(1);
+        if (e.key === "ArrowLeft") go(-1);
+      }}
+      className="relative h-[72px] rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      {/* Bordes de las tarjetas de atrás: asoman abajo, más angostas, para que se note que hay más. */}
+      {Array.from({ length: behind }, (_, i) => behind - i).map((depth) => (
+        <span
+          key={depth}
+          aria-hidden="true"
+          className={cn(
+            "absolute inset-x-0 top-0 h-[60px] rounded-[14px] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.08)]",
+            depth === 1 ? "bg-[#24242A]" : "bg-[#1C1C21]",
+          )}
+          style={{ transform: `translateY(${depth * 6}px) scaleX(${1 - depth * 0.05})` }}
+        />
+      ))}
+      <div
+        key={option.id}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onAnimationEnd={() => setEnterFrom(null)}
+        className={cn(
+          CARD,
+          "crew-stack-card absolute inset-x-0 top-0 h-[60px] px-2.5 rounded-[14px] flex items-center gap-3 touch-pan-y select-none shadow-[0_6px_18px_rgba(0,0,0,0.35),inset_0_0_0_0.5px_rgba(255,255,255,0.06)]",
+          !dragging && "transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+          enterFrom === "right" && "crew-stack-in-right",
+          enterFrom === "left" && "crew-stack-in-left",
+          count > 1 && "cursor-grab active:cursor-grabbing",
+        )}
+        style={{ transform: dx ? `translateX(${dx}px) rotate(${dx / 40}deg)` : undefined }}
       >
         <EventPoster url={option.imageUrl} />
-        <span className="flex-1 min-w-0 flex flex-col">
+        <span className="flex-1 min-w-0 flex flex-col" aria-live="polite">
           <span className="text-[15px] font-semibold text-[#F5F5F7] truncate">{option.title}</span>
           <EventSubtitle option={option} />
         </span>
-        {canExpand && (
-          <ChevronDown
-            className={cn("size-[18px] shrink-0 transition-transform duration-300", MUTED, open && "rotate-180")}
-            aria-hidden="true"
-          />
+        {count > 1 && (
+          <span className="shrink-0 flex items-center">
+            <button
+              type="button"
+              onClick={() => go(-1)}
+              disabled={index === 0}
+              aria-label="Evento anterior"
+              className={cn("hidden md:flex size-8 items-center justify-center rounded-full hover:bg-white/[0.08] disabled:opacity-30", MUTED)}
+            >
+              <ChevronLeft className="size-4" aria-hidden="true" />
+            </button>
+            <span className={cn("px-1 text-[12px] tabular-nums", MUTED)}>
+              {index + 1}/{count}
+            </span>
+            <button
+              type="button"
+              onClick={() => go(1)}
+              disabled={index === count - 1}
+              aria-label="Evento siguiente"
+              className={cn("hidden md:flex size-8 items-center justify-center rounded-full hover:bg-white/[0.08] disabled:opacity-30", MUTED)}
+            >
+              <ChevronRight className="size-4" aria-hidden="true" />
+            </button>
+          </span>
         )}
-      </button>
-      {canExpand && (
-        // grid-rows 0fr → 1fr: anima el alto real de la lista sin medirla.
-        <div
-          className={cn(
-            "grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-            open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
-          )}
-        >
-          <ul id={listId} aria-label="Otros eventos de la crew" className="min-h-0 overflow-hidden m-0 p-0 list-none" inert={!open}>
-            {others.map((o) => (
-              <li key={o.id} className={HAIRLINE_TOP}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onToggle(false);
-                    onSelect(o.id);
-                  }}
-                  className="w-full h-[60px] px-2.5 flex items-center gap-3 text-left hover:bg-white/[0.04] active:bg-white/[0.07] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
-                >
-                  <EventPoster url={o.imageUrl} />
-                  <span className="flex-1 min-w-0 flex flex-col">
-                    <span className="text-[15px] font-semibold text-[#F5F5F7] truncate">{o.title}</span>
-                    <EventSubtitle option={o} />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
