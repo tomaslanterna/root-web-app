@@ -39,8 +39,8 @@ public class RootLiveStepsService extends Service implements SensorEventListener
 
     /** Igual que el timer de 4 s de iOS: no se refresca la notificación más seguido que esto. */
     private static final long REFRESH_INTERVAL_MS = 4000L;
-    /** Si no se conoce la hora de fin: se apaga 12 horas después del inicio del evento. */
-    private static final long MAX_AFTER_START_MS = 12L * 60L * 60L * 1000L;
+    /** Si no se conoce la hora de fin: se apaga 7 horas (igual que el backend) después del inicio del evento. */
+    private static final long MAX_AFTER_START_MS = 7L * 60L * 60L * 1000L;
 
     /** La app (plugin) se suscribe para recibir los pasos en vivo mientras está abierta. */
     interface StepsListener {

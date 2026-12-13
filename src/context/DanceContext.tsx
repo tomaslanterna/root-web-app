@@ -44,6 +44,7 @@ import {
   stillAtVenue,
   type GeoFix,
 } from "@/lib/venuePresence";
+import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
 
 /**
  * Tiempos del chequeo de live-status. Todos con azar: miles de teléfonos con la misma fiesta no tienen que pegarle al
@@ -166,9 +167,9 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         const startMs = parseEventRealDate(ev.date).getTime();
         const endMs = ev.endDate
           ? parseEventRealDate(ev.endDate).getTime()
-          : startMs + 12 * 60 * 60 * 1000;
-        // El fin según el backend (end_date, o inicio + 15 h): la ventana en la que acepta una llegada.
-        const backendEndMs = ev.endDate ? endMs : startMs + 15 * 60 * 60 * 1000;
+          : startMs + EVENT_DEFAULT_DURATION_MS;
+        // El fin según el backend (end_date, o inicio + 7 h, igual que la app): la ventana en la que acepta una llegada.
+        const backendEndMs = endMs;
         if (ev.latitude != null && ev.longitude != null) {
           // El nativo guarda la geocerca: si al abrir la app no hay red, registra tu llegada igual (y la manda después).
           armNativeEvent({
@@ -389,7 +390,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     const startMs = parseEventRealDate(liveEvent.date).getTime();
     const endMs = liveEvent.endDate
       ? parseEventRealDate(liveEvent.endDate).getTime()
-      : startMs + 12 * 60 * 60 * 1000;
+      : startMs + EVENT_DEFAULT_DURATION_MS;
     const boundaryDelay = () => EVENT_BOUNDARY_DELAY_MS + randomDelay(EVENT_BOUNDARY_JITTER_MS);
 
     const timers: ReturnType<typeof setTimeout>[] = [];

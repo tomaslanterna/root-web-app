@@ -390,7 +390,7 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
               let eventId = event["id"] as? String,
               let start = RootEventDates.parseEventRealDate(event["date"]) else { return }
         let end = RootEventDates.parseEventRealDate(event["endDate"]).flatMap { $0 > start ? $0 : nil }
-            ?? start.addingTimeInterval(15 * 3600)
+            ?? start.addingTimeInterval(7 * 3600) // Sin endDate: inicio + 7 h, igual que el backend.
 
         if let lat = event["latitude"] as? Double, let lng = event["longitude"] as? Double {
             let radius = (event["geofenceRadiusMeters"] as? Double) ?? 300

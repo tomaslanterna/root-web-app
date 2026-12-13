@@ -9,6 +9,7 @@ import { useMutation } from "./useMutation";
 import { isClearlyOutside, loadDeparture, saveDeparture } from "@/lib/venuePresence";
 import { catchUpDelta, planCatchUp } from "@/lib/danceCatchUp";
 import { watchAppVisibility } from "@/lib/appVisibility";
+import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
 
 /**
  * Convierte la fecha del evento guardada en la DB a su instante real en -03:00.
@@ -231,8 +232,8 @@ export function useDanceSync() {
         try {
           const now = new Date();
 
-          // Usar endDate real (-03:00) si existe y es posterior al inicio, de lo contrario +12 horas
-          let eventEnd = new Date(eventStart.getTime() + 12 * 60 * 60 * 1000);
+          // Usar endDate real (-03:00) si existe y es posterior al inicio, de lo contrario +7 horas
+          let eventEnd = new Date(eventStart.getTime() + EVENT_DEFAULT_DURATION_MS);
           if (event.endDate) {
             const parsedEnd = parseEventRealDate(event.endDate);
             if (parsedEnd.getTime() > eventStart.getTime()) {

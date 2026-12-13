@@ -192,7 +192,7 @@ public final class RootNativeLiveStatus {
         long start = parseEventRealDate(event.optString("date", ""));
         if (eventId.isEmpty() || start <= 0) return;
         long parsedEnd = parseEventRealDate(event.optString("endDate", ""));
-        long end = parsedEnd > start ? parsedEnd : start + 15L * 60 * 60 * 1000;
+        long end = parsedEnd > start ? parsedEnd : start + 7L * 60 * 60 * 1000; // Sin endDate: inicio + 7 h, igual que el backend.
 
         if (!event.isNull("latitude") && !event.isNull("longitude")) {
             JSONObject armed = new JSONObject();
