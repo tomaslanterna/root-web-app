@@ -2,24 +2,27 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { LiveStatus } from "@/services/presence";
 import {
   nativeArrival,
+  nativeCatchUps,
   pickNativeLiveStatus,
   type CatchUpHint,
   type NativeFix,
   type NativeLiveStatusRecord,
+  type PendingCatchUp,
 } from "@/lib/nativeLiveStatus";
 
 /**
  * Puente con el código nativo de la app (RootSession: ios/App/App/RootNativeSession.swift y
  * android/.../session/RootSessionPlugin.java).
  *
- * El nativo pide live-status apenas se abre la app, sin esperar a esta página: con mala señal la página puede no cargar
- * y, sin ese pedido, el backend no registraba tu llegada. Para eso necesita la sesión: acá se le pasan token, id,
- * email, usuario y la URL del backend (iOS la guarda en el Keychain; Android, cifrada con el Keystore). Al cerrar
- * sesión se borra. En builds viejos sin el plugin todo esto no hace nada.
+ * El nativo pide `GET /v1/app/bootstrap` (live-status, próximas fiestas y puestas al día) apenas se abre la app, sin
+ * esperar a esta página: con mala señal la página puede no cargar y, sin ese pedido, el backend no registraba tu
+ * llegada. Para eso necesita la sesión: acá se le pasan token, id, usuario y la URL del backend, nada más (iOS la
+ * guarda en el Keychain; Android, cifrada con el Keystore). Al cerrar sesión se borra. En builds viejos sin el plugin
+ * todo esto no hace nada.
  */
 
 interface RootSessionPlugin {
-  setSession(options: { token: string; userId: string; email?: string; username?: string; apiBaseUrl: string }): Promise<{ saved: boolean }>;
+  setSession(options: { token: string; userId: string; username?: string; apiBaseUrl: string }): Promise<{ saved: boolean }>;
   clearSession(): Promise<{ cleared: boolean }>;
   armEvent(options: { eventId: string; lat: number; lng: number; radiusMeters?: number; startMs: number; endMs: number }): Promise<{ armed: boolean }>;
   getLastLiveStatus(): Promise<NativeLiveStatusRecord<LiveStatus>>;
@@ -31,12 +34,11 @@ function available(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("RootSession");
 }
 
-export function syncNativeSession(input: { token: string; userId: string; email?: string; username?: string; apiBaseUrl?: string }) {
+export function syncNativeSession(input: { token: string; userId: string; username?: string; apiBaseUrl?: string }) {
   if (!available() || !input.apiBaseUrl) return;
   void RootSession.setSession({
     token: input.token,
     userId: input.userId,
-    email: input.email || undefined,
     username: input.username || undefined,
     apiBaseUrl: input.apiBaseUrl,
   }).catch(() => undefined);
@@ -83,6 +85,16 @@ export async function readNativeArrival(userId: string): Promise<{ eventId: stri
   if (!available()) return null;
   try {
     return nativeArrival(await RootSession.getLastLiveStatus(), userId);
+  } catch {
+    return null;
+  }
+}
+
+/** Las puestas al día pendientes que trajo el bootstrap del nativo hace menos de 1 min (null si no sirven). */
+export async function readNativeCatchUps(userId: string): Promise<PendingCatchUp[] | null> {
+  if (!available()) return null;
+  try {
+    return nativeCatchUps(await RootSession.getLastLiveStatus(), { userId, now: Date.now() });
   } catch {
     return null;
   }

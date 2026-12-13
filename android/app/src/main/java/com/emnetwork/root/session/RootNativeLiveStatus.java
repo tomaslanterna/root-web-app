@@ -31,6 +31,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -38,9 +39,10 @@ import org.json.JSONObject;
  *
  * Con mala señal la WebView a veces no carga, y sin ella no se pedía live-status, que es lo que registra tu llegada.
  * Al abrir la app (y al volver a primer plano) esto:
- *   1. pide live-status por su cuenta, en paralelo con la carga de la página, con el GPS si el permiso ya está dado
- *      (nunca lo pide);
- *   2. si no hay red pero el GPS te pone dentro de la geocerca de tu fiesta de hoy, guarda la lectura y la manda con
+ *   1. pide GET /v1/app/bootstrap por su cuenta, en paralelo con la carga de la página, con el GPS si el permiso ya
+ *      está dado (nunca lo pide). Trae live-status, las fiestas con "voy" de las próximas 24 h (con sus geocercas) y las
+ *      puestas al día pendientes (las usa la página). Con un backend viejo (404) pide live-status como antes;
+ *   2. si no hay red pero el GPS te pone dentro de la geocerca de una de esas fiestas, guarda la lectura y la manda con
  *      POST /v1/dance/arrival apenas vuelve la red (mientras la app esté viva; si no, en la próxima apertura);
  *   3. si estás en la fiesta, arranca la notificación "EN VIVO" con el servicio de pasos.
  * La puesta al día después de la fiesta la hace la página con Health Connect (el contador de pasos de Android no
@@ -55,7 +57,10 @@ public final class RootNativeLiveStatus {
     private static final double MAX_ACCURACY_METERS = 250;
     private static final long MAX_ARRIVAL_AGE_MS = 7L * 24 * 60 * 60 * 1000;
     private static final String PREFS = "root_native_state";
+    private static final String KEY_ARMED_LIST = "armedEvents";
+    /** Versión anterior: una sola fiesta. Se lee si todavía no hay lista. */
     private static final String KEY_ARMED = "armedEvent";
+    private static final int MAX_ARMED = 6;
     private static final String KEY_PENDING = "pendingArrival";
     private static final String KEY_LAST_STATUS = "lastLiveStatus";
     /** La última fiesta con llegada registrada: la página la usa para la puesta al día después de la fiesta. */
@@ -67,6 +72,8 @@ public final class RootNativeLiveStatus {
     private final ScheduledExecutorService worker = Executors.newSingleThreadScheduledExecutor();
     private final AtomicBoolean running = new AtomicBoolean(false);
     private volatile long lastRunAt;
+    /** El backend no tiene /v1/app/bootstrap (404): hasta que se cierre la app se usa live-status. */
+    private volatile boolean bootstrapUnsupported;
     private volatile boolean inForeground;
     private volatile Listener listener;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -101,7 +108,7 @@ public final class RootNativeLiveStatus {
                 if (session == null) return;
                 uploadPendingArrival(session);
                 Location fix = currentLocation(6_000L);
-                requestLiveStatus(session, fix);
+                requestBootstrap(session, fix);
             } catch (RuntimeException ignored) {
                 // Nunca rompe la apertura de la app: la página hace lo suyo igual.
             } finally {
@@ -114,8 +121,74 @@ public final class RootNativeLiveStatus {
         prefs().edit().clear().apply();
     }
 
-    public void armEvent(JSONObject armed) {
-        prefs().edit().putString(KEY_ARMED, armed.toString()).apply();
+    /** Agrega (o reemplaza) una fiesta con su geocerca. */
+    public synchronized void armEvent(JSONObject armed) {
+        String eventId = armed.optString("eventId", "");
+        JSONArray next = new JSONArray();
+        JSONArray current = armedEvents();
+        for (int i = 0; i < current.length(); i++) {
+            JSONObject item = current.optJSONObject(i);
+            if (item != null && !eventId.equals(item.optString("eventId"))) next.put(item);
+        }
+        next.put(armed);
+        saveArmed(next);
+    }
+
+    /** Las fiestas guardadas que todavía no terminaron. */
+    private synchronized JSONArray armedEvents() {
+        JSONArray stored = null;
+        String raw = prefs().getString(KEY_ARMED_LIST, null);
+        if (raw != null) {
+            try {
+                stored = new JSONArray(raw);
+            } catch (Exception ignored) {
+                stored = null;
+            }
+        }
+        if (stored == null) {
+            stored = new JSONArray();
+            JSONObject legacy = readJson(KEY_ARMED);
+            if (legacy != null) stored.put(legacy);
+        }
+        long now = System.currentTimeMillis();
+        JSONArray alive = new JSONArray();
+        for (int i = 0; i < stored.length(); i++) {
+            JSONObject item = stored.optJSONObject(i);
+            if (item != null && item.optLong("endMs", 0) >= now) alive.put(item);
+        }
+        return alive;
+    }
+
+    private synchronized void saveArmed(JSONArray list) {
+        JSONArray trimmed = new JSONArray();
+        for (int i = Math.max(0, list.length() - MAX_ARMED); i < list.length(); i++) trimmed.put(list.opt(i));
+        prefs().edit().remove(KEY_ARMED).putString(KEY_ARMED_LIST, trimmed.toString()).apply();
+    }
+
+    private JSONObject armedEvent(String eventId) {
+        JSONArray list = armedEvents();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject item = list.optJSONObject(i);
+            if (item != null && eventId.equals(item.optString("eventId"))) return item;
+        }
+        return null;
+    }
+
+    private static JSONObject armedFrom(String eventId, JSONObject event, long start, long end) throws Exception {
+        JSONObject armed = new JSONObject();
+        armed.put("eventId", eventId);
+        armed.put("lat", event.getDouble("latitude"));
+        armed.put("lng", event.getDouble("longitude"));
+        armed.put("radiusMeters", event.isNull("geofenceRadiusMeters") ? 300 : event.optDouble("geofenceRadiusMeters", 300));
+        armed.put("startMs", start);
+        armed.put("endMs", end);
+        return armed;
+    }
+
+    /** Sin endDate: inicio + 7 h, igual que el backend. */
+    private static long eventEnd(JSONObject event, long start) {
+        long parsedEnd = parseEventRealDate(event.optString("endDate", ""));
+        return parsedEnd > start ? parsedEnd : start + 7L * 60 * 60 * 1000;
     }
 
     public JSONObject lastLiveStatus() {
@@ -143,7 +216,76 @@ public final class RootNativeLiveStatus {
         }
     }
 
-    // --- live-status ---
+    // --- bootstrap ---
+
+    private void requestBootstrap(RootSessionStore.Session session, Location fix) {
+        if (bootstrapUnsupported) {
+            requestLiveStatus(session, fix);
+            return;
+        }
+        String query = fix != null ? "?lat=" + fix.getLatitude() + "&lng=" + fix.getLongitude() : "";
+        Response response = http("GET", session, "/v1/app/bootstrap" + query, null);
+        if (response.status == 404) {
+            bootstrapUnsupported = true;
+            requestLiveStatus(session, fix);
+            return;
+        }
+        if (response.status == 401) {
+            forgetSession();
+            return;
+        }
+        if (response.status != 200 || response.body == null) {
+            recordOfflineArrival(session, fix);
+            return;
+        }
+        try {
+            JSONObject json = new JSONObject(response.body);
+            JSONObject liveStatus = json.optJSONObject("liveStatus");
+            if (liveStatus == null) return;
+            // El token es de otra cuenta que la guardada (no debería pasar): el nativo no mezcla datos.
+            String userId = json.optString("userId", "");
+            if (!userId.isEmpty() && !userId.equals(session.userId)) {
+                forgetSession();
+                return;
+            }
+            armUpcoming(json.optJSONArray("upcoming"));
+            JSONArray catchUp = json.optJSONArray("catchUp");
+            handleLiveStatus(liveStatus, session, fix, catchUp != null ? catchUp : new JSONArray());
+        } catch (Exception ignored) {
+            // Respuesta inesperada: la página pide live-status por su cuenta.
+        }
+    }
+
+    private void forgetSession() {
+        // El token venció o se cerró la sesión en otro lado: el nativo deja de usarlo.
+        RootSessionStore.clear(context);
+        clearState();
+    }
+
+    /**
+     * Guarda las geocercas de las fiestas con "voy" de las próximas 24 h (también las que empiezan después de
+     * medianoche): si en el lugar no hay red, la llegada se registra igual. Reemplaza a lo guardado.
+     */
+    private void armUpcoming(JSONArray upcoming) {
+        JSONArray list = new JSONArray();
+        if (upcoming != null) {
+            for (int i = 0; i < upcoming.length(); i++) {
+                JSONObject item = upcoming.optJSONObject(i);
+                if (item == null || item.isNull("latitude") || item.isNull("longitude")) continue;
+                String eventId = item.optString("id", "");
+                long start = parseEventRealDate(item.optString("date", ""));
+                if (eventId.isEmpty() || start <= 0) continue;
+                try {
+                    list.put(armedFrom(eventId, item, start, eventEnd(item, start)));
+                } catch (Exception ignored) {
+                    // fiesta con datos inválidos: se saltea
+                }
+            }
+        }
+        saveArmed(list);
+    }
+
+    // --- live-status (backend sin bootstrap) ---
 
     private void requestLiveStatus(RootSessionStore.Session session, Location fix) {
         String query = fix != null
@@ -151,8 +293,7 @@ public final class RootNativeLiveStatus {
             : "lat=0&lng=0&hasLocation=false";
         Response response = http("GET", session, "/v1/events/live-status?" + query, null);
         if (response.status == 401) {
-            RootSessionStore.clear(context);
-            clearState();
+            forgetSession();
             return;
         }
         if (response.status != 200 || response.body == null) {
@@ -161,18 +302,20 @@ public final class RootNativeLiveStatus {
             return;
         }
         try {
-            handleLiveStatus(new JSONObject(response.body), session, fix);
+            handleLiveStatus(new JSONObject(response.body), session, fix, null);
         } catch (Exception ignored) {
             // Respuesta inesperada: la página la vuelve a pedir.
         }
     }
 
-    private void handleLiveStatus(JSONObject json, RootSessionStore.Session session, Location fix) throws Exception {
+    private void handleLiveStatus(JSONObject json, RootSessionStore.Session session, Location fix, JSONArray catchUp) throws Exception {
         long now = System.currentTimeMillis();
         JSONObject stored = new JSONObject();
         stored.put("status", json);
         stored.put("at", now);
         stored.put("userId", session.userId);
+        // La página usa la lista para no pedir GET /v1/dance/catch-up otra vez.
+        if (catchUp != null) stored.put("catchUp", catchUp);
         if (fix != null) {
             JSONObject f = new JSONObject();
             f.put("lat", fix.getLatitude());
@@ -191,18 +334,10 @@ public final class RootNativeLiveStatus {
         String eventId = event.optString("id", "");
         long start = parseEventRealDate(event.optString("date", ""));
         if (eventId.isEmpty() || start <= 0) return;
-        long parsedEnd = parseEventRealDate(event.optString("endDate", ""));
-        long end = parsedEnd > start ? parsedEnd : start + 7L * 60 * 60 * 1000; // Sin endDate: inicio + 7 h, igual que el backend.
+        long end = eventEnd(event, start);
 
         if (!event.isNull("latitude") && !event.isNull("longitude")) {
-            JSONObject armed = new JSONObject();
-            armed.put("eventId", eventId);
-            armed.put("lat", event.getDouble("latitude"));
-            armed.put("lng", event.getDouble("longitude"));
-            armed.put("radiusMeters", event.isNull("geofenceRadiusMeters") ? 300 : event.optDouble("geofenceRadiusMeters", 300));
-            armed.put("startMs", start);
-            armed.put("endMs", end);
-            armEvent(armed);
+            armEvent(armedFrom(eventId, event, start, end));
         }
 
         if (!json.isNull("arrivedAt") && !json.optString("arrivedAt", "").isEmpty()) {
@@ -224,14 +359,19 @@ public final class RootNativeLiveStatus {
 
     private void recordOfflineArrival(RootSessionStore.Session session, Location fix) {
         if (fix == null || !fix.hasAccuracy() || fix.getAccuracy() > MAX_ACCURACY_METERS) return;
-        JSONObject armed = readJson(KEY_ARMED);
-        if (armed == null) return;
         try {
             long observed = fix.getTime();
-            if (observed < armed.getLong("startMs") || observed > armed.getLong("endMs")) return;
-            float[] distance = new float[1];
-            Location.distanceBetween(fix.getLatitude(), fix.getLongitude(), armed.getDouble("lat"), armed.getDouble("lng"), distance);
-            if (distance[0] > armed.optDouble("radiusMeters", 300)) return;
+            // La primera fiesta en curso cuya geocerca te contiene.
+            JSONObject armed = null;
+            JSONArray list = armedEvents();
+            for (int i = 0; i < list.length() && armed == null; i++) {
+                JSONObject item = list.optJSONObject(i);
+                if (item == null || observed < item.getLong("startMs") || observed > item.getLong("endMs")) continue;
+                float[] distance = new float[1];
+                Location.distanceBetween(fix.getLatitude(), fix.getLongitude(), item.getDouble("lat"), item.getDouble("lng"), distance);
+                if (distance[0] <= item.optDouble("radiusMeters", 300)) armed = item;
+            }
+            if (armed == null) return;
             JSONObject existing = readJson(KEY_PENDING);
             // Se queda la primera lectura adentro: la más temprana es la que más pasos habilita.
             if (existing != null && armed.getString("eventId").equals(existing.optString("eventId"))
@@ -276,16 +416,15 @@ public final class RootNativeLiveStatus {
                 prefs().edit().remove(KEY_PENDING).apply();
                 if (response.status == 200) {
                     lastRunAt = 0; // el próximo live-status ya trae la llegada
-                    JSONObject armed = readJson(KEY_ARMED);
-                    if (armed != null && pending.getString("eventId").equals(armed.optString("eventId"))) {
+                    JSONObject armed = armedEvent(pending.getString("eventId"));
+                    if (armed != null) {
                         saveArrival(session.userId, pending.getString("eventId"), armed.optLong("endMs"));
                     }
                 }
                 return true;
             }
             if (response.status == 401) {
-                RootSessionStore.clear(context);
-                clearState();
+                forgetSession();
                 return true;
             }
         } catch (Exception ignored) {

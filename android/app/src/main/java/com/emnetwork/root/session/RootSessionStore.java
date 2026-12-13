@@ -15,7 +15,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Sesión de la cuenta para el código nativo: token, id, email, usuario y URL del backend. La pasa la página con
+ * Sesión de la cuenta para el código nativo: token, id, usuario y URL del backend (nada más). La pasa la página con
  * RootSession.setSession (src/lib/nativeSession.ts). Se guarda cifrada con una clave del Android Keystore (AES-GCM),
  * que nunca sale del teléfono; sin respaldo en la nube (allowBackup=false).
  */
@@ -23,14 +23,12 @@ public final class RootSessionStore {
     public static final class Session {
         public final String token;
         public final String userId;
-        public final String email;
         public final String username;
         public final String apiBaseUrl;
 
-        Session(String token, String userId, String email, String username, String apiBaseUrl) {
+        Session(String token, String userId, String username, String apiBaseUrl) {
             this.token = token;
             this.userId = userId;
-            this.email = email;
             this.username = username;
             this.apiBaseUrl = apiBaseUrl;
         }
@@ -62,7 +60,7 @@ public final class RootSessionStore {
                 JSONObject json = new JSONObject(new String(plain, StandardCharsets.UTF_8));
                 cached = new Session(
                     json.getString("token"), json.getString("userId"),
-                    json.optString("email", null), json.optString("username", null), json.getString("apiBaseUrl")
+                    json.optString("username", null), json.getString("apiBaseUrl")
                 );
             } catch (Exception e) {
                 // Clave perdida o datos corruptos: se descarta y la página la vuelve a pasar al cargar.
@@ -72,13 +70,12 @@ public final class RootSessionStore {
         }
     }
 
-    public static void save(Context context, String token, String userId, String email, String username, String apiBaseUrl) {
+    public static void save(Context context, String token, String userId, String username, String apiBaseUrl) {
         synchronized (LOCK) {
             try {
                 JSONObject json = new JSONObject();
                 json.put("token", token);
                 json.put("userId", userId);
-                if (email != null) json.put("email", email);
                 if (username != null) json.put("username", username);
                 json.put("apiBaseUrl", apiBaseUrl);
                 Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -89,7 +86,7 @@ public final class RootSessionStore {
                 System.arraycopy(iv, 0, out, 0, iv.length);
                 System.arraycopy(encrypted, 0, out, iv.length, encrypted.length);
                 prefs(context).edit().putString(KEY_BLOB, Base64.encodeToString(out, Base64.NO_WRAP)).apply();
-                cached = new Session(token, userId, email, username, apiBaseUrl);
+                cached = new Session(token, userId, username, apiBaseUrl);
                 loaded = true;
             } catch (Exception e) {
                 // Sin Keystore usable no se guarda nada: el nativo sigue sin sesión, como antes.
@@ -130,7 +127,6 @@ public final class RootSessionStore {
         JSONObject json = new JSONObject();
         json.put("hasSession", true);
         json.put("userId", session.userId);
-        json.put("email", session.email);
         json.put("username", session.username);
         json.put("apiBaseUrl", session.apiBaseUrl);
         return json;

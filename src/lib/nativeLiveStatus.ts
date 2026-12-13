@@ -2,9 +2,10 @@
  * Lógica pura del live-status nativo y de la puesta al día después de la fiesta (sin Capacitor ni localStorage, para
  * poder testearla con node --test). El puente con el nativo está en src/lib/nativeSession.ts.
  *
- * - **live-status nativo.** Al abrir la app, el código nativo pide live-status por su cuenta, sin esperar a la página
- *   (con mala señal la página puede no cargar). Si su respuesta es reciente y de la misma cuenta, la página la usa en
- *   vez de repetir el pedido: así hay un pedido por apertura y no dos.
+ * - **live-status nativo.** Al abrir la app, el código nativo pide `GET /v1/app/bootstrap` (live-status + fiestas con
+ *   "voy" de las próximas 24 h + puestas al día pendientes) por su cuenta, sin esperar a la página (con mala señal la
+ *   página puede no cargar). Si su respuesta es reciente y de la misma cuenta, la página usa su live-status y su lista
+ *   de puestas al día en vez de repetir los pedidos.
  * - **Puesta al día después de la fiesta.** `GET /v1/dance/catch-up` lista las fiestas terminadas hace menos de 7 días
  *   en las que estuviste; la app lee el sensor desde que cuentan tus pasos hasta el fin (o hasta que la app te vio
  *   afuera) y manda el TOTAL con `POST /v1/dance/catch-up`. El backend guarda el mayor entre lo que tenía y ese total,
@@ -37,6 +38,30 @@ export interface NativeLiveStatusRecord<S = unknown> {
   fix?: NativeFix;
   /** La última fiesta con llegada registrada por el nativo (también la que subió sin conexión). */
   arrival?: { userId?: string; eventId?: string; endMs?: number };
+  /** Las puestas al día pendientes que trajo el bootstrap (no viene con un backend sin bootstrap). */
+  catchUp?: unknown;
+}
+
+function isPendingCatchUp(value: unknown): value is PendingCatchUp {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return typeof v.eventId === "string" && typeof v.countFrom === "string" && typeof v.endsAt === "string"
+    && typeof v.steps === "number" && Number.isFinite(v.steps);
+}
+
+/**
+ * Las puestas al día pendientes que trajo el bootstrap del nativo, si la respuesta es de esta cuenta y reciente (así
+ * la página no pide `GET /v1/dance/catch-up`). null si no sirve: la página la pide como siempre.
+ */
+export function nativeCatchUps(
+  record: NativeLiveStatusRecord | null | undefined,
+  input: { userId: string; now: number; maxAgeMs?: number },
+): PendingCatchUp[] | null {
+  if (!record || !Array.isArray(record.catchUp) || record.userId !== input.userId) return null;
+  if (typeof record.at !== "number" || !Number.isFinite(record.at)) return null;
+  const age = input.now - record.at;
+  if (age < 0 || age > (input.maxAgeMs ?? NATIVE_LIVE_STATUS_MAX_AGE_MS)) return null;
+  return record.catchUp.filter(isPendingCatchUp);
 }
 
 /** La llegada que vio el nativo, si es de esta cuenta: sirve para arrancar el hint de la puesta al día. */

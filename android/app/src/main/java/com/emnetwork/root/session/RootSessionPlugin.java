@@ -54,7 +54,7 @@ public class RootSessionPlugin extends Plugin {
         }
         RootSessionStore.Session previous = RootSessionStore.load(getContext());
         if (previous == null || !userId.equals(previous.userId)) RootNativeLiveStatus.get(getContext()).clearState();
-        RootSessionStore.save(getContext(), token, userId, call.getString("email"), call.getString("username"), base);
+        RootSessionStore.save(getContext(), token, userId, call.getString("username"), base);
         JSObject res = new JSObject();
         res.put("saved", true);
         call.resolve(res);

@@ -24,10 +24,12 @@ import {
   armNativeEvent,
   loadCatchUpHint,
   readNativeArrival,
+  readNativeCatchUps,
   saveCatchUpHint,
   takeNativeLiveStatus,
 } from "@/lib/nativeSession";
 import {
+  CATCH_UP_RETRY_MS,
   isCatchUpHintExpired,
   planPostEventCatchUp,
   shouldCheckCatchUp,
@@ -286,16 +288,30 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     }
     if (isCatchUpHintExpired(hint, { userId: user.id, now })) {
       if (hint) saveCatchUpHint(null);
+      hint = null;
+    }
+    // La lista que trajo el bootstrap del nativo (hace menos de 1 min): no hace falta pedirla, y sirve aunque esta
+    // página no haya visto la llegada.
+    const nativeItems = await readNativeCatchUps(user.id);
+    if (nativeItems) {
+      const base = hint ?? { userId: user.id, eventId: "", endMs: now, leftAt: null, lastAttemptAt: null, done: [] };
+      const due = planPostEventCatchUp(nativeItems, base, now);
+      if (due.length === 0) return;
+      if (base.lastAttemptAt != null && now - base.lastAttemptAt < CATCH_UP_RETRY_MS) return;
+      if (!hint) {
+        const first = nativeItems.find((item) => item.eventId === due[0].eventId);
+        hint = { ...base, eventId: due[0].eventId, endMs: first ? Date.parse(first.endsAt) : now };
+      }
+    } else if (!hint || !shouldCheckCatchUp(hint, { userId: user.id, now })) {
       return;
     }
-    if (!hint || !shouldCheckCatchUp(hint, { userId: user.id, now })) return;
     // Con la hoja de permisos del primer inicio sin responder no se toca el sensor (sacaría el diálogo del sistema).
     if (await isPermissionsPromptPending()) return;
     catchUpRunningRef.current = true;
     hint = { ...hint, lastAttemptAt: now };
     saveCatchUpHint(hint);
     try {
-      const items = await loadPendingCatchUps(undefined);
+      const items = nativeItems ?? (await loadPendingCatchUps(undefined));
       for (const query of planPostEventCatchUp(items, hint, now)) {
         const total = await querySensorTotal(new Date(query.fromMs), new Date(query.toMs));
         debugLog("DANCE_CONTEXT: puesta al día después de la fiesta", { ...query, total });

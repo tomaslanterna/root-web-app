@@ -8,21 +8,21 @@ import Security
 //
 // Con mala señal en una fiesta la WebView a veces no carga, y si no carga no corre nada: ni live-status (que registra
 // tu llegada en el backend) ni la Live Activity. Por eso, apenas se abre la app, el código nativo:
-//   1. pide live-status por su cuenta (un pedido chico, en paralelo con la carga de la página) con el GPS si el permiso
-//      ya está dado (nunca lo pide);
-//   2. si no hay red pero el GPS te pone dentro de la geocerca de tu fiesta de hoy, guarda la lectura y la manda
+//   1. pide GET /v1/app/bootstrap por su cuenta (un pedido chico, en paralelo con la carga de la página) con el GPS si
+//      el permiso ya está dado (nunca lo pide). Trae live-status, las fiestas con "voy" de las próximas 24 h (con sus
+//      geocercas) y las puestas al día pendientes. Con un backend viejo (404) pide live-status como antes;
+//   2. si no hay red pero el GPS te pone dentro de la geocerca de una de esas fiestas, guarda la lectura y la manda
 //      después con POST /v1/dance/arrival (sesión de URLSession en segundo plano: iOS la termina aunque se cierre la app);
 //   3. si estás en la fiesta, arranca la Live Activity con los pasos;
 //   4. después de la fiesta manda el total de pasos del podómetro (POST /v1/dance/catch-up, idempotente).
-// La página le pasa la sesión (token, id, email, usuario y URL del backend) con RootSession.setSession; el token queda
-// en el Keychain. Ver también src/lib/nativeSession.ts.
+// La página le pasa la sesión (token, id, usuario y URL del backend; nada más) con RootSession.setSession; el token
+// queda en el Keychain. Ver también src/lib/nativeSession.ts.
 
 // MARK: - Sesión guardada
 
 struct RootNativeSessionData: Codable {
     let token: String
     let userId: String
-    let email: String?
     let username: String?
     let apiBaseUrl: String
 }
@@ -95,7 +95,7 @@ final class RootSessionStore {
 
 // MARK: - Datos de la fiesta guardados (sin secretos: UserDefaults)
 
-/// La fiesta de hoy con su geocerca: para decidir sin conexión si una lectura de GPS te pone adentro.
+/// Una fiesta con "voy" y su geocerca: para decidir sin conexión si una lectura de GPS te pone adentro.
 struct RootArmedEvent: Codable {
     let eventId: String
     let lat: Double
@@ -116,18 +116,20 @@ struct RootPendingArrival: Codable {
     var queuedAt: Date?
 }
 
-/// Hasta cuándo vale la pena preguntar por la puesta al día y, si la app te vio afuera, desde cuándo.
+/// La última fiesta con llegada: hasta cuándo vale la pena preguntar por la puesta al día (si el backend no tiene
+/// bootstrap) y, si la app te vio afuera, desde cuándo.
 struct RootCatchUpHint: Codable {
     let userId: String
     let eventId: String
     let endMs: Double
     var leftAtMs: Double?
-    var lastAttemptMs: Double?
-    var done: [String]
 }
 
 enum RootNativeStore {
-    private static let armedKey = "root.native.armedEvent"
+    private static let armedKey = "root.native.armedEvents"
+    private static let legacyArmedKey = "root.native.armedEvent"
+    private static let doneKey = "root.native.catchUpDone"
+    private static let attemptKey = "root.native.catchUpAttemptMs"
     private static let pendingKey = "root.native.pendingArrival"
     private static let hintKey = "root.native.catchUpHint"
     private static let lastStatusKey = "root.native.lastLiveStatus"
@@ -145,9 +147,39 @@ enum RootNativeStore {
         }
     }
 
-    static var armedEvent: RootArmedEvent? {
-        get { get(armedKey) }
-        set { set(armedKey, newValue) }
+    /// Las fiestas con geocerca que todavía no terminaron (máx. 6).
+    static var armedEvents: [RootArmedEvent] {
+        get {
+            let nowMs = Date().timeIntervalSince1970 * 1000
+            var list: [RootArmedEvent] = get(armedKey) ?? []
+            if list.isEmpty, let legacy: RootArmedEvent = get(legacyArmedKey) { list = [legacy] }
+            return list.filter { $0.endMs >= nowMs }
+        }
+        set {
+            UserDefaults.standard.removeObject(forKey: legacyArmedKey)
+            let trimmed: [RootArmedEvent]? = newValue.isEmpty ? nil : Array(newValue.suffix(6))
+            set(armedKey, trimmed)
+        }
+    }
+    static func arm(_ event: RootArmedEvent) {
+        armedEvents = armedEvents.filter { $0.eventId != event.eventId } + [event]
+    }
+    static func armed(_ eventId: String) -> RootArmedEvent? {
+        armedEvents.first { $0.eventId == eventId }
+    }
+    /// Fiestas cuya puesta al día ya se mandó (o no corresponde).
+    static var catchUpDone: [String] {
+        get { get(doneKey) ?? [] }
+        set {
+            let trimmed: [String]? = newValue.isEmpty ? nil : Array(newValue.suffix(30))
+            set(doneKey, trimmed)
+        }
+    }
+    static var catchUpAttemptMs: Double? {
+        get { UserDefaults.standard.object(forKey: attemptKey) as? Double }
+        set {
+            if let v = newValue { UserDefaults.standard.set(v, forKey: attemptKey) } else { UserDefaults.standard.removeObject(forKey: attemptKey) }
+        }
     }
     static var pendingArrival: RootPendingArrival? {
         get { get(pendingKey) }
@@ -173,10 +205,12 @@ enum RootNativeStore {
     }
 
     static func clearAll() {
-        armedEvent = nil
+        armedEvents = []
         pendingArrival = nil
         catchUpHint = nil
         lastLiveStatus = nil
+        catchUpDone = []
+        catchUpAttemptMs = nil
     }
 }
 
@@ -284,6 +318,8 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
     static let backgroundSessionId = "com.emnetwork.root.dance-arrival"
 
     private var lastRunAt: Date?
+    /// El backend no tiene /v1/app/bootstrap (404): hasta que se cierre la app se usa live-status.
+    private var bootstrapUnsupported = false
     private var running = false
     private let location = RootOneShotLocation()
     private let pedometer = CMPedometer()
@@ -322,8 +358,8 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
             _ = self.backgroundSession // retoma las subidas pendientes de una ejecución anterior
             self.queuePendingArrivalIfNeeded(session: session)
             self.location.fetch(timeout: 6) { fix in
-                self.requestLiveStatus(session: session, fix: fix) {
-                    self.runCatchUpIfDue(session: session)
+                self.requestBootstrap(session: session, fix: fix) { catchUps in
+                    self.runCatchUpIfDue(session: session, items: catchUps)
                     DispatchQueue.main.async { self.running = false }
                 }
             }
@@ -339,7 +375,82 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
         DispatchQueue.main.async { _ = self.backgroundSession }
     }
 
-    // MARK: live-status
+    // MARK: bootstrap
+
+    /// GET /v1/app/bootstrap: live-status + fiestas con "voy" de las próximas 24 h + puestas al día pendientes. `done`
+    /// recibe la lista de puestas al día (nil si no vino: backend viejo o sin red).
+    private func requestBootstrap(session: RootNativeSessionData, fix: CLLocation?, done: @escaping ([[String: Any]]?) -> Void) {
+        if bootstrapUnsupported {
+            requestLiveStatus(session: session, fix: fix) { done(nil) }
+            return
+        }
+        guard var components = URLComponents(string: session.apiBaseUrl + "/v1/app/bootstrap") else { done(nil); return }
+        if let fix = fix {
+            components.queryItems = [URLQueryItem(name: "lat", value: String(fix.coordinate.latitude)),
+                                     URLQueryItem(name: "lng", value: String(fix.coordinate.longitude))]
+        }
+        guard let url = components.url else { done(nil); return }
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(session.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        foregroundSession.dataTask(with: request) { data, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 404 {
+                DispatchQueue.main.async { self.bootstrapUnsupported = true }
+                self.requestLiveStatus(session: session, fix: fix) { done(nil) }
+                return
+            }
+            if status == 401 {
+                self.forgetSession()
+                done(nil)
+                return
+            }
+            guard error == nil, status == 200, let data = data,
+                  let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let liveStatus = json["liveStatus"] as? [String: Any] else {
+                self.recordOfflineArrival(session: session, fix: fix)
+                done(nil)
+                return
+            }
+            // El token es de otra cuenta que la guardada (no debería pasar): el nativo no mezcla datos.
+            if let userId = json["userId"] as? String, userId != session.userId {
+                self.forgetSession()
+                done(nil)
+                return
+            }
+            let catchUps = (json["catchUp"] as? [[String: Any]]) ?? []
+            self.armUpcoming(json["upcoming"] as? [[String: Any]] ?? [])
+            self.handleLiveStatus(liveStatus, session: session, fix: fix, catchUps: catchUps)
+            done(catchUps)
+        }.resume()
+    }
+
+    private func forgetSession() {
+        // El token venció o se cerró la sesión en otro lado: el nativo deja de usarlo.
+        RootSessionStore.shared.clear()
+        clearState()
+    }
+
+    /// Guarda las geocercas de las fiestas con "voy" de las próximas 24 h (también las que empiezan después de
+    /// medianoche): si en el lugar no hay red, la llegada se registra igual.
+    private func armUpcoming(_ items: [[String: Any]]) {
+        var list: [RootArmedEvent] = []
+        for item in items {
+            guard let eventId = item["id"] as? String, let lat = item["latitude"] as? Double,
+                  let lng = item["longitude"] as? Double,
+                  let start = RootEventDates.parseEventRealDate(item["date"]) else { continue }
+            let end = RootEventDates.parseEventRealDate(item["endDate"]).flatMap { $0 > start ? $0 : nil }
+                ?? start.addingTimeInterval(7 * 3600) // Sin endDate: inicio + 7 h, igual que el backend.
+            list.append(RootArmedEvent(eventId: eventId, lat: lat, lng: lng,
+                                       radiusMeters: (item["geofenceRadiusMeters"] as? Double) ?? 300,
+                                       startMs: start.timeIntervalSince1970 * 1000, endMs: end.timeIntervalSince1970 * 1000))
+        }
+        // Lo que vino del backend reemplaza a lo guardado (una fiesta a la que ya no vas deja de estar armada).
+        RootNativeStore.armedEvents = list
+    }
+
+    // MARK: live-status (backend sin bootstrap)
 
     private func requestLiveStatus(session: RootNativeSessionData, fix: CLLocation?, done: @escaping () -> Void) {
         guard var components = URLComponents(string: session.apiBaseUrl + "/v1/events/live-status") else { done(); return }
@@ -358,9 +469,7 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
         foregroundSession.dataTask(with: request) { data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status == 401 {
-                // El token venció o se cerró la sesión en otro lado: el nativo deja de usarlo.
-                RootSessionStore.shared.clear()
-                self.clearState()
+                self.forgetSession()
                 done()
                 return
             }
@@ -376,9 +485,12 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
         }.resume()
     }
 
-    private func handleLiveStatus(_ json: [String: Any], session: RootNativeSessionData, fix: CLLocation?) {
+    private func handleLiveStatus(_ json: [String: Any], session: RootNativeSessionData, fix: CLLocation?,
+                                  catchUps: [[String: Any]]? = nil) {
         let now = Date()
         var stored: [String: Any] = ["status": json, "at": now.timeIntervalSince1970 * 1000, "userId": session.userId]
+        // La página usa la lista para no pedir GET /v1/dance/catch-up otra vez.
+        if let catchUps = catchUps { stored["catchUp"] = catchUps }
         if let fix = fix {
             stored["fix"] = ["lat": fix.coordinate.latitude, "lng": fix.coordinate.longitude,
                              "accuracy": fix.horizontalAccuracy, "at": fix.timestamp.timeIntervalSince1970 * 1000]
@@ -394,9 +506,9 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
 
         if let lat = event["latitude"] as? Double, let lng = event["longitude"] as? Double {
             let radius = (event["geofenceRadiusMeters"] as? Double) ?? 300
-            RootNativeStore.armedEvent = RootArmedEvent(eventId: eventId, lat: lat, lng: lng, radiusMeters: radius,
-                                                        startMs: start.timeIntervalSince1970 * 1000,
-                                                        endMs: end.timeIntervalSince1970 * 1000)
+            RootNativeStore.arm(RootArmedEvent(eventId: eventId, lat: lat, lng: lng, radiusMeters: radius,
+                                               startMs: start.timeIntervalSince1970 * 1000,
+                                               endMs: end.timeIntervalSince1970 * 1000))
         }
 
         let arrivedAt = RootEventDates.parseInstant(json["arrivedAt"])
@@ -405,7 +517,7 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
             var hint = RootNativeStore.catchUpHint
             if hint?.eventId != eventId || hint?.userId != session.userId {
                 hint = RootCatchUpHint(userId: session.userId, eventId: eventId,
-                                       endMs: end.timeIntervalSince1970 * 1000, leftAtMs: nil, lastAttemptMs: nil, done: [])
+                                       endMs: end.timeIntervalSince1970 * 1000, leftAtMs: nil)
             }
             // La primera vez que la app te ve afuera después de haber llegado: hasta ahí se cuentan los pasos.
             if !isAtVenue, hint?.leftAtMs == nil { hint?.leftAtMs = now.timeIntervalSince1970 * 1000 }
@@ -456,12 +568,13 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
     // MARK: Llegada sin conexión
 
     private func recordOfflineArrival(session: RootNativeSessionData, fix: CLLocation?) {
-        guard let fix = fix, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= Self.maxAccuracyMeters,
-              let armed = RootNativeStore.armedEvent else { return }
+        guard let fix = fix, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= Self.maxAccuracyMeters else { return }
         let observedMs = fix.timestamp.timeIntervalSince1970 * 1000
-        guard observedMs >= armed.startMs, observedMs <= armed.endMs else { return }
-        let distance = fix.distance(from: CLLocation(latitude: armed.lat, longitude: armed.lng))
-        guard distance <= armed.radiusMeters else { return }
+        // La primera fiesta en curso cuya geocerca te contiene.
+        guard let armed = RootNativeStore.armedEvents.first(where: { armed in
+            observedMs >= armed.startMs && observedMs <= armed.endMs
+                && fix.distance(from: CLLocation(latitude: armed.lat, longitude: armed.lng)) <= armed.radiusMeters
+        }) else { return }
         // Se guarda la primera lectura adentro: la más temprana es la que más pasos habilita.
         if let existing = RootNativeStore.pendingArrival, existing.eventId == armed.eventId, existing.userId == session.userId {
             return
@@ -520,17 +633,15 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
                 if status == 200 {
                     self.lastRunAt = nil // el próximo live-status ya trae la llegada
                     // Hubo llegada: queda anotada para la puesta al día después de la fiesta.
-                    if let armed = RootNativeStore.armedEvent, armed.eventId == eventId,
+                    if let armed = RootNativeStore.armed(eventId),
                        let session = RootSessionStore.shared.load(),
                        RootNativeStore.catchUpHint?.eventId != eventId {
                         RootNativeStore.catchUpHint = RootCatchUpHint(
-                            userId: session.userId, eventId: eventId, endMs: armed.endMs,
-                            leftAtMs: nil, lastAttemptMs: nil, done: [])
+                            userId: session.userId, eventId: eventId, endMs: armed.endMs, leftAtMs: nil)
                     }
                 }
             case 401:
-                RootSessionStore.shared.clear()
-                self.clearState()
+                self.forgetSession()
             default:
                 // 5xx o 404 transitorio: se vuelve a encolar en la próxima apertura.
                 if var pending = RootNativeStore.pendingArrival, pending.eventId == eventId {
@@ -550,45 +661,70 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
 
     // MARK: Puesta al día después de la fiesta
 
-    private func runCatchUpIfDue(session: RootNativeSessionData) {
-        guard var hint = RootNativeStore.catchUpHint, hint.userId == session.userId else { return }
+    /// `items`: la lista del bootstrap. Si no vino (backend viejo), se pide GET /v1/dance/catch-up solo cuando hay una
+    /// fiesta con llegada anotada que ya terminó.
+    private func runCatchUpIfDue(session: RootNativeSessionData, items: [[String: Any]]?) {
         let nowMs = Date().timeIntervalSince1970 * 1000
-        if nowMs > hint.endMs + Self.catchUpMaxAgeSec * 1000 {
+        var hint = RootNativeStore.catchUpHint
+        if let h = hint, h.userId != session.userId || nowMs > h.endMs + Self.catchUpMaxAgeSec * 1000 {
             RootNativeStore.catchUpHint = nil
+            hint = nil
+        }
+        guard CMPedometer.isStepCountingAvailable(), CMPedometer.authorizationStatus() == .authorized else { return }
+        if let last = RootNativeStore.catchUpAttemptMs, nowMs - last < 10 * 60 * 1000 { return }
+
+        if let items = items {
+            let due = dueCatchUps(items)
+            guard !due.isEmpty else { return }
+            RootNativeStore.catchUpAttemptMs = nowMs
+            processCatchUps(due, session: session, hint: hint)
             return
         }
-        guard nowMs > hint.endMs + Self.catchUpDelaySec * 1000 else { return }
-        if let last = hint.lastAttemptMs, nowMs - last < 10 * 60 * 1000 { return }
-        guard CMPedometer.isStepCountingAvailable(), CMPedometer.authorizationStatus() == .authorized,
+        guard let h = hint, nowMs > h.endMs + Self.catchUpDelaySec * 1000,
               let url = URL(string: session.apiBaseUrl + "/v1/dance/catch-up") else { return }
-        hint.lastAttemptMs = nowMs
-        RootNativeStore.catchUpHint = hint
-
+        RootNativeStore.catchUpAttemptMs = nowMs
         var request = URLRequest(url: url)
         request.setValue("Bearer \(session.token)", forHTTPHeaderField: "Authorization")
         foregroundSession.dataTask(with: request) { data, response, error in
             guard error == nil, (response as? HTTPURLResponse)?.statusCode == 200, let data = data,
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                  let items = json["data"] as? [[String: Any]] else { return }
-            for item in items {
-                guard let eventId = item["eventId"] as? String, !hint.done.contains(eventId),
-                      let countFrom = RootEventDates.parseInstant(item["countFrom"]),
-                      let endsAt = RootEventDates.parseInstant(item["endsAt"]) else { continue }
-                let serverSteps = (item["steps"] as? Int) ?? 0
-                var to = endsAt
-                if eventId == hint.eventId, let left = hint.leftAtMs {
-                    to = min(to, Date(timeIntervalSince1970: left / 1000))
-                }
-                // CMPedometer guarda 7 días.
-                let from = max(countFrom, Date().addingTimeInterval(-7 * 24 * 3600 + 60))
-                guard to > from else { self.markCatchUpDone(eventId); continue }
-                self.pedometer.queryPedometerData(from: from, to: to) { data, error in
-                    guard error == nil, let total = data?.numberOfSteps.intValue else { return }
-                    guard total > serverSteps else { self.markCatchUpDone(eventId); return }
-                    self.sendCatchUp(session: session, eventId: eventId, total: total, to: to)
-                }
-            }
+                  let list = json["data"] as? [[String: Any]] else { return }
+            self.processCatchUps(self.dueCatchUps(list), session: session, hint: h)
         }.resume()
+    }
+
+    /// Las que no se mandaron todavía y terminaron hace más de 30 min (para entonces la página ya mandó lo que tenía
+    /// pendiente: sus pasos son deltas y, si llegaran después de este total, se sumarían dos veces).
+    private func dueCatchUps(_ items: [[String: Any]]) -> [[String: Any]] {
+        let done = RootNativeStore.catchUpDone
+        let now = Date()
+        return items.filter { item in
+            guard let eventId = item["eventId"] as? String, !done.contains(eventId),
+                  let endsAt = RootEventDates.parseInstant(item["endsAt"]) else { return false }
+            return now.timeIntervalSince(endsAt) > Self.catchUpDelaySec
+        }
+    }
+
+    private func processCatchUps(_ items: [[String: Any]], session: RootNativeSessionData, hint: RootCatchUpHint?) {
+        for item in items {
+            guard let eventId = item["eventId"] as? String,
+                  let countFrom = RootEventDates.parseInstant(item["countFrom"]),
+                  let endsAt = RootEventDates.parseInstant(item["endsAt"]) else { continue }
+            let serverSteps = (item["steps"] as? Int) ?? 0
+            var to = endsAt
+            // Cuenta hasta la primera vez que la app te vio afuera, si fue antes del fin.
+            if let hint = hint, eventId == hint.eventId, let left = hint.leftAtMs {
+                to = min(to, Date(timeIntervalSince1970: left / 1000))
+            }
+            // CMPedometer guarda 7 días.
+            let from = max(countFrom, Date().addingTimeInterval(-7 * 24 * 3600 + 60))
+            guard to > from else { markCatchUpDone(eventId); continue }
+            pedometer.queryPedometerData(from: from, to: to) { data, error in
+                guard error == nil, let total = data?.numberOfSteps.intValue else { return }
+                guard total > serverSteps else { self.markCatchUpDone(eventId); return }
+                self.sendCatchUp(session: session, eventId: eventId, total: total, to: to)
+            }
+        }
     }
 
     private func sendCatchUp(session: RootNativeSessionData, eventId: String, total: Int, to: Date) {
@@ -608,9 +744,9 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
 
     private func markCatchUpDone(_ eventId: String) {
         DispatchQueue.main.async {
-            guard var hint = RootNativeStore.catchUpHint else { return }
-            if !hint.done.contains(eventId) { hint.done.append(eventId) }
-            RootNativeStore.catchUpHint = hint
+            var done = RootNativeStore.catchUpDone
+            if !done.contains(eventId) { done.append(eventId) }
+            RootNativeStore.catchUpDone = done
         }
     }
 }
@@ -656,7 +792,7 @@ public class RootSessionPlugin: CAPPlugin, CAPBridgedPlugin {
         let previous = RootSessionStore.shared.load()
         if previous?.userId != userId { RootNativeLiveStatus.shared.clearState() }
         RootSessionStore.shared.save(RootNativeSessionData(
-            token: token, userId: userId, email: call.getString("email"), username: call.getString("username"), apiBaseUrl: base))
+            token: token, userId: userId, username: call.getString("username"), apiBaseUrl: base))
         call.resolve(["saved": true])
         // Primera vez con sesión (recién se inició sesión): se corre ya.
         if previous == nil { RootNativeLiveStatus.shared.run(force: true) }
@@ -674,7 +810,7 @@ public class RootSessionPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["hasSession": false])
             return
         }
-        call.resolve(["hasSession": true, "userId": session.userId, "email": session.email.map { $0 as Any } ?? NSNull(),
+        call.resolve(["hasSession": true, "userId": session.userId,
                       "username": session.username.map { $0 as Any } ?? NSNull(), "apiBaseUrl": session.apiBaseUrl])
     }
 
@@ -685,9 +821,9 @@ public class RootSessionPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("Evento inválido")
             return
         }
-        RootNativeStore.armedEvent = RootArmedEvent(eventId: eventId, lat: lat, lng: lng,
-                                                    radiusMeters: call.getDouble("radiusMeters") ?? 300,
-                                                    startMs: startMs, endMs: endMs)
+        RootNativeStore.arm(RootArmedEvent(eventId: eventId, lat: lat, lng: lng,
+                                           radiusMeters: call.getDouble("radiusMeters") ?? 300,
+                                           startMs: startMs, endMs: endMs))
         call.resolve(["armed": true])
     }
 

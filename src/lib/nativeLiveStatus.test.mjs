@@ -86,3 +86,13 @@ test("la llegada que vio el nativo arranca la puesta al día si es de esta cuent
   assert.equal(n.nativeArrival({ arrival: { userId: "u1", eventId: "ev" } }, "u1"), null);
   assert.equal(n.nativeArrival(null, "u1"), null);
 });
+
+test("la página usa la lista de puestas al día del bootstrap nativo solo si es reciente y de esta cuenta", () => {
+  const item = { eventId: "ev", title: "Fiesta", countFrom: "2026-12-13T02:00:00Z", endsAt: "2026-12-13T08:00:00Z", steps: 100 };
+  const record = { status, at: now - 10_000, userId: "u1", catchUp: [item, { eventId: "roto" }] };
+  assert.deepEqual(plain(n.nativeCatchUps(record, { userId: "u1", now })), [item], "descarta las inválidas");
+  assert.equal(n.nativeCatchUps(record, { userId: "u2", now }), null, "otra cuenta");
+  assert.equal(n.nativeCatchUps({ ...record, at: now - 2 * MIN }, { userId: "u1", now }), null, "vieja");
+  assert.equal(n.nativeCatchUps({ status, at: now, userId: "u1" }, { userId: "u1", now }), null, "backend sin bootstrap");
+  assert.deepEqual(plain(n.nativeCatchUps({ ...record, catchUp: [] }, { userId: "u1", now })), [], "lista vacía = nada pendiente");
+});

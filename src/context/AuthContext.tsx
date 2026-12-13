@@ -75,7 +75,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       syncNativeSession({
         token,
         userId: user.id,
-        email: (user as User & { email?: string }).email,
         username: user.username,
         apiBaseUrl: api.defaults.baseURL,
       });
