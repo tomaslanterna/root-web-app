@@ -33,10 +33,13 @@ const cspMode = process.env.CSP_MODE === "report-only" ? "report-only" : "enforc
 // La barra de comentarios de Vercel solo existe en los deploys de Preview.
 const vercelLive = process.env.VERCEL_ENV === "preview" ? " https://vercel.live" : "";
 const cspReportPath = "/api/csp-report";
+// Vercel Web Analytics carga su script de /_vercel/insights/ (mismo origen, ya cubierto por 'self'). Solo en
+// desarrollo usa la versión de depuración de este CDN, que no se habilita en producción.
+const vercelAnalyticsDev = isDev ? " https://va.vercel-scripts.com" : "";
 
 const fullCsp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://accounts.google.com https://appleid.cdn-apple.com${vercelLive}`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://accounts.google.com https://appleid.cdn-apple.com${vercelLive}${vercelAnalyticsDev}`,
   "style-src 'self' 'unsafe-inline' https://accounts.google.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",

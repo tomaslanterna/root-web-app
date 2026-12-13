@@ -33,6 +33,7 @@
     "@capawesome/capacitor-google-sign-in": "^0.1.4",
     "@capgo/capacitor-health": "^8.11.5",
     "@react-oauth/google": "^0.13.5",
+    "@vercel/analytics": "^2.0.1",
     "axios": "^1.19.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.18.0",
