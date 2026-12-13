@@ -213,3 +213,15 @@ async function caches(sw) {
     match: async (path) => sw.stores.get(sw.pagesCache())?.get(path),
   };
 }
+
+test("Vercel Web Analytics (/_vercel/insights/*) no pasa por el service worker", () => {
+  const sw = setup();
+  for (const request of [
+    { url: ORIGIN + "/_vercel/insights/script.js", method: "GET", mode: "no-cors", headers: new Headers() },
+    { url: ORIGIN + "/_vercel/insights/view", method: "POST", mode: "cors", headers: new Headers() },
+  ]) {
+    let responded = false;
+    sw.handlers.fetch({ request, respondWith: () => (responded = true), waitUntil: () => {} });
+    assert.equal(responded, false, `${request.method} ${request.url} lo tiene que atender la red, sin caché`);
+  }
+});

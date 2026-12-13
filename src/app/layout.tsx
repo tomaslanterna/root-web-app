@@ -11,6 +11,7 @@ import { ChatRealtimeProvider } from "@/context/ChatRealtimeContext";
 import { PushNotificationsProvider } from "@/context/PushNotificationsContext";
 import { DanceProvider } from "@/context/DanceContext";
 import { GoogleOAuthProvider } from "@react-oauth/google";
+import { Analytics } from "@vercel/analytics/next";
 import { CapacitorSetup } from "@/components/CapacitorSetup";
 import { ContentProtection } from "@/components/ContentProtection";
 import { TermsAcceptanceSheet } from "@/components/TermsAcceptanceSheet";
@@ -115,6 +116,9 @@ export default function RootLayout({
             </AuthProvider>
           </ThemeProvider>
         </GoogleOAuthProvider>
+        {/* Vercel Web Analytics: solo page views (manda el pathname, sin query ni hash). El script sale de
+            /_vercel/insights/ (mismo origen, ya permitido por la CSP) y el service worker no lo toca. */}
+        <Analytics />
       </body>
     </html>
   );
