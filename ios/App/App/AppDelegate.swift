@@ -64,6 +64,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
     }
 
+    /// iOS despierta la app cuando termina la subida en segundo plano de una llegada guardada sin conexión.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        guard identifier == RootNativeLiveStatus.backgroundSessionId else {
+            completionHandler()
+            return
+        }
+        RootNativeLiveStatus.shared.backgroundCompletionHandler = completionHandler
+        RootNativeLiveStatus.shared.resumeBackgroundSession()
+    }
+
     func application(_ application: UIApplication,
                      configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {

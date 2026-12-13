@@ -5,7 +5,13 @@ import { debugLog } from "@/lib/debugLog";
 import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
 import { useMutation } from "@/hooks/useMutation";
-import { fetchLiveStatus, type LiveEvent } from "@/services/presence";
+import {
+  fetchLiveStatus,
+  fetchPendingCatchUps,
+  sendDanceCatchUp,
+  type LiveEvent,
+  type LiveStatus,
+} from "@/services/presence";
 import { useAuth } from "@/context/AuthContext";
 import { useDanceSync, parseEventRealDate } from "@/hooks/useDanceSync";
 import { stopLiveActivity } from "@/lib/liveActivity";
@@ -14,6 +20,19 @@ import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
 import { countingWindow } from "@/lib/danceCatchUp";
 import { resolveCountingStart } from "@/lib/arrivalEstimate";
 import { PERMISSIONS_CHANGED, isPermissionsPromptPending } from "@/lib/nativePermissions";
+import {
+  armNativeEvent,
+  loadCatchUpHint,
+  readNativeArrival,
+  saveCatchUpHint,
+  takeNativeLiveStatus,
+} from "@/lib/nativeSession";
+import {
+  isCatchUpHintExpired,
+  planPostEventCatchUp,
+  shouldCheckCatchUp,
+  updateCatchUpHint,
+} from "@/lib/nativeLiveStatus";
 import {
   loadLastFix,
   loadVenueMemory,
@@ -75,11 +94,14 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
   const [attendanceConfirmed, setAttendanceConfirmed] = useState(false);
   const [countingStart, setCountingStart] = useState<number | null>(null);
   const { mutate: loadLiveStatus } = useMutation(fetchLiveStatus);
+  const { mutate: loadPendingCatchUps } = useMutation(fetchPendingCatchUps);
+  const { mutate: submitCatchUp } = useMutation(sendDanceCatchUp);
 
   const {
     startDanceSession,
     stopDanceSession,
     catchUpAndStop,
+    querySensorTotal,
     isTracking,
     steps,
     totalSessionSteps,
@@ -98,10 +120,17 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
+      // El nativo pide live-status apenas se abre la app, sin esperar a esta página (con mala señal puede no cargar):
+      // si su respuesta es de hace menos de un minuto, se usa en vez de repetir el pedido (src/lib/nativeSession.ts).
+      const native = await takeNativeLiveStatus(user.id);
       // Ubicación: la fresca o, si el GPS falla (adentro del boliche, en segundo plano), la última buena reciente.
       // Ver src/lib/venuePresence.ts.
       let fresh: GeoFix | null = null;
-      try {
+      if (native?.fix) {
+        fresh = { ...native.fix };
+        saveLastFix(fresh);
+      }
+      if (!native) try {
         // En la app nativa, getCurrentPosition pide el permiso solo si todavía no se respondió: acá no, eso lo hace la
         // hoja de permisos del primer inicio (PermissionsPrompt), que explica para qué es. Sin permiso se sigue con la
         // última ubicación buena (o sin ubicación), como cuando falla el GPS.
@@ -127,8 +156,10 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       }
       const picked = pickFix(fresh, loadLastFix(), Date.now());
 
-      const status = await loadLiveStatus(picked ? { lat: picked.fix.lat, lng: picked.fix.lng } : null);
-      debugLog("DANCE_CONTEXT: Respuesta live-status:", status);
+      const status: LiveStatus = native
+        ? native.status
+        : await loadLiveStatus(picked ? { lat: picked.fix.lat, lng: picked.fix.lng } : null);
+      debugLog("DANCE_CONTEXT: Respuesta live-status:", { status, deNativo: Boolean(native) });
 
       if (status?.isLive && status?.event) {
         const ev = status.event;
@@ -136,6 +167,19 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         const endMs = ev.endDate
           ? parseEventRealDate(ev.endDate).getTime()
           : startMs + 12 * 60 * 60 * 1000;
+        // El fin según el backend (end_date, o inicio + 15 h): la ventana en la que acepta una llegada.
+        const backendEndMs = ev.endDate ? endMs : startMs + 15 * 60 * 60 * 1000;
+        if (ev.latitude != null && ev.longitude != null) {
+          // El nativo guarda la geocerca: si al abrir la app no hay red, registra tu llegada igual (y la manda después).
+          armNativeEvent({
+            eventId: ev.id,
+            lat: ev.latitude,
+            lng: ev.longitude,
+            radiusMeters: ev.geofenceRadiusMeters,
+            startMs,
+            endMs: backendEndMs,
+          });
+        }
 
         if (!Number.isNaN(endMs) && Date.now() > endMs) {
           debugLog(
@@ -169,6 +213,13 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           debugLog("DANCE_CONTEXT: Sin confirmación esta vez; se mantiene en el lugar (período de gracia).");
         } else if (memory?.eventId === ev.id) {
           saveVenueMemory(null);
+        }
+
+        // Ya llegaste: hasta 7 días después del fin se pregunta por la puesta al día (runPostEventCatchUp).
+        if (status.arrivedAt && !Number.isNaN(backendEndMs)) {
+          saveCatchUpHint(
+            updateCatchUpHint(loadCatchUpHint(), { userId: user.id, eventId: ev.id, endMs: backendEndMs, atVenue, now }),
+          );
         }
 
         // Los pasos cuentan desde tu llegada, no desde el inicio: hasta 60 min antes de la confirmación (countFrom),
@@ -215,6 +266,65 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       // Preservar el estado anterior en caso de fallo transitorio de red/GPS
     }
   }, [user, startDanceSession, stopDanceSession, catchUpAndStop, loadLiveStatus]);
+
+  /**
+   * Puesta al día después de la fiesta: si estuviste en una que terminó hace más de 30 min (y menos de 7 días), se lee
+   * el sensor desde que contaban tus pasos hasta el fin (o hasta que la app te vio afuera) y se manda el total. Cubre a
+   * quien no abrió la app (o no le cargó) hasta después de la fiesta. Ver src/lib/nativeLiveStatus.ts.
+   */
+  const catchUpRunningRef = React.useRef(false);
+  const runPostEventCatchUp = React.useCallback(async () => {
+    if (!user || !Capacitor.isNativePlatform() || catchUpRunningRef.current) return;
+    const now = Date.now();
+    let hint = loadCatchUpHint();
+    // Una llegada que registró el nativo (por ejemplo, subida sin conexión después de la fiesta) y esta página no vio.
+    const seen = await readNativeArrival(user.id);
+    if (seen && (!hint || hint.userId !== user.id || hint.eventId !== seen.eventId) && (!hint || seen.endMs >= hint.endMs)) {
+      hint = updateCatchUpHint(null, { userId: user.id, eventId: seen.eventId, endMs: seen.endMs, atVenue: true, now });
+      saveCatchUpHint(hint);
+    }
+    if (isCatchUpHintExpired(hint, { userId: user.id, now })) {
+      if (hint) saveCatchUpHint(null);
+      return;
+    }
+    if (!hint || !shouldCheckCatchUp(hint, { userId: user.id, now })) return;
+    // Con la hoja de permisos del primer inicio sin responder no se toca el sensor (sacaría el diálogo del sistema).
+    if (await isPermissionsPromptPending()) return;
+    catchUpRunningRef.current = true;
+    hint = { ...hint, lastAttemptAt: now };
+    saveCatchUpHint(hint);
+    try {
+      const items = await loadPendingCatchUps(undefined);
+      for (const query of planPostEventCatchUp(items, hint, now)) {
+        const total = await querySensorTotal(new Date(query.fromMs), new Date(query.toMs));
+        debugLog("DANCE_CONTEXT: puesta al día después de la fiesta", { ...query, total });
+        if (total > query.serverSteps) {
+          try {
+            await submitCatchUp({ eventId: query.eventId, totalSteps: Math.min(Math.round(total), 60000), to: new Date(query.toMs).toISOString() });
+          } catch (error) {
+            // 409: ya no corresponde (vencida o sin asistencia). Cualquier otro error se reintenta en 10 min.
+            if ((error as { response?: { status?: number } })?.response?.status !== 409) throw error;
+          }
+        }
+        hint = { ...hint, done: [...hint.done, query.eventId] };
+        saveCatchUpHint(hint);
+      }
+    } catch (error) {
+      console.warn("DANCE_CONTEXT: no se pudo hacer la puesta al día después de la fiesta", error);
+    } finally {
+      catchUpRunningRef.current = false;
+    }
+  }, [user, loadPendingCatchUps, submitCatchUp, querySensorTotal]);
+
+  useEffect(() => {
+    if (!isDocumentHidden()) void runPostEventCatchUp();
+    return watchAppVisibility(
+      (visible) => {
+        if (visible) void runPostEventCatchUp();
+      },
+      { debounceMs: 1000 },
+    );
+  }, [runPostEventCatchUp]);
 
   // Para decidir, sin re-crear el timer, si hay que seguir chequeando en segundo plano.
   const liveEventRef = React.useRef(liveEvent);

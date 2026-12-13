@@ -94,6 +94,38 @@ public class RootLiveStepsService extends Service implements SensorEventListener
         ContextCompat.startForegroundService(context, intent);
     }
 
+    /**
+     * Arranca la notificación "EN VIVO" con los pasos desde el código nativo, sin esperar a la página (ver
+     * com.emnetwork.root.session.RootNativeLiveStatus). No pide permisos: solo arranca si ya están las notificaciones
+     * y la actividad física. Devuelve false si no se pudo.
+     */
+    public static boolean startDancingFromNative(
+        Context context, String eventId, String title, String startHourLabel, int steps,
+        long countingStartEpochMs, String bannerUrl, long eventEndEpochMs
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            && ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            && ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACTIVITY_RECOGNITION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+        RootLiveEventState state = new RootLiveEventState(
+            eventId, title, startHourLabel, RootLiveEventState.MODE_DANCING,
+            Math.max(steps, currentSteps(eventId)), countingStartEpochMs
+        );
+        try {
+            start(context, state, bannerUrl, eventEndEpochMs);
+            return true;
+        } catch (RuntimeException e) {
+            return false; // El sistema no deja iniciar el servicio ahora (por ejemplo, la app ya pasó a segundo plano).
+        }
+    }
+
     static void stop(Context context) {
         context.stopService(new Intent(context, RootLiveStepsService.class));
         synchronized (LOCK) {

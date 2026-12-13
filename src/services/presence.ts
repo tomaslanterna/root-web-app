@@ -45,3 +45,26 @@ export async function fetchLiveStatus(location: { lat: number; lng: number } | n
 export async function syncDance(input: { eventId: string; stepsCount: number; startTime: string; endTime: string; lat: number; lng: number }): Promise<void> {
   await api.post("/v1/dance/sync", input);
 }
+
+/** Una fiesta terminada hace poco en la que estuviste (GET /v1/dance/catch-up). Ver src/lib/nativeLiveStatus.ts. */
+export interface PendingDanceCatchUp {
+  eventId: string;
+  title?: string;
+  /** RFC 3339: desde cuándo cuentan tus pasos. */
+  countFrom: string;
+  /** RFC 3339: fin de la fiesta. */
+  endsAt: string;
+  /** Pasos que ya tiene guardados el backend. */
+  steps: number;
+}
+
+export async function fetchPendingCatchUps(): Promise<PendingDanceCatchUp[]> {
+  const { data } = await api.get<{ data?: PendingDanceCatchUp[] }>("/v1/dance/catch-up");
+  return Array.isArray(data?.data) ? data.data : [];
+}
+
+/** Manda el TOTAL de pasos del sensor en la fiesta (no un delta): reintentarlo no duplica. */
+export async function sendDanceCatchUp(input: { eventId: string; totalSteps: number; to: string }): Promise<{ steps: number }> {
+  const { data } = await api.post<{ steps: number }>("/v1/dance/catch-up", input);
+  return data;
+}
