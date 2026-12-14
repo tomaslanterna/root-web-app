@@ -22,6 +22,7 @@ import {
   Ban,
   Trash2,
   CalendarPlus,
+  FlaskConical,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useMutation } from '@/hooks/useMutation';
@@ -39,6 +40,7 @@ import { ConfirmModal } from '@/components/ui/Modal';
 import { useAccountDeletion } from '@/hooks/useAccountDeletion';
 import { useNotificationPreferences } from '@/hooks/useNotifications';
 import { usePendingFollowRequestCount } from '@/hooks/useFollowRequests';
+import { useTestEventsAccess } from '@/hooks/useTestEvents';
 import { followRequestBadge } from '@/lib/followRequestCount';
 import type { NotificationPreferences } from '@/types/notifications';
 import { SUPPORT_EMAIL } from '@/lib/support';
@@ -71,6 +73,8 @@ export default function SettingsPage() {
   // Contador de la fila "Solicitudes de seguimiento" (sin contador si el backend no manda el dato).
   const pendingFollowRequests = usePendingFollowRequestCount(isPrivate);
   const followRequestsBadge = followRequestBadge(pendingFollowRequests);
+  // "Eventos de prueba": la fila aparece solo si el backend dice que la cuenta es tester (un pedido por sesión).
+  const testEventsAccess = useTestEventsAccess();
   const { mutate: savePrivacy, isLoading: savingPrivacy, error: privacyError } = useMutation(usersApi.setPrivacy, {
     onSuccess: (value) => {
       if (user && token) login(token, { ...user, isPrivate: value });
@@ -328,6 +332,25 @@ export default function SettingsPage() {
             </div>
             <ChevronRight className="size-5 text-ink-3" />
           </Link>
+
+          {/* Eventos de prueba ocultos: solo para testers (event_testers en el backend). */}
+          {testEventsAccess === 'allowed' && (
+            <Link
+              href="/settings/test-events"
+              className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+                  <FlaskConical className="size-5" />
+                </div>
+                <div>
+                  <span className="font-bold text-ink block text-[15px]">Eventos de prueba</span>
+                  <span className="text-xs text-ink-2">Ocultos, para probar el conteo de pasos</span>
+                </div>
+              </div>
+              <ChevronRight className="size-5 text-ink-3" />
+            </Link>
+          )}
 
           {/* Intereses musicales: ordenan los eventos destacados. */}
           <button
