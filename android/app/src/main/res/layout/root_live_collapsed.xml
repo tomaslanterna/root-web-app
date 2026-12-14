@@ -1,25 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Notificación de evento en curso (pantalla de bloqueo). Mismo diseño que la Live Activity de iOS. -->
+<!-- Notificación de evento en curso (pantalla de bloqueo), cerrada (el sistema le da poco alto). Copia la Live Activity de iOS
+     (RootLiveActivityWidget.swift): flyer cuadrado, estado + nombre y, a la derecha, cuenta regresiva / pasos con flecha. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root_live_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="64dp"
+    android:minHeight="56dp"
     android:background="@drawable/root_live_card_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="12dp"
     android:paddingEnd="12dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp">
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
 
-    <ImageView
-        android:id="@+id/root_live_image"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:contentDescription="@null"
-        android:scaleType="centerCrop" />
+    <!-- 1. Flyer: el del evento o, si no tiene, destellos lima sobre obsidiana. -->
+    <FrameLayout
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="@drawable/root_live_image_bg">
 
+        <ImageView
+            android:id="@+id/root_live_image"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+
+        <ImageView
+            android:id="@+id/root_live_placeholder"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/root_live_sparkles" />
+    </FrameLayout>
+
+    <!-- 2. Estado (EN VIVO / hora) y nombre del evento. -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -28,68 +45,120 @@
         android:layout_marginEnd="8dp"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/root_live_status"
+        <LinearLayout
+            android:id="@+id/root_live_status_row"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="#FFFFFF"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_marginBottom="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/root_live_status_icon"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/root_live_dot" />
+
+            <TextView
+                android:id="@+id/root_live_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#FF5A36"
+                android:textSize="11sp" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/root_live_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:autoSizeMaxTextSize="14sp"
+            android:autoSizeMaxTextSize="12sp"
             android:autoSizeMinTextSize="9sp"
             android:autoSizeStepGranularity="1sp"
             android:autoSizeTextType="uniform"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-black"
+            android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:textSize="12sp" />
     </LinearLayout>
 
+    <!-- 3. Lado derecho: cuenta regresiva / pasos / "¡No te lo pierdas!" y la flecha. -->
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="end"
-        android:orientation="vertical">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
-        <Chronometer
-            android:id="@+id/root_live_countdown"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="@color/root_lime"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/root_live_steps"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="@color/root_lime"
-            android:textSize="17sp"
-            android:textStyle="bold|italic" />
-
-        <TextView
-            android:id="@+id/root_live_away"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="end"
-            android:text="@string/root_live_dont_miss"
-            android:textColor="#FF5A36"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/root_live_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="#8E8E93"
-            android:textSize="9sp"
-            android:textStyle="bold" />
+            <Chronometer
+                android:id="@+id/root_live_countdown"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textColor="@color/root_lime"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/root_live_today"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:text="@string/root_live_today"
+                android:textColor="@color/root_lime"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/root_live_steps"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:textColor="@color/root_lime"
+                android:textSize="17sp"
+                android:textStyle="italic" />
+
+            <TextView
+                android:id="@+id/root_live_away"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:gravity="end"
+                android:includeFontPadding="false"
+                android:text="@string/root_live_dont_miss"
+                android:textColor="#FF5A36"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/root_live_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:fontFamily="sans-serif-black"
+                android:includeFontPadding="false"
+                android:textColor="#8E8E93"
+                android:textSize="9sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/root_live_chevron"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@null"
+            android:src="@drawable/root_live_chevron" />
     </LinearLayout>
 </LinearLayout>

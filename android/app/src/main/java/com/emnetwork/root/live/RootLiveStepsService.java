@@ -174,7 +174,7 @@ public class RootLiveStepsService extends Service implements SensorEventListener
         bannerUrl = newBanner;
 
         RootLiveNotification.ensureChannel(this);
-        Notification notification = RootLiveNotification.build(this, state, thumbnail);
+        Notification notification = RootLiveNotification.build(this, state, thumbnail, true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             startForeground(
                 RootLiveNotification.NOTIFICATION_ID,
@@ -258,7 +258,7 @@ public class RootLiveStepsService extends Service implements SensorEventListener
         try {
             NotificationManagerCompat.from(this).notify(
                 RootLiveNotification.NOTIFICATION_ID,
-                RootLiveNotification.build(this, current, thumbnail)
+                RootLiveNotification.build(this, current, thumbnail, true)
             );
         } catch (SecurityException ignored) {
             // Permiso de notificaciones revocado: el servicio sigue, pero sin mostrar nada.
