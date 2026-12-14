@@ -9,14 +9,18 @@
  * - **Puesta al día después de la fiesta.** `GET /v1/dance/catch-up` lista las fiestas terminadas hace menos de 7 días
  *   en las que estuviste; la app lee el sensor desde que cuentan tus pasos hasta el fin (o hasta que la app te vio
  *   afuera) y manda el TOTAL con `POST /v1/dance/catch-up`. El backend guarda el mayor entre lo que tenía y ese total,
- *   así que reintentar no duplica. Sale recién 30 min después del fin: para entonces ya se mandaron los pasos
- *   pendientes del conteo en vivo (que son deltas y, si llegaran después del total, se sumarían dos veces).
+ *   así que reintentar no duplica. Sale recién cuando el backend ya no acepta deltas del conteo en vivo (fin + 2 h,
+ *   ports.DanceSyncGraceAfterEnd) más 5 min de margen: un delta que llegara después del total se sumaría encima y
+ *   quedaría contado dos veces. Así las dos ventanas no se pisan: hasta fin + 2 h solo deltas, después solo totales.
  */
 
 /** Cuánto vale la respuesta del nativo para la página (el nativo no repite el pedido antes de 45 s). */
 export const NATIVE_LIVE_STATUS_MAX_AGE_MS = 60 * 1000;
-/** Margen después del fin de la fiesta antes de la puesta al día. */
-export const CATCH_UP_DELAY_MS = 30 * 60 * 1000;
+/**
+ * Margen después del fin de la fiesta antes de la puesta al día: el cierre del sync en vivo (fin + 2 h,
+ * ports.DanceSyncGraceAfterEnd) más 5 min. El backend tampoco acepta una puesta al día antes de fin + 2 h.
+ */
+export const CATCH_UP_DELAY_MS = (2 * 60 + 5) * 60 * 1000;
 /** Hasta cuándo después del fin (ports.DanceCatchUpMaxAge; CMPedometer guarda 7 días). */
 export const CATCH_UP_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** No se vuelve a preguntar al backend antes de esto si la última vez no quedó todo mandado. */
@@ -155,7 +159,7 @@ export interface CatchUpQuery {
   serverSteps: number;
 }
 
-/** Qué rangos del sensor leer: las fiestas terminadas hace más de 30 min y que todavía no se pusieron al día. */
+/** Qué rangos del sensor leer: las fiestas cerradas al sync en vivo (CATCH_UP_DELAY_MS) que todavía no se pusieron al día. */
 export function planPostEventCatchUp(items: PendingCatchUp[], hint: CatchUpHint, now: number): CatchUpQuery[] {
   const plan: CatchUpQuery[] = [];
   for (const item of items) {

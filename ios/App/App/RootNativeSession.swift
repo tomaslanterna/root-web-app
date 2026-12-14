@@ -310,9 +310,10 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
 
     /// No más de un live-status nativo cada 45 s (al volver a la app llegan juntos varios avisos).
     private static let minIntervalSec: TimeInterval = 45
-    /// La puesta al día sale recién 30 min después del fin: para entonces la página ya mandó lo que tenía pendiente
-    /// (sus pasos son deltas; si llegaran después de este total, se sumarían dos veces).
-    private static let catchUpDelaySec: TimeInterval = 30 * 60
+    /// La puesta al día sale recién cuando el backend ya no acepta deltas del conteo en vivo (fin + 2 h,
+    /// ports.DanceSyncGraceAfterEnd) más 5 min: un delta que llegara después de este total se sumaría encima. Igual que
+    /// CATCH_UP_DELAY_MS en src/lib/nativeLiveStatus.ts; el backend tampoco la acepta antes.
+    private static let catchUpDelaySec: TimeInterval = (2 * 60 + 5) * 60
     private static let catchUpMaxAgeSec: TimeInterval = 7 * 24 * 3600
     private static let maxAccuracyMeters: Double = 250
     static let backgroundSessionId = "com.emnetwork.root.dance-arrival"
@@ -368,6 +369,12 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
 
     func clearState() {
         RootNativeStore.clearAll()
+        // Las subidas de llegada ya encoladas llevan el token de la cuenta que se va: se cancelan para que no salgan
+        // después con esa cuenta (y un 401 suyo no borre la sesión de la nueva). Cancelada, la tarea termina con error
+        // y `didCompleteWithError` no hace nada.
+        DispatchQueue.main.async {
+            self.backgroundSession.getAllTasks { tasks in tasks.forEach { $0.cancel() } }
+        }
     }
 
     /// Recrea la sesión en segundo plano para que iOS le entregue los resultados de las subidas (AppDelegate).
@@ -402,7 +409,7 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
                 return
             }
             if status == 401 {
-                self.forgetSession()
+                self.forgetSession(ifCurrent: session)
                 done(nil)
                 return
             }
@@ -415,7 +422,12 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
             }
             // El token es de otra cuenta que la guardada (no debería pasar): el nativo no mezcla datos.
             if let userId = json["userId"] as? String, userId != session.userId {
-                self.forgetSession()
+                self.forgetSession(ifCurrent: session)
+                done(nil)
+                return
+            }
+            // Mientras viajaba el pedido se cerró sesión o entró otra cuenta: no se escriben sus geocercas ni su estado.
+            guard self.isCurrent(session) else {
                 done(nil)
                 return
             }
@@ -430,6 +442,20 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
         // El token venció o se cerró la sesión en otro lado: el nativo deja de usarlo.
         RootSessionStore.shared.clear()
         clearState()
+    }
+
+    /// true si `session` sigue siendo la guardada (misma cuenta y mismo token). Una respuesta que llega después de
+    /// cerrar sesión, de cambiar de cuenta o de renovar el token no toca el estado de la sesión actual.
+    private func isCurrent(_ session: RootNativeSessionData) -> Bool {
+        guard let stored = RootSessionStore.shared.load() else { return false }
+        return stored.userId == session.userId && stored.token == session.token
+    }
+
+    /// Un 401 de un pedido hecho con `session`: borra la sesión solo si sigue siendo esa. Si mientras tanto entró otra
+    /// cuenta (o se renovó el token), el 401 es del token viejo y la sesión nueva queda.
+    private func forgetSession(ifCurrent session: RootNativeSessionData) {
+        guard isCurrent(session) else { return }
+        forgetSession()
     }
 
     /// Guarda las geocercas de las fiestas con "voy" de las próximas 24 h (también las que empiezan después de
@@ -469,7 +495,7 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
         foregroundSession.dataTask(with: request) { data, response, error in
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status == 401 {
-                self.forgetSession()
+                self.forgetSession(ifCurrent: session)
                 done()
                 return
             }
@@ -487,6 +513,7 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
 
     private func handleLiveStatus(_ json: [String: Any], session: RootNativeSessionData, fix: CLLocation?,
                                   catchUps: [[String: Any]]? = nil) {
+        guard isCurrent(session) else { return }
         let now = Date()
         var stored: [String: Any] = ["status": json, "at": now.timeIntervalSince1970 * 1000, "userId": session.userId]
         // La página usa la lista para no pedir GET /v1/dance/catch-up otra vez.
@@ -568,6 +595,7 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
     // MARK: Llegada sin conexión
 
     private func recordOfflineArrival(session: RootNativeSessionData, fix: CLLocation?) {
+        guard isCurrent(session) else { return }
         guard let fix = fix, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= Self.maxAccuracyMeters else { return }
         let observedMs = fix.timestamp.timeIntervalSince1970 * 1000
         // La primera fiesta en curso cuya geocerca te contiene.
@@ -606,7 +634,8 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
         request.setValue("Bearer \(session.token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let task = backgroundSession.uploadTask(with: request, fromFile: file)
-        task.taskDescription = "arrival:\(pending.eventId)"
+        // Con la cuenta: el resultado se aplica solo si sigue siendo la sesión guardada.
+        task.taskDescription = "arrival:\(session.userId):\(pending.eventId)"
         task.resume()
         pending.queuedAt = Date()
         RootNativeStore.pendingArrival = pending
@@ -624,8 +653,14 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
         let status = responseStatus.removeValue(forKey: task.taskIdentifier)
             ?? (task.response as? HTTPURLResponse)?.statusCode ?? 0
         guard error == nil, let description = task.taskDescription, description.hasPrefix("arrival:") else { return }
-        let eventId = String(description.dropFirst("arrival:".count))
+        // "arrival:<userId>:<eventId>" (ids sin ":").
+        let parts = description.dropFirst("arrival:".count).split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return }
+        let taskUserId = parts[0]
+        let eventId = parts[1]
         DispatchQueue.main.async {
+            // Si ya es otra cuenta, el resultado no es suyo: ni su llegada ni un 401 del token viejo.
+            guard RootSessionStore.shared.load()?.userId == taskUserId else { return }
             switch status {
             case 200, 400, 422:
                 // Guardada, o el backend dice que esa lectura no sirve: no se reintenta.
@@ -693,8 +728,7 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
         }.resume()
     }
 
-    /// Las que no se mandaron todavía y terminaron hace más de 30 min (para entonces la página ya mandó lo que tenía
-    /// pendiente: sus pasos son deltas y, si llegaran después de este total, se sumarían dos veces).
+    /// Las que no se mandaron todavía y ya no aceptan deltas del conteo en vivo (`catchUpDelaySec`).
     private func dueCatchUps(_ items: [[String: Any]]) -> [[String: Any]] {
         let done = RootNativeStore.catchUpDone
         let now = Date()

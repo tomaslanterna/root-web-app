@@ -43,6 +43,7 @@ import {
   saveDeparture,
   saveLastFix,
   saveVenueMemory,
+  claimDanceMemory,
   stillAtVenue,
   type GeoFix,
 } from "@/lib/venuePresence";
@@ -110,7 +111,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     totalSessionSteps,
     forceStartNative,
     simulateSteps,
-  } = useDanceSync();
+  } = useDanceSync(user?.id ?? null);
 
   const checkLiveStatus = React.useCallback(async () => {
     if (!user) {
@@ -121,6 +122,9 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       void stopLiveActivity();
       return;
     }
+
+    // La memoria de la fiesta guardada en el teléfono es de una sola cuenta: si es de otra, se borra antes de usarla.
+    claimDanceMemory(user.id);
 
     try {
       // El nativo pide live-status apenas se abre la app, sin esperar a esta página (con mala señal puede no cargar):
@@ -271,13 +275,14 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
   }, [user, startDanceSession, stopDanceSession, catchUpAndStop, loadLiveStatus]);
 
   /**
-   * Puesta al día después de la fiesta: si estuviste en una que terminó hace más de 30 min (y menos de 7 días), se lee
+   * Puesta al día después de la fiesta: si estuviste en una que ya no acepta deltas del conteo en vivo (fin + 2 h 5 min, menos de 7 días), se lee
    * el sensor desde que contaban tus pasos hasta el fin (o hasta que la app te vio afuera) y se manda el total. Cubre a
    * quien no abrió la app (o no le cargó) hasta después de la fiesta. Ver src/lib/nativeLiveStatus.ts.
    */
   const catchUpRunningRef = React.useRef(false);
   const runPostEventCatchUp = React.useCallback(async () => {
     if (!user || !Capacitor.isNativePlatform() || catchUpRunningRef.current) return;
+    claimDanceMemory(user.id);
     const now = Date.now();
     let hint = loadCatchUpHint();
     // Una llegada que registró el nativo (por ejemplo, subida sin conexión después de la fiesta) y esta página no vio.
