@@ -4,6 +4,8 @@ import React, { createContext, useCallback, useContext, useMemo, useState, useEf
 import { useRouter } from 'next/navigation';
 import { revokePushForLogout } from '@/services/notifications';
 import type { AuthUser as User } from '@/types/auth';
+import { api } from '@/lib/api';
+import { clearNativeSession, syncNativeSession } from '@/lib/nativeSession';
 
 interface AuthContextType {
   user: User | null;
@@ -64,6 +66,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearSession();
     router.push('/login');
   }, [router, clearSession]);
+
+  // La app nativa pide live-status al abrirse sin esperar a esta página (con mala señal puede no cargar): para eso
+  // necesita la sesión. Ver src/lib/nativeSession.ts. Se espera a leer localStorage para no borrarla al arrancar.
+  useEffect(() => {
+    if (isLoading) return;
+    if (token && user) {
+      syncNativeSession({
+        token,
+        userId: user.id,
+        username: user.username,
+        apiBaseUrl: api.defaults.baseURL,
+      });
+    } else {
+      clearNativeSession();
+    }
+  }, [isLoading, token, user]);
 
   // Estable entre renders: los ~40 componentes que usan useAuth solo se vuelven a dibujar si cambia la sesión.
   const value = useMemo(

@@ -10,6 +10,7 @@ import { stopLiveActivity, supportsLiveActivity, syncLiveActivity } from "@/lib/
 import { eventPath } from "@/lib/eventPath";
 import { useAppPermissions } from "@/hooks/useAppPermissions";
 import { permissionsLabel } from "@/lib/permissionsPrompt";
+import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
 
 function formatStartHour(rawDate: string | Date): string {
   const parsed = parseEventRealDate(rawDate);
@@ -101,14 +102,14 @@ export function LiveEventBanner({
   // misma que usa la app (usePedometer), si no sumaría los pasos de antes de llegar.
   const countingStartMsForEffect =
     !forcedMode && context.countingStartMs != null ? context.countingStartMs : eventStartMsForEffect;
-  // Hora de fin del evento (solo la usa Android para apagar el servicio de pasos). Sin end_date, inicio + 12 h; se
+  // Hora de fin del evento (solo la usa Android para apagar el servicio de pasos). Sin end_date, inicio + 7 h; se
   // manda siempre porque Android, si no viene, la calcula desde eventStartEpochMs, que ahora es tu llegada.
   const eventEndRaw = (liveEvent as { endDate?: string | null } | null)?.endDate;
   const eventEndParsed = eventEndRaw ? parseEventRealDate(eventEndRaw).getTime() : NaN;
   const eventEndMsForEffect = !Number.isNaN(eventEndParsed)
     ? eventEndParsed
     : eventStartMsForEffect > 0
-      ? eventStartMsForEffect + 12 * 60 * 60 * 1000
+      ? eventStartMsForEffect + EVENT_DEFAULT_DURATION_MS
       : undefined;
   const isBeforeStartForEffect = forcedMode
     ? forcedMode === "before_start"
@@ -171,7 +172,7 @@ export function LiveEventBanner({
   const eventStart = parseEventRealDate(liveEvent.date);
   const eventEnd = (liveEvent as { endDate?: string | null }).endDate
     ? parseEventRealDate((liveEvent as { endDate?: string }).endDate!)
-    : new Date(eventStart.getTime() + 12 * 60 * 60 * 1000);
+    : new Date(eventStart.getTime() + EVENT_DEFAULT_DURATION_MS);
 
   if (!forcedMode && !Number.isNaN(eventEnd.getTime()) && nowMs > eventEnd.getTime()) {
     return null;

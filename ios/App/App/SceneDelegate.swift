@@ -19,7 +19,11 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "queryLastVehicleEnd", returnType: CAPPluginReturnPromise)
     ]
 
+    /// La instancia registrada: el código nativo (RootNativeLiveStatus) arranca la Live Activity sin esperar a la página.
+    static weak var shared: NativePedometerPlugin?
+
     override public func load() {
+        NativePedometerPlugin.shared = self
         DispatchQueue.main.async { [weak self] in
             self?.bridge?.webView?.scrollView.showsVerticalScrollIndicator = false
             self?.bridge?.webView?.scrollView.showsHorizontalScrollIndicator = false
@@ -361,26 +365,47 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func syncLiveActivity(_ call: CAPPluginCall) {
+        var options: [String: Any] = [:]
+        for (key, value) in (call.options ?? [:]) {
+            if let key = key as? String { options[key] = value }
+        }
+        applyLiveActivity(
+            options: options,
+            resolve: { call.resolve($0) },
+            reject: { message, error in call.reject(message, nil, error) }
+        )
+    }
+
+    /// Arranca o actualiza la Live Activity. La usan la página (syncLiveActivity) y el código nativo al abrir la app
+    /// (RootNativeLiveStatus), con las mismas opciones.
+    func applyLiveActivity(
+        options: [String: Any],
+        resolve: @escaping ([String: Any]) -> Void,
+        reject: @escaping (String, Error?) -> Void
+    ) {
         guard #available(iOS 16.2, *) else {
-            call.resolve(["supported": false, "reason": "iOS 16.2+ required"])
+            resolve(["supported": false, "reason": "iOS 16.2+ required"])
             return
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            call.resolve(["supported": false, "reason": "Live Activities disabled in iOS Settings"])
+            resolve(["supported": false, "reason": "Live Activities disabled in iOS Settings"])
             return
         }
 
-        let eventId = call.getString("eventId") ?? ""
-        let eventTitle = call.getString("eventTitle") ?? "Evento Root"
-        let startHourLabel = call.getString("startHourLabel") ?? "23:59"
-        let venueLabel = call.getString("venueLabel") ?? eventTitle
-        let bannerUrl = call.getString("bannerUrl")
-        let mode = call.getString("mode") ?? "before_start"
-        let headerTitle = call.getString("headerTitle") ?? "TU EVENTO DE HOY"
-        let requestedSteps = call.getInt("stepsCount") ?? 0
-        let subtitle = call.getString("subtitle") ?? ""
-        let footerLabel = call.getString("footerLabel") ?? "Ver entradas y detalles"
-        let eventStartEpochMs = call.getDouble("eventStartEpochMs") ?? (Date().timeIntervalSince1970 * 1000.0)
+        func string(_ key: String) -> String? { options[key] as? String }
+        func number(_ key: String) -> Double? { (options[key] as? NSNumber)?.doubleValue }
+
+        let eventId = string("eventId") ?? ""
+        let eventTitle = string("eventTitle") ?? "Evento Root"
+        let startHourLabel = string("startHourLabel") ?? "23:59"
+        let venueLabel = string("venueLabel") ?? eventTitle
+        let bannerUrl = string("bannerUrl")
+        let mode = string("mode") ?? "before_start"
+        let headerTitle = string("headerTitle") ?? "TU EVENTO DE HOY"
+        let requestedSteps = number("stepsCount").map { Int($0) } ?? 0
+        let subtitle = string("subtitle") ?? ""
+        let footerLabel = string("footerLabel") ?? "Ver entradas y detalles"
+        let eventStartEpochMs = number("eventStartEpochMs") ?? (Date().timeIntervalSince1970 * 1000.0)
 
         // Ventana de 5 horas: la Live Activity con cuenta regresiva en Pantalla de Bloqueo
         // únicamente se activa cuando faltan 5 horas o menos para el inicio del evento.
@@ -395,7 +420,7 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
                     await activity.end(nil, dismissalPolicy: .immediate)
                 }
             }
-            call.resolve([
+            resolve([
                 "supported": true,
                 "started": false,
                 "reason": "more_than_5_hours_away",
@@ -450,7 +475,7 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
             if let existing = existing {
                 await existing.update(ActivityContent(state: contentStateWithThumb, staleDate: nil, relevanceScore: 100.0))
                 DispatchQueue.main.async {
-                    call.resolve(["supported": true, "updated": true, "activityId": existing.id, "hasThumbnail": thumbB64 != nil])
+                    resolve(["supported": true, "updated": true, "activityId": existing.id, "hasThumbnail": thumbB64 != nil])
                 }
                 return
             }
@@ -475,11 +500,11 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
                     pushType: nil
                 )
                 DispatchQueue.main.async {
-                    call.resolve(["supported": true, "started": true, "activityId": activity.id, "hasThumbnail": thumbB64 != nil])
+                    resolve(["supported": true, "started": true, "activityId": activity.id, "hasThumbnail": thumbB64 != nil])
                 }
             } catch {
                 DispatchQueue.main.async {
-                    call.reject("Error iniciando Live Activity: \(error.localizedDescription)", nil, error)
+                    reject("Error iniciando Live Activity: \(error.localizedDescription)", error)
                 }
             }
         }
@@ -532,6 +557,7 @@ class RootBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(NativePedometerPlugin())
+        bridge?.registerPluginInstance(RootSessionPlugin())
         hideNativeScrollIndicators()
     }
 
@@ -557,6 +583,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+
+    /// Al abrir la app y al volver a primer plano: live-status nativo, sin esperar a que cargue la página
+    /// (ver RootNativeSession.swift). Con mala señal la página puede no cargar nunca.
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        RootNativeLiveStatus.shared.run()
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
