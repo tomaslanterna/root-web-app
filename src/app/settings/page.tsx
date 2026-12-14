@@ -42,21 +42,11 @@ import { useNotificationPreferences } from '@/hooks/useNotifications';
 import { usePendingFollowRequestCount } from '@/hooks/useFollowRequests';
 import { useTestEventsAccess } from '@/hooks/useTestEvents';
 import { followRequestBadge } from '@/lib/followRequestCount';
-import type { NotificationPreferences } from '@/types/notifications';
+import { NotificationPreferencesSection } from '@/components/settings/NotificationPreferencesSection';
 import { SUPPORT_EMAIL } from '@/lib/support';
 
 /** Palabra que hay que escribir para confirmar la eliminación de la cuenta. */
 const DELETE_CONFIRMATION_WORD = 'ELIMINAR';
-
-const notificationPreferenceLabels: Array<{ key: keyof NotificationPreferences; title: string; description: string }> = [
-  { key: 'messages', title: 'Mensajes', description: 'Chats directos y squads' },
-  { key: 'events', title: 'Eventos', description: 'Recordatorios, horarios y reseñas' },
-  { key: 'social', title: 'Social', description: 'Seguidores, likes y comentarios' },
-  { key: 'crews', title: 'Crews', description: 'Matches e invitaciones' },
-  { key: 'communities', title: 'Comunidades', description: 'Anuncios importantes' },
-  { key: 'activity', title: 'Actividad', description: 'Insignias, pasos y rankings' },
-  { key: 'account', title: 'Cuenta', description: 'Identidad y transferencias' },
-];
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -205,28 +195,13 @@ export default function SettingsPage() {
         </section>
 
         {notificationPreferences.preferences && (
-          <section className="overflow-hidden rounded-card border border-line bg-surface">
-            <div className="border-b border-line p-4">
-              <h2 className="m-0 text-base font-bold">Qué querés recibir</h2>
-              <p className="mt-1 text-xs text-ink-2">La bandeja conserva todas las novedades; estos controles administran los avisos push.</p>
-            </div>
-            <div className="divide-y divide-line">
-              {notificationPreferenceLabels.map((preference) => {
-                const enabled = notificationPreferences.preferences?.[preference.key] ?? true;
-                return (
-                  <button key={preference.key} type="button" role="switch" aria-checked={enabled} disabled={notificationPreferences.isLoading} onClick={() => notificationPreferences.toggle(preference.key)} className="flex min-h-[64px] w-full items-center justify-between gap-4 px-4 py-3 text-left disabled:opacity-60">
-                    <span>
-                      <span className="block text-sm font-semibold">{preference.title}</span>
-                      <span className="mt-0.5 block text-xs text-ink-2">{preference.description}</span>
-                    </span>
-                    <span className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", enabled ? "bg-accent" : "bg-surface-2 border border-line-strong")}>
-                      <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow-sm transition-transform", enabled ? "translate-x-[22px] bg-on-accent" : "translate-x-0.5")} />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          <NotificationPreferencesSection
+            preferences={notificationPreferences.preferences}
+            disabled={notificationPreferences.isLoading}
+            hasSaveError={!!notificationPreferences.saveError}
+            onToggle={notificationPreferences.toggle}
+            onSetAll={notificationPreferences.setAll}
+          />
         )}
 
         {/* Opciones de configuración */}

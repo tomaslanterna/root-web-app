@@ -13,6 +13,7 @@ import {
 } from "@/services/notifications";
 import { parsePendingFollowRequests, setFollowRequestCount } from "@/lib/followRequestCount";
 import { groupNotifications, type NotificationGroup } from "@/lib/notificationGroups";
+import { isPreferenceEnabled, withAllPreferences } from "@/lib/notificationPreferences";
 import type { AppNotification, NotificationPreferences } from "@/types/notifications";
 
 /** Con un backend viejo (una fila por mensaje) se marcan como mucho estas filas por toque; el resto queda agrupado igual. */
@@ -68,11 +69,19 @@ export function useNotificationPreferences() {
   useEffect(() => {
     if (user) void loadPreferences(undefined).catch(() => undefined);
   }, [user, loadPreferences]);
-  const toggle = useCallback((key: keyof NotificationPreferences) => {
+  /** Cambia al instante y vuelve atrás si falla el guardado. El PUT lleva todas las categorías juntas. */
+  const apply = useCallback((change: (current: NotificationPreferences) => NotificationPreferences) => {
     if (!preferences || save.isLoading) return;
-    const next = { ...preferences, [key]: !preferences[key] };
+    const next = change(preferences);
     setPreferences(next);
     void save.mutate(next).catch(() => setPreferences(preferences));
   }, [preferences, save]);
-  return { preferences, toggle, isLoading: load.isLoading || save.isLoading, error: load.error || save.error };
+  const toggle = useCallback((key: keyof NotificationPreferences) => {
+    apply((current) => ({ ...current, [key]: !isPreferenceEnabled(current, key) }));
+  }, [apply]);
+  /** "Todo": prende o apaga todas las categorías en una sola request. */
+  const setAll = useCallback((value: boolean) => {
+    apply((current) => withAllPreferences(current, value));
+  }, [apply]);
+  return { preferences, toggle, setAll, isLoading: load.isLoading || save.isLoading, isSaving: save.isLoading, error: load.error || save.error, saveError: save.error };
 }
