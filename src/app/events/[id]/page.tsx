@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   ChevronDown,
   ChevronLeft,
+  FlaskConical,
   Loader2,
   Moon,
   Share,
@@ -381,6 +382,12 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         {/* Identidad */}
         <div className="px-4 md:px-0 pt-3 md:pt-6 flex flex-col gap-3.5 lg:col-start-2 lg:pt-0">
           <div className="flex flex-wrap gap-2">
+            {event.testOnly && (
+              <span className="label-mono inline-flex items-center gap-1.5 px-2.5 py-[7px] rounded-full border border-dashed border-accent/50 text-accent">
+                <FlaskConical className="size-3" aria-hidden="true" />
+                Evento de prueba
+              </span>
+            )}
             {event.genre && (
               <span className="label-mono px-2.5 py-[7px] rounded-full bg-accent/12 text-accent">{event.genre}</span>
             )}

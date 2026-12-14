@@ -51,6 +51,10 @@ export interface Event {
   country?: string | null;
   latitude?: number;
   longitude?: number;
+  /** Radio de la geocerca en metros (si el backend lo manda; sin dato, el de siempre). */
+  geofenceRadiusMeters?: number | null;
+  /** Evento de prueba oculto: solo lo ven los testers (`/settings/test-events`). */
+  testOnly?: boolean;
   cinematicBannerUrl: string;
   description: string;
   lineup: string[];
@@ -73,6 +77,21 @@ export interface Event {
   tempCrews?: TempCrewsEventSummary | null;
   /** Solo en el detalle: afters del evento, en la misma consulta (sin otro request). */
   afters?: AftersEventSummary | null;
+}
+
+/**
+ * Cuerpo de `POST /v1/test-events`. Las horas van como "YYYY-MM-DDTHH:mm" sin zona: el backend las toma como hora
+ * de Montevideo. Validación en `src/lib/testEvents.ts`.
+ */
+export interface CreateTestEventInput {
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  latitude: number;
+  longitude: number;
+  /** 50–1000; sin dato el backend usa 150. */
+  geofenceRadiusMeters?: number;
+  location?: string;
 }
 
 export interface EventAttendee {
