@@ -14,6 +14,10 @@ interface GlassSheetProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
+  /** "fit" (por defecto): del alto del contenido. "tall": casi toda la pantalla, como "Nuevo chat". */
+  size?: "fit" | "tall";
+  /** Clase extra para la hoja (p. ej. otro fondo). */
+  className?: string;
 }
 
 /**
@@ -35,7 +39,7 @@ export function GlassSheet(props: GlassSheetProps) {
   return createPortal(<SheetBody {...props} />, document.body);
 }
 
-function SheetBody({ open, onClose, title, children }: GlassSheetProps) {
+function SheetBody({ open, onClose, title, children, size = "fit", className }: GlassSheetProps) {
   const [visible, setVisible] = useState(false);
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -89,7 +93,7 @@ function SheetBody({ open, onClose, title, children }: GlassSheetProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="new-chat__sheet new-chat__sheet--fit text-ink"
+        className={`new-chat__sheet ${size === "fit" ? "new-chat__sheet--fit" : ""} text-ink ${className ?? ""}`}
         data-dragging={dragging || undefined}
         data-dragged={drag > 0 || undefined}
         style={drag > 0 ? ({ translate: `0 ${drag}px` } as CSSProperties) : undefined}

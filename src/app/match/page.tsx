@@ -43,6 +43,13 @@ export default function MatchPage() {
   const [activeTab, setActiveTab] = useState<"squads" | "crews">("squads");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [searchCrewsQuery, setSearchCrewsQuery] = useState("");
+  // "Armá tu crew" desde el menú de un evento en la home llega con ?crear=1: abre el formulario y limpia la URL.
+  React.useEffect(() => {
+    if (!user || new URLSearchParams(window.location.search).get("crear") !== "1") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const frame = requestAnimationFrame(() => setIsCreateModalOpen(true));
+    return () => cancelAnimationFrame(frame);
+  }, [user]);
 
   const {
     events,

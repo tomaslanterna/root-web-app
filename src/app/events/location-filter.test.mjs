@@ -26,8 +26,9 @@ test("the voy! chip shows an x to clear it while selected", () => {
   assert.match(chip, /aria-pressed=\{showGoingOnly\}/);
 });
 
-test("both section titles are measured together so they always share one font size", () => {
-  assert.match(page, /useMatchedFontSize\(\s*featuredTitleRef,\s*sectionTitleRef,/);
-  assert.match(page, /ref=\{featuredTitleRef\}/);
-  assert.match(page, /ref=\{sectionTitleRef\}/);
+test("sin título \"Próximos eventos\": los eventos van por día y el selector de vista va junto al primer día", () => {
+  assert.doesNotMatch(page, /"Próximos eventos"/);
+  assert.match(page, /groupEventsByDay\(displayEvents, new Date\(\)\)/);
+  assert.match(page, /<DayHeader id=\{`day-\$\{firstDay\.key\}`\}/);
+  assert.match(page, /<ViewSwitch value=\{viewMode\} onChange=\{setViewMode\} \/>/);
 });

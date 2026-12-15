@@ -1,6 +1,6 @@
  "use client";
 
- import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
  import { useRouter } from "next/navigation";
  import {
    ArrowRight,
@@ -10,8 +10,6 @@
    Film,
    Filter,
    Flame,
-   LayoutGrid,
-   List,
    Loader2,
    Lock,
    MapPin,
@@ -24,12 +22,8 @@
    Tag,
    X,
  } from "lucide-react";
- import { EventCard, FEATURED_FLYER_EXTRA } from "@/components/ui/EventCard";
-import { EventCardSkeleton } from "@/components/events/EventCardSkeleton";
-import { TabIndicator } from "@/components/ui/TabIndicator";
  import { Button } from "@/components/ui/Button";
  import { RootLoader } from "@/components/ui/RootLoader";
- import { SegmentedControl } from "@/components/ui/SegmentedControl";
  import { RootLogo } from "@/components/ui/RootLogo";
  import { SearchButton } from "@/components/ui/SearchButton";
  import { BottomSheet } from "@/components/ui/BottomSheet";
@@ -42,7 +36,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
  import { loginHref } from "@/lib/loginDestination";
  import { PullToRefresh } from "@/components/ui/PullToRefresh";
  import { LiveEventBanner } from "@/components/LiveEventBanner";
- import { parseEventRealDate } from "@/hooks/useDanceSync";
  import { EventsLinkSync } from "@/components/events/EventsLinkSync";
  import { EventCalendarView } from "@/components/events/EventCalendarView";
  import { useMutation } from "@/hooks/useMutation";
@@ -50,11 +43,21 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
  import { eventsApi } from "@/services/events";
  import { cn } from "@/lib/utils";
  import { useEventsInbox } from "@/context/FeedInboxContext";
- import { useMatchedFontSize } from "@/hooks/useMatchedFontSize";
  import type { Event, EventFilters, EventListResponse } from "@/types/events";
  import { useAftersList } from "@/hooks/useAfters";
  import { useRequireKyc } from "@/hooks/useRequireKyc";
- import { AftersFilterResults, SubmitEventCta } from "@/components/afters/AftersFeed";
+ import { AftersFilterResults } from "@/components/afters/AftersFeed";
+ import { FeaturedRail, FEATURED_CARD } from "@/components/events/home/FeaturedRail";
+ import { OrganizerCta, OrganizerSheet } from "@/components/events/home/OrganizerCta";
+ import { DayHeader, ViewSwitch } from "@/components/events/home/ViewSwitch";
+ import { EventAgendaRow, EventPosterCard } from "@/components/events/home/EventHomeCards";
+ import { EventContextMenu } from "@/components/events/home/EventContextMenu";
+ import { useEventsView } from "@/hooks/useEventsView";
+ import { useEventRsvp, type RsvpPatch } from "@/hooks/useEventRsvp";
+ import { useHiddenEvents } from "@/hooks/useHiddenEvents";
+ import { groupEventsByDay } from "@/lib/eventDays";
+ import { haptic } from "@/lib/haptics";
+ import { showToast } from "@/lib/toast";
 
  const pageSize = 10;
  const emptyFilters: EventFilters = {
@@ -73,17 +76,13 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    { id: "Otros", label: "Otros" },
  ];
 
- // Alto que pierde el flyer destacado en la fase 1 (de 4:5 a cuadrado) y lado del cuadrado compacto.
- const FEATURED_TEXT_HEIGHT = FEATURED_FLYER_EXTRA;
- const FEATURED_COMPACT_SIZE = 56;
+ /** Afiches: 2 columnas de 169px en un iPhone (12px entre columnas, ~22px entre filas); más columnas en pantallas anchas. */
+ const POSTER_LAYOUT = "grid grid-cols-2 gap-x-3 gap-y-[22px] md:grid-cols-3 md:gap-x-5 lg:grid-cols-4 xl:grid-cols-5";
+ /** Agenda: una columna en el celular; en escritorio, filas en 2 o 3 columnas. */
+ const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3";
 
- const viewOptions = [
-   { id: "grid", label: "Grilla", icon: LayoutGrid },
-   { id: "list", label: "Agenda", icon: List },
-   { id: "calendar", label: "Mes", icon: Calendar },
- ] as const;
-
- type EventView = (typeof viewOptions)[number]["id"];
+ /** Lo que achican las tarjetas destacadas al pasar a miniatura (264 → 52 de alto). */
+ const FEATURED_SHRINK = FEATURED_CARD.height - FEATURED_CARD.thumb;
 
  /**
   * Primera página del listado sin filtros, por usuario y país. Al volver del detalle de un evento la pantalla se monta de
@@ -151,93 +150,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    return params;
  }
 
- export interface ChronologicalGroup {
-   id: string;
-   title: string;
-   subtitle?: string;
-   events: Event[];
- }
-
- function groupEventsChronologically(eventsList: Event[]): ChronologicalGroup[] {
-   if (!eventsList || eventsList.length === 0) return [];
-
-   const now = new Date();
-   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-   const getDaysDiff = (target: Date) => {
-     const d = new Date(target.getFullYear(), target.getMonth(), target.getDate());
-     return Math.round((d.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-   };
-
-   const dayOfWeek = today.getDay();
-   let fridayOffset = 5 - dayOfWeek;
-   if (dayOfWeek === 0) fridayOffset = -2;
-   else if (dayOfWeek === 6) fridayOffset = -1;
-
-   const friday = new Date(today);
-   friday.setDate(today.getDate() + fridayOffset);
-   const sunday = new Date(friday);
-   sunday.setDate(friday.getDate() + 2);
-
-   const isThisWeekend = (target: Date) => {
-     const t = new Date(target.getFullYear(), target.getMonth(), target.getDate()).getTime();
-     return t >= friday.getTime() && t <= sunday.getTime();
-   };
-
-   const groupsMap = new Map<string, ChronologicalGroup>();
-
-   for (const event of eventsList) {
-     const eventDate = parseEventRealDate(event.date);
-     if (Number.isNaN(eventDate.getTime())) {
-       const key = "nodate";
-       if (!groupsMap.has(key)) {
-         groupsMap.set(key, { id: key, title: "Próximos eventos", events: [] });
-       }
-       groupsMap.get(key)!.events.push(event);
-       continue;
-     }
-
-     const diff = getDaysDiff(eventDate);
-
-     if (diff === 0) {
-       const key = "today";
-       if (!groupsMap.has(key)) {
-         groupsMap.set(key, { id: key, title: "Hoy", subtitle: "Esta noche", events: [] });
-       }
-       groupsMap.get(key)!.events.push(event);
-     } else if (diff === 1) {
-       const key = "tomorrow";
-       if (!groupsMap.has(key)) {
-         groupsMap.set(key, { id: key, title: "Mañana", events: [] });
-       }
-       groupsMap.get(key)!.events.push(event);
-     } else if (isThisWeekend(eventDate)) {
-       const key = "weekend";
-       if (!groupsMap.has(key)) {
-         const weekendSub = `${friday.getDate()} a ${sunday.getDate()} de ${new Intl.DateTimeFormat("es-AR", { month: "short" }).format(sunday).replace(".", "")}`;
-         groupsMap.set(key, { id: key, title: "Este fin de semana", subtitle: weekendSub, events: [] });
-       }
-       groupsMap.get(key)!.events.push(event);
-     } else if (diff > 0 && diff <= 10) {
-       const key = "next-week";
-       if (!groupsMap.has(key)) {
-         groupsMap.set(key, { id: key, title: "Próximos días", events: [] });
-       }
-       groupsMap.get(key)!.events.push(event);
-     } else {
-       const monthYearKey = `${eventDate.getFullYear()}-${eventDate.getMonth()}`;
-       if (!groupsMap.has(monthYearKey)) {
-         const monthName = new Intl.DateTimeFormat("es-AR", { month: "long", year: "numeric" }).format(eventDate);
-         const capitalizedMonth = monthName.charAt(0).toUpperCase() + monthName.slice(1);
-         groupsMap.set(monthYearKey, { id: monthYearKey, title: capitalizedMonth, events: [] });
-       }
-       groupsMap.get(monthYearKey)!.events.push(event);
-     }
-   }
-
-   return Array.from(groupsMap.values());
- }
-
  /** Qué se pidió: si cambian los filtros con un pedido en camino, esa respuesta ya no sirve. */
  const loadKey = ({ filters, query }: LoadVariables) => JSON.stringify([filters, query ?? ""]);
 
@@ -266,12 +178,14 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    const [hasMore, setHasMore] = useState(() => snapshotFor(user?.id, country)?.hasMore ?? false);
    const [hasLoaded, setHasLoaded] = useState(() => !!snapshotFor(user?.id, country));
    const [showFilters, setShowFilters] = useState(false);
-   const [viewMode, setViewMode] = useState<EventView>("grid");
+   const [viewMode, setViewMode] = useEventsView();
    const [showGoingOnly, setShowGoingOnly] = useState(false);
    // Filtro Afters: muestra solo afters (agrupados por noche), nunca mezclados con la grilla de eventos.
    const [showAfters, setShowAfters] = useState(false);
-   // Banner "¿Organizás una fiesta?": no se muestra en afters ni mientras hay una búsqueda.
+   // Tarjeta "¿Organizás un evento?": no se muestra en afters ni mientras hay una búsqueda.
    const showSubmitBanner = !showAfters && !debouncedQuery;
+   const [organizersOpen, setOrganizersOpen] = useState(false);
+   const openOrganizers = () => setOrganizersOpen(true);
    const [sortBy, setSortBy] = useState<"date" | "popular">("date");
    const [isWhenOpen, setIsWhenOpen] = useState(false);
    const [isGenreOpen, setIsGenreOpen] = useState(false);
@@ -283,11 +197,10 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    const sentinelRef = useRef<HTMLDivElement>(null);
    const headerRef = useRef<HTMLElement>(null);
    const stickyBarRef = useRef<HTMLDivElement>(null);
-   const featuredTitleRef = useRef<HTMLHeadingElement>(null);
-   const sectionTitleRef = useRef<HTMLHeadingElement>(null);
+   const featuredTitleRef = useRef<HTMLDivElement>(null);
+   const featuredPlusRef = useRef<HTMLDivElement>(null);
    const collapseAnchorRef = useRef<HTMLDivElement>(null);
    const collapseSpacerRef = useRef<HTMLDivElement>(null);
-   const featuredRowRef = useRef<HTMLDivElement>(null);
    const submitBannerRef = useRef<HTMLDivElement>(null);
    const submitBannerInnerRef = useRef<HTMLDivElement>(null);
    const lastFetchedQueryRef = useRef("");
@@ -296,36 +209,23 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
    const zones = useEventZones(country, isGenreOpen || showFilters);
    const { featuredEvents, isLoading: isLoadingFeatured, refresh: refreshFeatured } = useFeaturedEvents();
 
-   // Bloque fijo que se achica con el scroll en 3 fases:
-   // 0) El banner "¿Organizás una fiesta?" (entre destacados y filtros) se pliega y desaparece.
-   // 1) El flyer pasa de 4:5 a cuadrado y se desvanece el texto que tiene encima.
-   // 2) Ese cuadrado se achica proporcionalmente hasta 56px.
+   // Bloque fijo bajo el header que se achica con el scroll, atado al scroll (no por tiempo). Con un solo avance `p`
+   // (0 arriba, 1 colapsado) se pliegan a la vez el título "Destacados", las tarjetas (212×264 → 52×52) y la tarjeta de
+   // organizadores. Cada parte pierde alto en línea recta con `p`, así que el bloque pierde exactamente lo que se
+   // scrolleó: el espaciador lo devuelve y la lista no salta.
+   const showFeaturedRail = (featuredEvents.length > 0 || isLoadingFeatured) && !showAfters;
    useEffect(() => {
      let frame = 0;
-     // Los rangos dependen solo del ancho de la fila: se miden al montar y al cambiar el tamaño, no en cada frame.
+     let titleRange = 0;
+     let cardRange = 0;
      let bannerRange = 0;
-     let textRange = 0;
-     let squareRange = 0;
      let range = 0;
-     // Último valor aplicado: si no cambió (p. ej. ya colapsado y se sigue bajando la lista), no se escribe nada.
      let lastCollapse = -1;
      const measure = () => {
+       titleRange = featuredTitleRef.current?.scrollHeight ?? 0;
+       cardRange = featuredTitleRef.current ? FEATURED_SHRINK : 0;
        bannerRange = submitBannerInnerRef.current?.offsetHeight ?? 0;
-       const row = featuredRowRef.current;
-       if (!row) {
-         textRange = squareRange = 0;
-         range = bannerRange;
-         lastCollapse = -1;
-         return;
-       }
-       const style = getComputedStyle(row);
-       const inner = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-       const cols = window.matchMedia("(min-width: 1280px)").matches ? 4 : window.matchMedia("(min-width: 768px)").matches ? 3 : 2;
-       const gap = cols > 2 ? 20 : 12;
-       const column = (inner - (cols - 1) * gap) / cols;
-       textRange = FEATURED_TEXT_HEIGHT;
-       squareRange = Math.max(0, column - FEATURED_COMPACT_SIZE);
-       range = Math.max(0, bannerRange + textRange + squareRange);
+       range = titleRange + cardRange + bannerRange;
        lastCollapse = -1;
      };
      const update = () => {
@@ -339,58 +239,46 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
        const collapse = Math.min(range, Math.max(0, passed));
        if (collapse === lastCollapse) return;
        lastCollapse = collapse;
-       const collapseBanner = Math.min(bannerRange, collapse);
-       const rest = collapse - collapseBanner;
-       const collapseFooter = Math.min(textRange, rest);
-       const pFooter = textRange > 0 ? collapseFooter / textRange : 0;
-       const collapseSquare = Math.max(0, rest - textRange);
-       const pCard = squareRange > 0 ? collapseSquare / squareRange : 0;
-
-       bar.style.setProperty("--p", range > 0 ? String(collapse / range) : "0");
-       bar.style.setProperty("--p-footer", String(pFooter));
-       bar.style.setProperty("--p-card", String(pCard));
+       const p = range > 0 ? collapse / range : 0;
+       bar.style.setProperty("--p", String(p));
        spacer.style.height = `${collapse}px`;
+       const title = featuredTitleRef.current;
+       if (title) {
+         title.style.height = `${titleRange * (1 - p)}px`;
+         title.style.opacity = String(Math.max(0, 1 - p * 3));
+       }
+       const plus = featuredPlusRef.current;
+       if (plus) plus.inert = p < 0.6;
        const banner = submitBannerRef.current;
        if (banner) {
-         const pBanner = bannerRange > 0 ? collapseBanner / bannerRange : 0;
-         banner.style.height = bannerRange > 0 ? `${bannerRange - collapseBanner}px` : "";
-         banner.style.opacity = String(1 - pBanner);
-         banner.style.visibility = pBanner >= 1 ? "hidden" : "";
+         banner.style.height = bannerRange > 0 ? `${bannerRange * (1 - p)}px` : "";
+         banner.style.opacity = String(Math.max(0, 1 - p * 2.5));
+         banner.style.visibility = p >= 1 ? "hidden" : "";
        }
      };
      const schedule = () => {
        if (!frame) frame = requestAnimationFrame(update);
      };
      const remeasure = () => {
+       // Medir con todo desplegado y volver a aplicar el avance actual.
+       const title = featuredTitleRef.current;
+       const banner = submitBannerRef.current;
+       if (title) title.style.height = "";
+       if (banner) banner.style.height = "";
        measure();
-       schedule();
+       update();
      };
-     measure();
-     update();
+     remeasure();
      window.addEventListener("scroll", schedule, { passive: true });
      window.addEventListener("resize", remeasure);
-     // La fila también cambia de ancho sin resize de ventana (p. ej. al cargar el layout de escritorio). Su alto cambia
-     // en cada frame mientras se achica: solo el ancho dispara una nueva medición.
-     const row = featuredRowRef.current;
-     let rowWidth = row?.clientWidth ?? 0;
-     const observer =
-       row && typeof ResizeObserver !== "undefined"
-         ? new ResizeObserver(() => {
-             if (row.clientWidth === rowWidth) return;
-             rowWidth = row.clientWidth;
-             remeasure();
-           })
-         : null;
-     if (row) observer?.observe(row);
      return () => {
        window.removeEventListener("scroll", schedule);
        window.removeEventListener("resize", remeasure);
-       observer?.disconnect();
        if (frame) cancelAnimationFrame(frame);
      };
-     // showAfters oculta los destacados y el banner, y una búsqueda oculta el banner: se vuelve a medir para que el
+     // Afters oculta destacados y organizadores, y una búsqueda oculta la tarjeta: se vuelve a medir para que el
      // espaciador no deje un hueco.
-   }, [featuredEvents.length, showAfters, showSubmitBanner]);
+   }, [showFeaturedRail, showSubmitBanner]);
 
    const [headerHeight, setHeaderHeight] = useState<number>(0);
 
@@ -576,16 +464,41 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
      }).catch(() => undefined);
    }, [viewMode, showGoingOnly, user, hasLoaded, hasMore, isLoadingEvents, events.length, appliedFilters, debouncedQuery, fetchEvents]);
 
+   // "No me interesa": se sacan de la home de esta cuenta.
+   const { hidden: hiddenEvents, hide: hideEvent } = useHiddenEvents();
+
    // Orden y filtrado en memoria
    const displayEvents = useMemo(() => {
-     const visibleEvents = showGoingOnly
+     const visibleEvents = (showGoingOnly
        ? events.filter((event) => event.userRsvp === "going")
-       : events;
+       : events
+     ).filter((event) => !hiddenEvents.has(event.id));
      if (sortBy === "popular") {
        return [...visibleEvents].sort((a, b) => (b.goingCount || 0) - (a.goingCount || 0));
      }
      return visibleEvents;
-   }, [events, sortBy, showGoingOnly]);
+   }, [events, sortBy, showGoingOnly, hiddenEvents]);
+
+   // Voy desde las tarjetas y el menú de mantener apretado.
+   const patchEvent = useCallback((eventId: string, patch: RsvpPatch) => {
+     setEvents((current) => current.map((item) => (item.id === eventId ? { ...item, ...patch } : item)));
+   }, []);
+   const { setGoing, isLoggedIn } = useEventRsvp(patchEvent);
+   const toggleGoing = useCallback((event: Event) => void setGoing(event, event.userRsvp !== "going"), [setGoing]);
+   const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
+   const openMenu = useCallback((event: Event, anchor: DOMRect) => {
+     haptic("light");
+     setMenu({ id: event.id, anchor });
+   }, []);
+   const closeMenu = useCallback(() => setMenu(null), []);
+   const menuEvent = menu ? events.find((item) => item.id === menu.id) ?? null : null;
+   const hideFromHome = useCallback(
+     (event: Event) => {
+       hideEvent(event.id);
+       showToast("Listo, no te lo mostramos más.");
+     },
+     [hideEvent],
+   );
 
    // Afters: solo la lista del filtro (la franja de afters de esta noche quedó fuera por ahora).
    // Ubicación NO los filtra: elige departamentos ("Montevideo") y la zona de un after es un barrio escrito a mano.
@@ -613,10 +526,11 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
      window.scrollTo({ top: 0, behavior: "smooth" });
    };
 
-   // Agrupación cronológica para la vista de Agenda / Lista
-   const chronologicalGroups = useMemo(() => {
-     return groupEventsChronologically(displayEvents);
-   }, [displayEvents]);
+   // Agrupación por día para Afiches y Agenda ("HOY Vie 11 dic"). "Más votados" no va por día: es un solo grupo.
+   const dayGroups = useMemo(() => {
+     if (sortBy === "popular") return [{ key: "popular", label: "Más convocados", detail: "", events: displayEvents }];
+     return groupEventsByDay(displayEvents, new Date());
+   }, [displayEvents, sortBy]);
 
    const handleRefresh = async () => {
      try {
@@ -668,6 +582,9 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 
    // "Voy" es de cada cuenta: sin sesión se pide ingresar y al volver siguen los mismos filtros.
    const needsLoginForGoing = showGoingOnly && !user && !isLoadingSession;
+   // El primer día va arriba, junto al selector de vista.
+   const listReady = hasLoaded && !(isLoadingEvents && events.length === 0) && !(eventsError && events.length === 0) && !needsLoginForGoing;
+   const firstDay = viewMode !== "calendar" && listReady && dayGroups.length > 0 ? dayGroups[0] : null;
    const goToLogin = () => router.push(loginHref(pathForFilters(linkedFilters, temporalPreset, linkCountry)));
 
    const clearFilters = () => {
@@ -781,13 +698,6 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
 
    const isLocationActive = Boolean(appliedFilters.location.trim());
 
-   // Los dos títulos de sección comparten tamaño: si alguno no entra, se achican juntos.
-   const showFeaturedTitle = featuredEvents.length > 0 || !hasLoaded || isLoadingFeatured;
-   useMatchedFontSize(
-     featuredTitleRef,
-     sectionTitleRef,
-     `${sortBy}|${showFeaturedTitle ? "featured" : "no-featured"}`,
-   );
 
    const getLocationLabel = () => {
      if (isLocationActive) {
@@ -850,7 +760,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
        onClickCapture={(event) => {
          // Solo el listado sin filtros se restaura (es lo que guarda el snapshot).
          const link = (event.target as Element).closest?.('a[href^="/events/"]');
-         if (link && !hasActiveChips && viewMode === "grid") pendingScrollY = window.scrollY;
+         if (link && !hasActiveChips && viewMode !== "calendar") pendingScrollY = window.scrollY;
        }}
      >
        <EventsLinkSync country={country} current={linkedFilters} onApply={applyLink} />
@@ -888,7 +798,7 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
        </header>
 
        <PullToRefresh onRefresh={handleRefresh}>
-         <div className="space-y-7 px-4 md:px-6 pt-0 pb-28 w-full max-w-7xl mx-auto">
+         <div className="space-y-7 px-5 md:px-6 pt-0 pb-28 w-full max-w-7xl mx-auto">
            {/* Slide-over Drawer lateral para Filtros Avanzados */}
            {showFilters && (
              <div className="fixed inset-0 z-50 flex justify-end">
@@ -1106,49 +1016,27 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
            {/* Punto de anclaje para fijar el bloque bajo el header */}
            <div ref={collapseAnchorRef} aria-hidden="true" className="!my-0 !p-0 h-0" />
 
-           {/* Bloque fijo: "Eventos destacados" + "Próximos eventos" */}
+           {/* Bloque fijo: destacados, tarjeta de organizadores y filtros. Se achica con el scroll (ver el efecto de arriba). */}
            <div
              ref={stickyBarRef}
              style={{ top: headerHeight }}
-             className="sticky z-30 -mx-4 px-4 md:-mx-6 md:px-6 bg-bg/95 backdrop-blur-md !mt-0 !mb-0"
+             className="sticky z-30 -mx-5 px-5 md:-mx-6 md:px-6 bg-bg/95 backdrop-blur-md !mt-0 !mb-0"
            >
-             {showFeaturedTitle && !showAfters && (
-               <section aria-labelledby="events-featured" className="pt-4 md:pt-6 pb-4">
-                 <h2
-                   id="events-featured"
-                   ref={featuredTitleRef}
-                   className="font-display text-[22px] md:text-[28px] m-0 mb-3 truncate"
-                 >
-                   Eventos destacados
-                 </h2>
-                 <div
-                   ref={featuredRowRef}
-                   className="-mx-4 px-4 md:-mx-6 md:px-6 flex items-start overflow-x-auto hide-scrollbar snap-x snap-mandatory scroll-px-4 md:scroll-px-6 [--cols:2] md:[--cols:3] xl:[--cols:4] [--gap:12px] md:[--gap:20px]"
-                   style={{ gap: "calc(var(--gap) * (1 - var(--p-card, 0)) + 8px * var(--p-card, 0))" }}
-                 >
-                   {isLoadingFeatured && featuredEvents.length === 0
-                     ? [1, 2, 3, 4].map((i) => (
-                         <EventCardSkeleton key={i} variant="featured" />
-                       ))
-                     : featuredEvents.map((event, index) => (
-                     <EventCard
-                       key={event.id}
-                       event={event}
-                       variant="featured"
-                       priority={index < 4}
-                       loading="eager"
-                     />
-                   ))}
-                 </div>
-               </section>
+             {showFeaturedRail && (
+               <FeaturedRail
+                 events={featuredEvents}
+                 isLoading={isLoadingFeatured}
+                 titleRef={featuredTitleRef}
+                 plusRef={featuredPlusRef}
+                 onOpenOrganizers={openOrganizers}
+               />
              )}
 
-             {/* Entrada para mandar un evento: arriba de los filtros (que afectan solo a la lista de abajo).
-                 Es la primera parte del bloque fijo que se pliega con el scroll. */}
+             {/* "¿Organizás un evento?": justo debajo de destacados; se pliega con el scroll y queda el "+". */}
              {showSubmitBanner && (
                <div ref={submitBannerRef} className="overflow-hidden">
-                 <div ref={submitBannerInnerRef} className="pb-2.5">
-                   <SubmitEventCta />
+                 <div ref={submitBannerInnerRef} className="pt-4 pb-1">
+                   <OrganizerCta onOpen={openOrganizers} />
                  </div>
                </div>
              )}
@@ -1156,16 +1044,16 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
              {/* Filtros del listado: voy!, ¿Cuándo?, Ubicación */}
              <div
                ref={filtersContainerRef}
-               className="relative -mx-4 px-4 md:-mx-6 md:px-6 border-t border-line py-2.5"
+               className="relative -mx-5 px-5 md:-mx-6 md:px-6 pt-3.5 pb-3"
              >
-               <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar whitespace-nowrap py-0.5">
+               <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar whitespace-nowrap py-0.5 -mx-5 px-5 md:mx-0 md:px-0">
              {/* País de un link: no es el propio, se saca con la X. */}
              {linkCountry && (
                <button
                  type="button"
                  onClick={leaveLinkCountry}
                  aria-label={`Dejar de ver eventos de ${linkCountryInfo?.name}`}
-                 className="root-logo-type shrink-0 h-8 md:h-8.5 flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/12 pl-2.5 pr-2 text-[11px] tracking-[-0.04em] text-accent select-none touch-manipulation focus-visible:outline-2 focus-visible:outline-accent"
+                 className="root-logo-type shrink-0 h-[34px] flex items-center gap-1.5 rounded-[17px] border-[0.5px] border-accent/40 bg-accent/12 pl-2.5 pr-2 text-[11px] tracking-[-0.04em] text-accent select-none touch-manipulation focus-visible:outline-2 focus-visible:outline-accent"
                >
                  <span aria-hidden="true">{linkCountryInfo?.flag}</span>
                  {linkCountryInfo?.name}
@@ -1176,10 +1064,10 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
              {/* Filtro 1: voy! */}
              <div
                className={cn(
-                 "shrink-0 h-8 md:h-8.5 flex items-center rounded-full border transition-colors select-none",
+                 "shrink-0 h-[34px] flex items-center rounded-[17px] border-[0.5px] transition-colors select-none",
                  showGoingOnly
                    ? "bg-accent/12 text-accent border-accent/40"
-                   : "border-white/10 bg-surface text-ink hover:bg-surface-2",
+                   : "border-white/[0.12] bg-white/[0.06] text-ink hover:bg-white/[0.1]",
                )}
              >
                <button
@@ -1221,10 +1109,10 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
              {/* Filtro Afters: solo afters próximos o en curso, agrupados por noche. */}
              <div
                className={cn(
-                 "shrink-0 h-8 md:h-8.5 flex items-center rounded-full border transition-colors select-none text-xs",
+                 "shrink-0 h-[34px] flex items-center rounded-[17px] border-[0.5px] transition-colors select-none text-xs",
                  showAfters
                    ? "bg-accent/12 text-accent border-accent/40"
-                   : "border-white/10 bg-surface text-ink hover:bg-surface-2",
+                   : "border-white/[0.12] bg-white/[0.06] text-ink hover:bg-white/[0.1]",
                )}
              >
                <button
@@ -1261,10 +1149,10 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
              {/* Filtro 2: ¿Cuándo? */}
              <div
                className={cn(
-                 "shrink-0 h-8 md:h-8.5 flex items-center rounded-full border transition-colors select-none text-xs",
+                 "shrink-0 h-[34px] flex items-center rounded-[17px] border-[0.5px] transition-colors select-none text-xs",
                  isDateActive
                    ? "bg-accent/12 text-accent border-accent/40"
-                   : "border-white/10 bg-surface text-ink hover:bg-surface-2",
+                   : "border-white/[0.12] bg-white/[0.06] text-ink hover:bg-white/[0.1]",
                )}
              >
                <button
@@ -1317,10 +1205,10 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
              {/* Filtro 3: Ubicación */}
              <div
                className={cn(
-                 "shrink-0 h-8 md:h-8.5 flex items-center rounded-full border transition-colors select-none text-xs",
+                 "shrink-0 h-[34px] flex items-center rounded-[17px] border-[0.5px] transition-colors select-none text-xs",
                  isLocationActive
                    ? "bg-accent/12 text-accent border-accent/40"
-                   : "border-white/10 bg-surface text-ink hover:bg-surface-2",
+                   : "border-white/[0.12] bg-white/[0.06] text-ink hover:bg-white/[0.1]",
                )}
              >
                <button
@@ -1583,17 +1471,10 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
            {/* Espaciador dinámico que recupera la altura colapsada */}
            <div ref={collapseSpacerRef} aria-hidden="true" className="!my-0 !p-0" />
 
-           {/* Filtros del listado: voy!, ¿Cuándo?, Ubicación y vista */}
-           {/* Título de sección y selector de layout */}
-           <div className="flex items-center justify-between gap-3 pt-2">
-             <h2
-               ref={sectionTitleRef}
-               className="font-display text-[22px] md:text-[28px] m-0 truncate min-w-0"
-             >
-               {showAfters ? "Afters" : sortBy === "popular" ? "Más convocados" : "Próximos eventos"}
-             </h2>
-
-             {showAfters ? (
+           {/* Afters: título y cantidad. Eventos: el primer día ("HOY Vie 11 dic") con el selector de vista a la derecha. */}
+           {showAfters ? (
+             <div className="flex items-center justify-between gap-3 pt-2">
+               <h2 className="font-display text-[22px] md:text-[28px] m-0 truncate min-w-0">Afters</h2>
                <div className="flex items-center gap-3 shrink-0">
                  {aftersList.status === "ready" && (
                    <span className="text-[13px] text-ink-2">
@@ -1609,44 +1490,13 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
                    <Plus className="size-4" aria-hidden="true" /> Subir un after
                  </Button>
                </div>
-             ) : (
-               <>
-
-                 <SegmentedControl
-                   label="Vista"
-                   className="hidden md:flex shrink-0"
-                   options={viewOptions.map((option) => ({ ...option }))}
-                   value={viewMode}
-                   onChange={setViewMode}
-                 />
-  
-                 {/* Selector de vista (mobile) */}
-                 <div
-                   role="radiogroup"
-                   aria-label="Vista"
-                   className="relative md:hidden shrink-0 flex p-[2px] rounded-lg bg-surface border border-line"
-                 >
-                   <TabIndicator variant="pill" />
-                   {viewOptions.map(({ id, label, icon: Icon }) => (
-                     <button
-                       key={id}
-                       type="button"
-                       role="radio"
-                       aria-checked={viewMode === id}
-                       aria-label={label}
-                       onClick={() => setViewMode(id)}
-                       className={cn(
-                         "relative z-[1] size-7 flex items-center justify-center rounded-[6px] transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                         viewMode === id ? "text-bg" : "text-ink-2 hover:text-ink",
-                       )}
-                     >
-                       <Icon className="size-3.5" aria-hidden={true} />
-                     </button>
-                   ))}
-                 </div>
-               </>
-             )}
-           </div>
+             </div>
+           ) : (
+             <div className="!mb-3.5 flex items-center justify-between gap-3 min-h-[30px]">
+               {firstDay ? <DayHeader id={`day-${firstDay.key}`} label={firstDay.label} detail={firstDay.detail} /> : <span />}
+               <ViewSwitch value={viewMode} onChange={setViewMode} />
+             </div>
+           )}
 
            {/* Chips de Filtros Activos */}
            {hasActiveChips && (
@@ -1758,15 +1608,19 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
                  </div>
                </div>
              ) : viewMode === "list" ? (
-               <div className="flex flex-col gap-3">
+               <div className={AGENDA_LAYOUT} aria-hidden="true">
                  {[1, 2, 3, 4, 5, 6].map((item) => (
-                   <EventCardSkeleton key={item} variant="list" />
+                   <div key={item} className="h-[76px] rounded-[14px] bg-[#16161A] animate-pulse" />
                  ))}
                </div>
              ) : (
-               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-5">
-                 {[1, 2, 3, 4, 5, 6, 7, 8].map((item) => (
-                   <EventCardSkeleton key={item} variant="grid" />
+               <div className={POSTER_LAYOUT} aria-hidden="true">
+                 {[1, 2, 3, 4, 5, 6].map((item) => (
+                   <div key={item} className="flex flex-col gap-2">
+                     <div className="aspect-[169/212] rounded-[16px] bg-[#16161A] animate-pulse" />
+                     <div className="h-3.5 w-3/4 rounded-full bg-[#16161A] animate-pulse" />
+                     <div className="h-3 w-1/2 rounded-full bg-[#16161A] animate-pulse" />
+                   </div>
                  ))}
                </div>
              )
@@ -1789,46 +1643,44 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
                <div key="calendar" className="tab-panel-in">
                  <EventCalendarView events={displayEvents} />
                </div>
-             ) : viewMode === "list" ? (
-               <div key="list" className="tab-panel-in flex flex-col gap-6">
-                 {chronologicalGroups.map((group, groupIndex) => (
-                   <div key={group.id} className="space-y-3">
-                     <div className="flex items-baseline justify-between gap-3 border-b border-line pb-2">
-                       <div className="flex items-baseline gap-2 min-w-0">
-                         <span className="font-display text-lg truncate">{group.title}</span>
-                         {group.subtitle && (
-                           <span className="label-mono text-ink-3 shrink-0">{group.subtitle}</span>
-                         )}
-                       </div>
-                       <span className="label-mono text-ink-3 shrink-0">
-                         {group.events.length} {group.events.length === 1 ? "evento" : "eventos"}
-                       </span>
-                     </div>
-
-                     <div className="flex flex-col gap-3">
-                       {group.events.map((event, eventIndex) => (
-                         <EventCard
-                           key={event.id}
-                           event={event}
-                           variant="list"
-                           priority={groupIndex === 0 && eventIndex < 4}
-                           loading={groupIndex === 0 || (groupIndex === 1 && eventIndex < 4) ? "eager" : "lazy"}
-                         />
-                       ))}
-                     </div>
-                   </div>
-                 ))}
-               </div>
              ) : (
-               <div key="grid" className="tab-panel-in grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-5">
-                 {displayEvents.map((event, index) => (
-                   <EventCard
-                     key={event.id}
-                     event={event}
-                     variant="full"
-                     priority={index < 6}
-                     loading={index < 12 ? "eager" : "lazy"}
-                   />
+               <div key={viewMode === "list" ? "list" : "grid"} className="tab-panel-in flex flex-col gap-[30px]">
+                 {dayGroups.map((group, groupIndex) => (
+                   <section
+                     key={group.key}
+                     aria-labelledby={`day-${group.key}`}
+                     className="flex flex-col gap-3.5"
+                   >
+                     {/* El encabezado del primer día va arriba, junto al selector de vista. */}
+                     {groupIndex > 0 && <DayHeader id={`day-${group.key}`} label={group.label} detail={group.detail} />}
+                     {viewMode === "list" ? (
+                       <div className={AGENDA_LAYOUT}>
+                         {group.events.map((event, eventIndex) => (
+                           <EventAgendaRow
+                             key={event.id}
+                             event={event}
+                             onToggleGoing={toggleGoing}
+                             onOpenMenu={openMenu}
+                             priority={groupIndex === 0 && eventIndex < 6}
+                             hidden={menu?.id === event.id}
+                           />
+                         ))}
+                       </div>
+                     ) : (
+                       <div className={POSTER_LAYOUT}>
+                         {group.events.map((event, eventIndex) => (
+                           <EventPosterCard
+                             key={event.id}
+                             event={event}
+                             onToggleGoing={toggleGoing}
+                             onOpenMenu={openMenu}
+                             priority={groupIndex === 0 && eventIndex < 4}
+                             hidden={menu?.id === event.id}
+                           />
+                         ))}
+                       </div>
+                     )}
+                   </section>
                  ))}
                </div>
              )
@@ -1860,7 +1712,12 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
              <RootLoader size="xs" ariaLabel="Cargando más eventos" className="pt-6 pb-2" />
            )}
 
-           {!showAfters && <div ref={sentinelRef} className="h-6 w-full pointer-events-none" />}
+           {!showAfters && <div ref={sentinelRef} className="!mb-2 h-6 w-full pointer-events-none" />}
+
+           {/* Final de la lista: la lista se carga de a páginas, así que no se habla de "esta semana". */}
+           {!showAfters && !needsLoginForGoing && viewMode !== "calendar" && hasLoaded && !hasMore && !isLoadingEvents && displayEvents.length > 0 && (
+             <p className="m-0 pb-4 text-center text-[13px] text-[#8E8E93]">Eso es todo por ahora</p>
+           )}
          </div>
        </PullToRefresh>
 
@@ -2086,6 +1943,15 @@ import { TabIndicator } from "@/components/ui/TabIndicator";
          )}
        </BottomSheet>
 
+       <OrganizerSheet open={organizersOpen} onClose={() => setOrganizersOpen(false)} />
+       <EventContextMenu
+         event={menuEvent}
+         anchor={menu?.anchor ?? null}
+         isLoggedIn={isLoggedIn}
+         onClose={closeMenu}
+         setGoing={setGoing}
+         onHide={hideFromHome}
+       />
      </div>
    );
  }
