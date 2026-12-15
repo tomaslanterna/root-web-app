@@ -6,6 +6,10 @@
   100% { transform: scale(1.06); opacity: 0; }
 }
 
+@keyframes finder-sweep {
+  to { transform: rotate(360deg); }
+}
+
 @keyframes badge-detail-enter {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }

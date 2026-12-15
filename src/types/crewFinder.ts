@@ -23,11 +23,15 @@ export interface CrewFinderMember {
   /** Token UWB que esta persona generó para vos (base64), si tiene la pantalla abierta. */
   uwbToken: string | null;
   lastSeenAt: string | null;
+  /** Activó "compartir en las fiestas" en esta crew (backends viejos no lo mandan). */
+  autoShare?: boolean;
 }
 
 export interface CrewFinderState {
   crewId: string;
   sharing: boolean;
+  /** Activaste "compartir en las fiestas" en esta crew (backends viejos no lo mandan). */
+  autoShare?: boolean;
   members: CrewFinderMember[];
   serverTime: string;
 }
@@ -38,4 +42,11 @@ export interface CrewFinderShareInput {
   accuracy?: number;
   observedAt?: string;
   uwb?: { userId: string; token: string }[];
+}
+
+export interface CrewFinderAutoShareInput {
+  lat: number;
+  lng: number;
+  accuracy: number;
+  observedAt: string;
 }

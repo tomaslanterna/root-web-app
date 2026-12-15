@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { BellRing, ChevronLeft, Compass, LocateFixed, Radar, Radio } from "lucide-react";
+import { BellRing, ChevronLeft, Compass } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Avatar } from "@/components/ui/Avatar";
@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/Button";
 import { CIRCLE_BUTTON } from "@/components/match/CrewRanking";
 import { FinderArrow } from "@/components/match/finder/FinderArrow";
 import { FinderRadar } from "@/components/match/finder/FinderRadar";
+import { FinderSteps, type FinderStep } from "@/components/match/finder/FinderSteps";
+import { AutoShareSwitch } from "@/components/match/finder/AutoShareSwitch";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
 import {
@@ -111,13 +113,29 @@ export default function CrewFinderPage() {
           <CrewView finder={finder} members={members} onSelect={setTargetId} />
         )}
 
+        {finder.active && !target && (
+          <AutoShareSwitch
+            className="mt-6"
+            enabled={finder.autoShare}
+            saving={finder.isSavingAutoShare}
+            onChange={finder.setAutoShare}
+          />
+        )}
+
         {finder.active && (
-          <div className="mt-8 flex flex-col items-center gap-2 text-center">
-            <Button variant="danger" size="sm" onClick={() => void finder.stopSharing()} disabled={finder.isStopping}>
+          <div className="mt-6 flex flex-col items-center gap-2 text-center">
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => void finder.stopSharing()}
+              disabled={finder.isStopping || finder.isSavingAutoShare}
+            >
               Dejar de compartir mi ubicación
             </Button>
             <p className="m-0 max-w-sm text-[12px] leading-snug text-ink-3">
-              Tu crew te ve mientras esta pantalla está abierta y hasta 30 minutos después.
+              {finder.autoShare
+                ? "Tu crew te ve con esta pantalla abierta o al abrir root en una fiesta con “voy”, y hasta 30 minutos después."
+                : "Tu crew te ve mientras esta pantalla está abierta y hasta 30 minutos después."}
             </p>
           </div>
         )}
@@ -126,32 +144,32 @@ export default function CrewFinderPage() {
   );
 }
 
+const FINDER_STEPS: FinderStep[] = [
+  { title: "Compartí tu ubicación", body: "Solo la ve tu crew, y solo quien también comparte la suya. Nunca en segundo plano." },
+  { title: "Acercate con el radar", body: "Desde lejos, el GPS te muestra dónde está cada uno y a cuántos metros." },
+  { title: "Seguí la flecha", body: "A menos de unos 30 m, con iPhone 11 o posterior y root abierto, apunta exacto." },
+];
+
 function ConsentCard({ finder, members }: { finder: CrewFinderView; members: CrewFinderMember[] }) {
   const sharing = members.filter((m) => m.sharing);
   return (
-    <section className="mt-4 flex flex-col gap-5">
-      <div className="rounded-card border border-line bg-surface p-5">
-        <span className="mb-4 flex size-12 items-center justify-center rounded-full bg-accent/15 text-accent">
-          <Radar className="size-6" aria-hidden="true" />
-        </span>
-        <h2 className="m-0 text-xl font-semibold">Encontrá a tu crew en la fiesta</h2>
-        <p className="mb-0 mt-2 text-[15px] leading-normal text-ink-2">
-          Desde lejos te mostramos dónde está cada uno con el GPS. A menos de unos 30 m, si los dos tienen un iPhone 11 o
-          posterior con root abierto, la flecha apunta exacto, al centímetro.
-        </p>
-        <ul className="mb-0 mt-4 flex flex-col gap-2 pl-0 text-[13px] text-ink-2">
-          <li className="flex gap-2"><LocateFixed className="size-4 shrink-0 text-ink-3" aria-hidden="true" />Solo la ve tu crew, y solo quien también comparte la suya.</li>
-          <li className="flex gap-2"><Radio className="size-4 shrink-0 text-ink-3" aria-hidden="true" />Se comparte con esta pantalla abierta, nunca en segundo plano, y se deja de ver 30 min después.</li>
-        </ul>
-        <Button className="mt-5" size="full" onClick={() => void finder.start()}>
-          Compartir mi ubicación y buscar
-        </Button>
+    <section className="mt-2 flex flex-col gap-6">
+      <div className="relative">
+        <FinderRadar me={null} heading={null} members={[]} onSelect={() => undefined} sweep waitingLabel={null} />
+        <span className="pointer-events-none absolute left-1/2 top-[calc(50%+16px)] -translate-x-1/2 label-mono text-ink-3">Vos</span>
       </div>
-      <p className="m-0 text-[13px] text-ink-2">
+      <p className="m-0 -mt-2 text-center text-[13px] text-ink-2" aria-live="polite">
         {sharing.length === 0
           ? "Nadie de la crew está compartiendo todavía."
           : `${sharing.map(displayName).join(", ")} ${sharing.length === 1 ? "está compartiendo" : "están compartiendo"}.`}
       </p>
+      <FinderSteps steps={FINDER_STEPS} />
+      <div className="flex flex-col gap-3">
+        <Button size="full" onClick={() => void finder.start()}>
+          Compartir mi ubicación y buscar
+        </Button>
+        <AutoShareSwitch enabled={finder.autoShare} saving={finder.isSavingAutoShare} onChange={finder.setAutoShare} />
+      </div>
     </section>
   );
 }
@@ -205,7 +223,9 @@ function MemberRow({
     ? `${formatDistance(reading!.distance!)}${reading!.mode === "uwb" ? " · exacto" : ""} · ${member.lastSeenAt ? formatAgo(Date.parse(member.lastSeenAt), finder.now) : ""}`
     : member.sharing
       ? "Comparte, sin señal de GPS todavía"
-      : "No está compartiendo";
+      : member.autoShare
+        ? "Comparte en las fiestas"
+        : "No está compartiendo";
   return (
     <li className="flex items-center gap-3 rounded-card border border-line bg-surface p-3">
       <button

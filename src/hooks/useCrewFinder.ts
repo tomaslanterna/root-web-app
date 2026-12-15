@@ -8,6 +8,9 @@ import { crewFinderApi } from "@/services/crewFinder";
 import { watchAppVisibility, isDocumentHidden } from "@/lib/appVisibility";
 import { PERMISSIONS_CHANGED } from "@/lib/nativePermissions";
 import { haptic } from "@/lib/haptics";
+import { useAuth } from "@/context/AuthContext";
+import { AUTO_SHARE_CHANGED } from "@/hooks/useCrewFinderAutoShare";
+import { rememberAutoShare } from "@/lib/crewFinderAutoShare";
 import { finderReading, smoothAngle, type FinderFix, type FinderReading, type UwbReading } from "@/lib/crewFinder";
 import {
   RootFinder,
@@ -53,6 +56,27 @@ function writeConsent(value: boolean) {
   }
 }
 
+function localStore(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Permiso de ubicación "Cuando se usa la app" (nunca "Siempre"). En la web lo pide el navegador al leer el GPS. */
+async function ensureLocationPermission(): Promise<LocationPermission> {
+  if (!Capacitor.isNativePlatform()) return "unknown";
+  try {
+    let status = (await Geolocation.checkPermissions()).location;
+    if (status !== "granted") status = (await Geolocation.requestPermissions({ permissions: ["location"] })).location;
+    window.dispatchEvent(new Event(PERMISSIONS_CHANGED));
+    return status === "granted" ? "granted" : "denied";
+  } catch {
+    return "denied";
+  }
+}
+
 interface MyFix extends FinderFix {
   at: number;
 }
@@ -66,6 +90,11 @@ export interface CrewFinderView {
   start: () => Promise<void>;
   stopSharing: () => Promise<void>;
   isStopping: boolean;
+  /** "Compartir en las fiestas" activado en esta crew. */
+  autoShare: boolean;
+  /** Lo activa (pide el permiso de ubicación) o lo apaga (deja de compartir en el acto). */
+  setAutoShare: (enabled: boolean) => Promise<void>;
+  isSavingAutoShare: boolean;
   locationPermission: LocationPermission;
   myFix: MyFix | null;
   heading: number | null;
@@ -80,6 +109,8 @@ export interface CrewFinderView {
 }
 
 export function useCrewFinder(crewId: string, targetId: string | null): CrewFinderView {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const [state, setState] = useState<CrewFinderState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -106,7 +137,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     (input: Parameters<typeof crewFinderApi.share>[1]) => crewFinderApi.share(crewId, input),
   );
   const { mutate: stopMutate, isLoading: isStopping } = useMutation(() => crewFinderApi.stop(crewId));
-  const { mutate: pingMutate } = useMutation((userId: string) => crewFinderApi.ping(crewId, userId));
+  const { mutate: pingMutate } = useMutation((peerId: string) => crewFinderApi.ping(crewId, peerId));
+  const { mutate: autoShareMutate, isLoading: isSavingAutoShare } = useMutation((enabled: boolean) =>
+    crewFinderApi.setAutoShare(crewId, enabled),
+  );
 
   // Estado inicial sin compartir: quién de la crew está compartiendo.
   useEffect(() => {
@@ -117,15 +151,17 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (cancelled) return;
         setState(next);
         setError(false);
-        // Si ya habías aceptado en este teléfono y seguís compartiendo, retoma solo.
-        if (readConsent() && next.sharing) setActive(true);
+        if (typeof next.autoShare === "boolean") rememberAutoShare(localStore(), userId, crewId, next.autoShare);
+        // Con "compartir en las fiestas" ya diste el permiso antes: entra directo. Si no, retoma si ya habías
+        // aceptado en este teléfono y seguís compartiendo.
+        if (next.autoShare || (readConsent() && next.sharing)) setActive(true);
       })
       .catch(() => !cancelled && setError(true))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [crewId]);
+  }, [crewId, userId]);
 
   useEffect(() => {
     void finderCapabilities().then(setCapabilities);
@@ -139,21 +175,28 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const start = useCallback(async () => {
     // Un toque: el permiso de brújula de Safari y el de ubicación ("Cuando se usa la app", nunca "Siempre").
     void requestCompassPermission();
-    if (Capacitor.isNativePlatform()) {
-      try {
-        let status = (await Geolocation.checkPermissions()).location;
-        if (status !== "granted") status = (await Geolocation.requestPermissions({ permissions: ["location"] })).location;
-        setLocationPermission(status === "granted" ? "granted" : "denied");
-        window.dispatchEvent(new Event(PERMISSIONS_CHANGED));
-      } catch {
-        setLocationPermission("denied");
-      }
-    }
+    const permission = await ensureLocationPermission();
+    if (permission !== "unknown") setLocationPermission(permission);
     writeConsent(true);
     setActive(true);
   }, []);
 
+  const setAutoShare = useCallback(
+    async (enabled: boolean) => {
+      if (enabled) {
+        const permission = await ensureLocationPermission();
+        if (permission !== "unknown") setLocationPermission(permission);
+      }
+      const next = await autoShareMutate(enabled);
+      setState(next);
+      rememberAutoShare(localStore(), userId, crewId, enabled);
+      window.dispatchEvent(new Event(AUTO_SHARE_CHANGED));
+    },
+    [autoShareMutate, crewId, userId],
+  );
+
   const stopSharing = useCallback(async () => {
+    const wasAuto = !!state?.autoShare;
     setActive(false);
     writeConsent(false);
     if (rootFinderAvailable()) void RootFinder.stopAll().catch(() => undefined);
@@ -161,12 +204,22 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     startedRef.current.clear();
     setUwb({});
     try {
-      await stopMutate(undefined);
-      setState((prev) => (prev ? { ...prev, sharing: false, members: prev.members.map((m) => ({ ...m, location: null, uwbToken: null })) } : prev));
+      // "Dejar de compartir" también apaga "compartir en las fiestas": si no, se volvería a compartir al abrir la app.
+      if (wasAuto) {
+        await autoShareMutate(false);
+        rememberAutoShare(localStore(), userId, crewId, false);
+      } else {
+        await stopMutate(undefined);
+      }
+      setState((prev) =>
+        prev
+          ? { ...prev, sharing: false, autoShare: false, members: prev.members.map((m) => ({ ...m, location: null, uwbToken: null })) }
+          : prev,
+      );
     } catch {
       // Si falló, igual deja de mandarse: el backend la oculta sola a los 30 min.
     }
-  }, [stopMutate]);
+  }, [autoShareMutate, crewId, state?.autoShare, stopMutate, userId]);
 
   // GPS continuo mientras está activo.
   useEffect(() => {
@@ -412,6 +465,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       start,
       stopSharing,
       isStopping,
+      autoShare: !!state?.autoShare,
+      setAutoShare,
+      isSavingAutoShare,
       locationPermission,
       myFix,
       heading,
@@ -423,6 +479,6 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       pingedRecently,
       now,
     }),
-    [state, loading, error, active, start, stopSharing, isStopping, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, ping, pingedRecently, now],
+    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, ping, pingedRecently, now],
   );
 }
