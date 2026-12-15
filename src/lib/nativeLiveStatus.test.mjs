@@ -49,10 +49,13 @@ test("el hint recuerda la fiesta y la primera vez que la app te vio afuera", () 
   assert.deepEqual(plain(other.done), [], "otra fiesta arranca de cero");
 });
 
-test("la puesta al día se pide 30 min después del fin, hasta 7 días, como mucho cada 10 min", () => {
-  const hint = { userId: "u1", eventId: "ev", endMs: now - HOUR, leftAt: null, lastAttemptAt: null, done: [] };
+test("la puesta al día se pide cuando cerró el sync en vivo (fin + 2 h + 5 min), hasta 7 días, como mucho cada 10 min", () => {
+  const hint = { userId: "u1", eventId: "ev", endMs: now - 3 * HOUR, leftAt: null, lastAttemptAt: null, done: [] };
   assert.equal(n.shouldCheckCatchUp(hint, { userId: "u1", now }), true);
   assert.equal(n.shouldCheckCatchUp({ ...hint, endMs: now - 10 * MIN }, { userId: "u1", now }), false, "recién terminó");
+  // Hasta fin + 2 h el backend todavía suma deltas del conteo en vivo: un total antes de eso se contaría dos veces.
+  assert.equal(n.shouldCheckCatchUp({ ...hint, endMs: now - 2 * HOUR }, { userId: "u1", now }), false, "sync en vivo abierto");
+  assert.equal(n.shouldCheckCatchUp({ ...hint, endMs: now - 2 * HOUR - 6 * MIN }, { userId: "u1", now }), true, "sync cerrado");
   assert.equal(n.shouldCheckCatchUp({ ...hint, endMs: now - 8 * 24 * HOUR }, { userId: "u1", now }), false, "vencida");
   assert.equal(n.shouldCheckCatchUp({ ...hint, lastAttemptAt: now - 5 * MIN }, { userId: "u1", now }), false, "recién se intentó");
   assert.equal(n.shouldCheckCatchUp(hint, { userId: "u2", now }), false, "otra cuenta");
@@ -61,13 +64,14 @@ test("la puesta al día se pide 30 min después del fin, hasta 7 días, como muc
 });
 
 test("qué rangos del sensor se leen", () => {
-  const countFrom = "2026-12-14T02:00:00Z";
-  const endsAt = "2026-12-14T08:00:00Z";
+  const countFrom = "2026-12-14T01:00:00Z";
+  const endsAt = "2026-12-14T07:00:00Z";
   const hint = { userId: "u1", eventId: "ev", endMs: Date.parse(endsAt), leftAt: null, lastAttemptAt: null, done: [] };
   const items = [
     { eventId: "ev", countFrom, endsAt, steps: 1200 },
     { eventId: "done", countFrom, endsAt, steps: 0 },
     { eventId: "recent", countFrom, endsAt: new Date(now - 10 * MIN).toISOString(), steps: 0 },
+    { eventId: "sync-abierto", countFrom, endsAt: new Date(now - 2 * HOUR).toISOString(), steps: 0 },
     { eventId: "bad", countFrom: "x", endsAt, steps: 0 },
   ];
   const plan = n.planPostEventCatchUp(items, { ...hint, done: ["done"] }, now);
@@ -76,7 +80,7 @@ test("qué rangos del sensor se leen", () => {
   const left = Date.parse("2026-12-14T05:30:00Z");
   assert.equal(n.planPostEventCatchUp(items.slice(0, 1), { ...hint, leftAt: left }, now)[0].toMs, left);
   // Una salida anterior a que empezaran a contar se ignora.
-  assert.equal(n.planPostEventCatchUp(items.slice(0, 1), { ...hint, leftAt: Date.parse("2026-12-14T01:00:00Z") }, now)[0].toMs, Date.parse(endsAt));
+  assert.equal(n.planPostEventCatchUp(items.slice(0, 1), { ...hint, leftAt: Date.parse("2026-12-14T00:30:00Z") }, now)[0].toMs, Date.parse(endsAt));
 });
 
 test("la llegada que vio el nativo arranca la puesta al día si es de esta cuenta", () => {

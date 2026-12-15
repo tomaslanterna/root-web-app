@@ -297,6 +297,16 @@ export function usePedometer() {
     };
   }, [applySensorTotal, pollHealthSteps, updatePendingSteps]);
 
+  /**
+   * Olvida el conteo en curso sin mandarlo (cambio de cuenta en el mismo teléfono): la próxima sesión arranca de cero
+   * aunque tenga la misma hora de inicio. Los pasos no se pierden: siguen en el sensor del teléfono.
+   */
+  const resetSession = useCallback(() => {
+    sessionStartTimeRef.current = null;
+    lastStepTotalRef.current = 0;
+    updatePendingSteps(() => 0);
+  }, [updatePendingSteps]);
+
   const stopTracking = useCallback(() => {
     setIsTracking(false);
     if (pollIntervalRef.current) {
@@ -317,6 +327,7 @@ export function usePedometer() {
     isTracking,
     startTracking,
     stopTracking,
+    resetSession,
     setSteps: updatePendingSteps,
     pollHealthSteps,
     querySensorTotal,

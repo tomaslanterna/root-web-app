@@ -16,6 +16,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import com.emnetwork.root.util.PluginNumbers;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -92,11 +93,12 @@ public class RootLiveActivityPlugin extends Plugin {
         final String startHourLabel = call.getString("startHourLabel", "");
         final String bannerUrl = call.getString("bannerUrl");
         final String mode = call.getString("mode", RootLiveEventState.MODE_BEFORE_START);
-        final Double startMsBoxed = call.getDouble("eventStartEpochMs");
-        final long startMs = startMsBoxed == null ? System.currentTimeMillis() : startMsBoxed.longValue();
-        final Double endMsBoxed = call.getDouble("eventEndEpochMs");
+        // Con PluginNumbers: getDouble devolvía null para las horas en ms (llegan como Long) y se contaba desde "ahora".
+        final Long startMsBoxed = PluginNumbers.epochMs(call, "eventStartEpochMs");
+        final long startMs = startMsBoxed == null ? System.currentTimeMillis() : startMsBoxed;
+        final Long endMsBoxed = PluginNumbers.epochMs(call, "eventEndEpochMs");
         // Sin hora de fin conocida, el servicio usa su tope por defecto (7 h después del inicio).
-        final long endMs = endMsBoxed == null ? 0L : endMsBoxed.longValue();
+        final long endMs = endMsBoxed == null ? 0L : endMsBoxed;
         final Integer stepsBoxed = call.getInt("stepsCount");
         int requestedSteps = stepsBoxed == null ? 0 : stepsBoxed;
 

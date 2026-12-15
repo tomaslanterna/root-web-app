@@ -53,3 +53,42 @@ test("se sale si una lectura fresca te pone claramente afuera, si pasó la graci
   assert.equal(p.stillAtVenue({ memory, eventId: "otro", now, event: venue, fix: null, fixIsFresh: false }), false);
   assert.equal(p.stillAtVenue({ memory: null, eventId: "ev", now, event: venue, fix: null, fixIsFresh: false }), false);
 });
+
+test("la memoria de la fiesta es de una sola cuenta: otra cuenta en el mismo teléfono no la hereda", () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const mod = {};
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
+    exports: mod,
+    Math,
+    Number,
+    JSON,
+    window: { localStorage },
+  });
+  mod.claimDanceMemory("A");
+  mod.saveVenueMemory({ eventId: "ev", at: now, steps: 5000 });
+  mod.saveDeparture({ eventId: "ev", leftAt: now, synced: true });
+  mod.saveArrival({ eventId: "ev", arrivedAtMs: now, countingStartMs: now - 1000 });
+
+  // La misma cuenta (por ejemplo, después de cerrar sesión y volver a entrar) conserva lo suyo.
+  assert.equal(mod.claimDanceMemory("A"), false);
+  assert.equal(mod.loadVenueMemory().steps, 5000);
+  assert.equal(mod.loadDeparture().synced, true);
+
+  // Otra cuenta: se borra todo antes de usarlo (antes B arrancaba con los 5000 pasos de A como base).
+  assert.equal(mod.claimDanceMemory("B"), true);
+  assert.equal(mod.loadVenueMemory(), null);
+  assert.equal(mod.loadDeparture(), null);
+  assert.equal(mod.loadArrival(), null);
+  assert.equal(mod.claimDanceMemory("B"), false);
+
+  // Memoria de una versión anterior sin dueño: se borra la primera vez.
+  store.delete("root.dance.owner");
+  mod.saveVenueMemory({ eventId: "ev", at: now, steps: 1 });
+  assert.equal(mod.claimDanceMemory("B"), false);
+  assert.equal(mod.loadVenueMemory(), null);
+});
