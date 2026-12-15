@@ -1,0 +1,320 @@
+import Foundation
+import Capacitor
+import CoreLocation
+import NearbyInteraction
+import simd
+
+/// "Buscar a la crew" en la fiesta (pantalla /crews/[id]/find).
+///
+/// - Ultra Wideband con Nearby Interaction: una NISession por amigo. Cada sesión genera un discovery token que la página
+///   manda al backend (PUT /v1/crews/{id}/finder) y el backend le pasa al otro iPhone; con el token del otro se corre
+///   `NINearbyPeerConfiguration` y llegan distancia (cm) y dirección. Solo anda con la app abierta en los dos
+///   teléfonos (iOS suspende la sesión en segundo plano) y con línea de vista razonable (unos 10 a 30 m).
+/// - En iPhone 14 o posteriores la dirección entre dos iPhone casi siempre necesita la cámara (ARKit,
+///   `isCameraAssistanceEnabled`, iOS 16+). Se activa solo en la sesión del amigo que se está buscando, nunca del lado
+///   de quien es buscado. Sin dirección igual llega la distancia exacta ("frío o caliente").
+/// - Brújula (`CLLocationManager` heading) para orientar la flecha de GPS cuando el amigo está lejos. No pide permisos
+///   de ubicación: el rumbo magnético no los necesita.
+///
+/// Eventos para la página: `finderUpdate`, `finderState`, `finderConvergence`, `finderHeading`.
+@objc(RootFinderPlugin)
+public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, CLLocationManagerDelegate {
+    public let identifier = "RootFinderPlugin"
+    public let jsName = "RootFinder"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "getCapabilities", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "prepare", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopAll", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startHeading", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopHeading", returnType: CAPPluginReturnPromise),
+    ]
+
+    /// Una sesión por amigo (peerId = id de usuario del backend).
+    private final class Peer {
+        let session: NISession
+        var remoteToken: String?
+        var cameraAssistance = false
+        var running = false
+        init(session: NISession) { self.session = session }
+    }
+
+    private var peers: [String: Peer] = [:]
+    private lazy var headingManager: CLLocationManager = {
+        let manager = CLLocationManager()
+        manager.delegate = self
+        manager.headingFilter = 2
+        return manager
+    }()
+
+    // MARK: - Capacidades
+
+    private var uwbSupported: Bool {
+        if #available(iOS 16.0, *) {
+            return NISession.deviceCapabilities.supportsPreciseDistanceMeasurement
+        }
+        return NISession.isSupported
+    }
+
+    @objc func getCapabilities(_ call: CAPPluginCall) {
+        var result: [String: Any] = [
+            "supported": uwbSupported,
+            "precise": uwbSupported,
+            "direction": false,
+            "cameraAssistance": false,
+            "heading": CLLocationManager.headingAvailable(),
+        ]
+        if #available(iOS 16.0, *) {
+            let caps = NISession.deviceCapabilities
+            result["direction"] = caps.supportsDirectionMeasurement
+            result["cameraAssistance"] = caps.supportsCameraAssistance
+        } else {
+            // U1 (iPhone 11 a 13): dirección sin cámara.
+            result["direction"] = NISession.isSupported
+        }
+        call.resolve(result)
+    }
+
+    // MARK: - Sesiones UWB
+
+    /// Crea (o reutiliza) la sesión para peerId y devuelve su discovery token en base64.
+    @objc func prepare(_ call: CAPPluginCall) {
+        guard let peerId = call.getString("peerId"), !peerId.isEmpty else {
+            call.reject("peerId requerido")
+            return
+        }
+        guard uwbSupported else {
+            call.reject("UWB no disponible", "UNSUPPORTED")
+            return
+        }
+        DispatchQueue.main.async {
+            let peer = self.peers[peerId] ?? self.makePeer(peerId)
+            guard let token = peer.session.discoveryToken,
+                  let data = try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true) else {
+                self.discard(peerId)
+                call.reject("No se pudo generar el token", "TOKEN")
+                return
+            }
+            call.resolve(["peerId": peerId, "token": data.base64EncodedString()])
+        }
+    }
+
+    private func makePeer(_ peerId: String) -> Peer {
+        let session = NISession()
+        session.delegate = self
+        session.delegateQueue = DispatchQueue.main
+        let peer = Peer(session: session)
+        peers[peerId] = peer
+        return peer
+    }
+
+    private func peerId(for session: NISession) -> String? {
+        peers.first(where: { $0.value.session === session })?.key
+    }
+
+    private func discard(_ peerId: String) {
+        guard let peer = peers.removeValue(forKey: peerId) else { return }
+        peer.session.invalidate()
+    }
+
+    /// Corre la sesión de peerId con el token que generó el otro iPhone. Si ya corre con ese token no hace nada.
+    @objc func start(_ call: CAPPluginCall) {
+        guard let peerId = call.getString("peerId"), !peerId.isEmpty,
+              let tokenString = call.getString("token"), let data = Data(base64Encoded: tokenString) else {
+            call.reject("peerId y token requeridos")
+            return
+        }
+        let wantsCamera = call.getBool("cameraAssistance") ?? false
+        DispatchQueue.main.async {
+            guard let peer = self.peers[peerId] else {
+                call.reject("Primero llamá a prepare", "NOT_PREPARED")
+                return
+            }
+            if peer.running && peer.remoteToken == tokenString && peer.cameraAssistance == wantsCamera {
+                call.resolve(["running": true])
+                return
+            }
+            guard let token = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: data) else {
+                call.reject("Token inválido", "TOKEN")
+                return
+            }
+            let config = NINearbyPeerConfiguration(peerToken: token)
+            var camera = false
+            if #available(iOS 16.0, *), wantsCamera, NISession.deviceCapabilities.supportsCameraAssistance {
+                // Una sola sesión con cámara a la vez (ARKit corre una sola sesión): se la saca a las demás.
+                for (otherId, other) in self.peers where otherId != peerId && other.cameraAssistance {
+                    other.cameraAssistance = false
+                    if let remote = other.remoteToken, let otherData = Data(base64Encoded: remote),
+                       let otherToken = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: otherData) {
+                        other.session.run(NINearbyPeerConfiguration(peerToken: otherToken))
+                    }
+                }
+                config.isCameraAssistanceEnabled = true
+                camera = true
+            }
+            peer.remoteToken = tokenString
+            peer.cameraAssistance = camera
+            peer.running = true
+            peer.session.run(config)
+            self.notifyListeners("finderState", data: ["peerId": peerId, "state": "running", "cameraAssistance": camera])
+            call.resolve(["running": true, "cameraAssistance": camera])
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        guard let peerId = call.getString("peerId") else {
+            call.reject("peerId requerido")
+            return
+        }
+        DispatchQueue.main.async {
+            self.discard(peerId)
+            call.resolve()
+        }
+    }
+
+    @objc func stopAll(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            for id in Array(self.peers.keys) { self.discard(id) }
+            self.headingManager.stopUpdatingHeading()
+            call.resolve()
+        }
+    }
+
+    // MARK: - NISessionDelegate
+
+    public func session(_ session: NISession, didUpdate nearbyObjects: [NINearbyObject]) {
+        guard let peerId = peerId(for: session), let object = nearbyObjects.first else { return }
+        var data: [String: Any] = ["peerId": peerId, "at": Date().timeIntervalSince1970 * 1000]
+        if let distance = object.distance { data["distance"] = Double(distance) }
+        if let direction = object.direction {
+            // Marco del teléfono: x a la derecha, y hacia arriba de la pantalla, -z hacia atrás del teléfono.
+            // "Adelante" es -z con el teléfono parado y +y con el teléfono acostado; y - z sirve para los dos.
+            data["azimuth"] = Double(atan2(direction.x, direction.y - direction.z))
+            data["elevation"] = Double(asin(max(-1, min(1, direction.y))))
+            data["direction"] = [Double(direction.x), Double(direction.y), Double(direction.z)]
+        }
+        if #available(iOS 16.0, *) {
+            // Con la cámara, a veces llega solo el ángulo horizontal (sin el vector 3D).
+            if object.direction == nil, let angle = object.horizontalAngle, !angle.isNaN {
+                data["horizontalAngle"] = Double(angle)
+            }
+            switch object.verticalDirectionEstimate {
+            case .same: data["vertical"] = "same"
+            case .above: data["vertical"] = "above"
+            case .below: data["vertical"] = "below"
+            case .aboveOrBelow: data["vertical"] = "aboveOrBelow"
+            default: data["vertical"] = "unknown"
+            }
+        }
+        notifyListeners("finderUpdate", data: data)
+    }
+
+    public func session(_ session: NISession, didRemove nearbyObjects: [NINearbyObject], reason: NINearbyObject.RemovalReason) {
+        guard let peerId = peerId(for: session), let peer = peers[peerId] else { return }
+        switch reason {
+        case .timeout:
+            // Se alejó o algo tapa la señal: se vuelve a correr y sigue intentando.
+            if let remote = peer.remoteToken, let data = Data(base64Encoded: remote),
+               let token = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: data) {
+                let config = NINearbyPeerConfiguration(peerToken: token)
+                if #available(iOS 16.0, *) { config.isCameraAssistanceEnabled = peer.cameraAssistance }
+                session.run(config)
+            }
+            notifyListeners("finderState", data: ["peerId": peerId, "state": "timeout"])
+        case .peerEnded:
+            // El otro cerró la pantalla: su token ya no sirve. La página espera uno nuevo del backend.
+            peer.running = false
+            peer.remoteToken = nil
+            notifyListeners("finderState", data: ["peerId": peerId, "state": "peerEnded"])
+        @unknown default:
+            notifyListeners("finderState", data: ["peerId": peerId, "state": "timeout"])
+        }
+    }
+
+    public func sessionWasSuspended(_ session: NISession) {
+        guard let peerId = peerId(for: session) else { return }
+        notifyListeners("finderState", data: ["peerId": peerId, "state": "suspended"])
+    }
+
+    public func sessionSuspensionEnded(_ session: NISession) {
+        guard let peerId = peerId(for: session), let peer = peers[peerId], let config = session.configuration else { return }
+        session.run(config)
+        peer.running = true
+        notifyListeners("finderState", data: ["peerId": peerId, "state": "running"])
+    }
+
+    public func session(_ session: NISession, didInvalidateWith error: Error) {
+        guard let peerId = peerId(for: session) else { return }
+        peers.removeValue(forKey: peerId)
+        var data: [String: Any] = ["peerId": peerId, "state": "invalidated", "message": error.localizedDescription]
+        if let niError = error as? NIError {
+            switch niError.code {
+            case .userDidNotAllow: data["reason"] = "permission"
+            case .resourceUsageTimeout: data["reason"] = "timeout"
+            case .activeSessionsLimitExceeded: data["reason"] = "limit"
+            default: data["reason"] = "error"
+            }
+        }
+        notifyListeners("finderState", data: data)
+    }
+
+    @available(iOS 16.0, *)
+    public func session(_ session: NISession, didUpdateAlgorithmConvergence convergence: NIAlgorithmConvergence, for object: NINearbyObject?) {
+        guard let peerId = peerId(for: session) else { return }
+        var reasons: [String] = []
+        var converged = false
+        switch convergence.status {
+        case .converged:
+            converged = true
+        case .notConverged(let causes):
+            for cause in causes {
+                switch cause {
+                case .insufficientLighting: reasons.append("lighting")
+                case .insufficientHorizontalSweep: reasons.append("horizontalSweep")
+                case .insufficientVerticalSweep: reasons.append("verticalSweep")
+                case .insufficientMovement: reasons.append("movement")
+                default: reasons.append("other")
+                }
+            }
+        case .unknown:
+            reasons.append("unknown")
+        @unknown default:
+            reasons.append("unknown")
+        }
+        notifyListeners("finderConvergence", data: ["peerId": peerId, "converged": converged, "reasons": reasons])
+    }
+
+    // MARK: - Brújula
+
+    @objc func startHeading(_ call: CAPPluginCall) {
+        guard CLLocationManager.headingAvailable() else {
+            call.resolve(["started": false])
+            return
+        }
+        DispatchQueue.main.async {
+            self.headingManager.startUpdatingHeading()
+            call.resolve(["started": true])
+        }
+    }
+
+    @objc func stopHeading(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.headingManager.stopUpdatingHeading()
+            call.resolve()
+        }
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        guard newHeading.headingAccuracy >= 0 else { return }
+        // trueHeading es -1 sin permiso de ubicación: ahí va el magnético (en Uruguay la diferencia es de unos 10°).
+        let heading = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
+        notifyListeners("finderHeading", data: [
+            "heading": heading,
+            "accuracy": newHeading.headingAccuracy,
+            "true": newHeading.trueHeading >= 0,
+        ])
+    }
+
+    public func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { true }
+}

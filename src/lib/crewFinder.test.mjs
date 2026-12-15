@@ -1,0 +1,125 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+
+const exported = {};
+const source = fs.readFileSync(new URL("./crewFinder.ts", import.meta.url), "utf8");
+vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
+  exports: exported,
+  Math,
+  Number,
+});
+const f = exported;
+
+// Rambla de Montevideo: dos puntos a ~111 m en la misma longitud.
+const south = { lat: -34.9100, lng: -56.1600 };
+const north = { lat: -34.9090, lng: -56.1600 };
+
+test("distancia y rumbo", () => {
+  assert.ok(Math.abs(f.distanceMeters(south, north) - 111.2) < 0.5);
+  assert.ok(Math.abs(f.bearingDegrees(south, north) - 0) < 0.01);
+  assert.ok(Math.abs(f.bearingDegrees(north, south) - 180) < 0.01);
+  const east = { lat: -34.91, lng: -56.159 };
+  assert.ok(Math.abs(f.bearingDegrees(south, east) - 90) < 0.1);
+});
+
+test("ángulos sin dar la vuelta larga", () => {
+  assert.equal(f.angleDelta(350, 10), 20);
+  assert.equal(f.angleDelta(10, 350), -20);
+  assert.equal(f.angleDelta(0, 180), 180);
+  assert.equal(f.screenAngle(90, 90), 0);
+  assert.equal(f.screenAngle(0, 270), 90);
+  // Suavizar cerca de 0/360 va por el camino corto.
+  const smoothed = f.smoothAngle(350, 10, 0.5);
+  assert.equal(f.normalizeDegrees(smoothed), 0);
+  assert.equal(f.smoothAngle(null, 42), 42);
+});
+
+test("formato de distancia y tiempo", () => {
+  assert.equal(f.formatDistance(0.43), "40 cm");
+  assert.equal(f.formatDistance(0.02), "10 cm");
+  assert.equal(f.formatDistance(3.44), "3,4 m");
+  assert.equal(f.formatDistance(18.4), "18 m");
+  assert.equal(f.formatDistance(1234), "1,2 km");
+  assert.equal(f.formatDistance(NaN), "—");
+  assert.equal(f.formatAgo(1000, 5000), "ahora");
+  assert.equal(f.formatAgo(0, 40_000), "hace 40 s");
+  assert.equal(f.formatAgo(0, 180_000), "hace 3 min");
+});
+
+test("radar logarítmico", () => {
+  const near = f.radarPoint(5, 0);
+  const far = f.radarPoint(300, 90);
+  assert.ok(near.r > 0.2 && near.r < 0.4, "5 m no queda pegado al centro");
+  assert.ok(far.r > 0.9 && far.r <= 1);
+  assert.ok(Math.abs(near.x) < 1e-9 && near.y > 0, "0° es arriba");
+  assert.ok(far.x > 0.9 && Math.abs(far.y) < 1e-9, "90° es a la derecha");
+  assert.equal(f.radarPoint(5000, 0).r, 1);
+});
+
+test("UWB fresco manda sobre GPS", () => {
+  const now = 10_000;
+  const reading = f.finderReading({
+    me: { ...south, accuracy: 8 },
+    friend: { ...north, accuracy: 8 },
+    heading: 0,
+    uwb: { distance: 3.2, azimuth: Math.PI / 2, at: now - 500 },
+    nowMs: now,
+  });
+  assert.equal(reading.mode, "uwb");
+  assert.equal(reading.distance, 3.2);
+  assert.ok(Math.abs(reading.angle - 90) < 1e-9);
+});
+
+test("UWB sin dirección: solo distancia; con cámara usa el ángulo horizontal", () => {
+  const now = 10_000;
+  const onlyDistance = f.finderReading({ me: null, friend: null, heading: null, uwb: { distance: 2, at: now }, nowMs: now });
+  assert.equal(onlyDistance.mode, "uwb");
+  assert.equal(onlyDistance.angle, null);
+  const camera = f.finderReading({ me: null, friend: null, heading: null, uwb: { distance: 2, horizontalAngle: -Math.PI / 4, at: now }, nowMs: now });
+  assert.ok(Math.abs(camera.angle + 45) < 1e-9);
+});
+
+test("UWB viejo vuelve al GPS, con la brújula", () => {
+  const now = 10_000;
+  const reading = f.finderReading({
+    me: { ...south, accuracy: 8 },
+    friend: { ...north, accuracy: 6 },
+    heading: 90,
+    uwb: { distance: 3, azimuth: 0, at: now - f.UWB_FRESH_MS - 1 },
+    nowMs: now,
+  });
+  assert.equal(reading.mode, "gps");
+  assert.ok(Math.abs(reading.distance - 111.2) < 0.5);
+  assert.ok(Math.abs(reading.angle + 90) < 0.1, "mirando al este, el norte queda a la izquierda");
+  assert.equal(reading.uncertainty, 14);
+  assert.equal(f.withinGpsError(reading), false);
+  const noCompass = f.finderReading({ me: { ...south, accuracy: 8 }, friend: { ...north, accuracy: 6 }, heading: null, uwb: null, nowMs: now });
+  assert.equal(noCompass.angle, null);
+});
+
+test("sin datos", () => {
+  const reading = f.finderReading({ me: null, friend: { ...north, accuracy: 5 }, heading: 0, uwb: null, nowMs: 0 });
+  assert.equal(reading.mode, "none");
+  assert.equal(f.proximityLabel(null), "Buscando señal…");
+});
+
+test("cerca por GPS dentro del error", () => {
+  const me = { lat: -34.91, lng: -56.16, accuracy: 10 };
+  const friend = { lat: -34.91005, lng: -56.16, accuracy: 10 };
+  const reading = f.finderReading({ me, friend, heading: 0, uwb: null, nowMs: 0 });
+  assert.equal(f.withinGpsError(reading), true);
+});
+
+test("textos de cercanía y de la cámara", () => {
+  assert.equal(f.proximityLabel(1), "¡Lo tenés al lado!");
+  assert.equal(f.proximityLabel(3), "Muy cerca");
+  assert.equal(f.proximityLabel(8), "Cerca");
+  assert.equal(f.proximityLabel(30), "Te estás acercando");
+  assert.equal(f.proximityLabel(300), "Lejos");
+  assert.match(f.convergenceHint(["lighting", "movement"]), /luz/);
+  assert.match(f.convergenceHint(["horizontalSweep"]), /de lado a lado/);
+  assert.equal(f.convergenceHint([]), null);
+});

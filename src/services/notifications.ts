@@ -126,6 +126,10 @@ export function notificationPath(data: unknown, userId: string): string | null {
     case "user.birthday":
       // /profile resuelve el username actual del usuario (data.username puede estar desactualizado).
       return "/profile";
+    case "crew.finder_ping":
+      // Alguien de la crew te está buscando en la fiesta: la pantalla de búsqueda, apuntando a esa persona.
+      if (!isUuid(payload.crew_id)) return null;
+      return isUuid(payload.user_id) ? `/crews/${payload.crew_id}/find?u=${payload.user_id}` : `/crews/${payload.crew_id}/find`;
     case "crew.join_request":
     case "crew.join_request.accepted":
     case "crew.join_request.rejected":

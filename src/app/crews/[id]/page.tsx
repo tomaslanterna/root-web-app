@@ -9,7 +9,7 @@ import { useEventCountry } from "@/hooks/useEventCountry";
 import { DEFAULT_EVENT_COUNTRY, type EventCountry } from "@/lib/eventCountry";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import Link from "next/link";
-import { Check, ChevronLeft, Clock3, Link2, Lock, MessageCircle, MessageSquare, Plus, Share2, Trash2, UserPlus } from "lucide-react";
+import { Check, ChevronLeft, Clock3, Link2, Lock, MessageCircle, MessageSquare, Navigation, Plus, Share2, Trash2, UserPlus } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { isNetworkError } from "@/lib/apiErrors";
@@ -530,6 +530,11 @@ export default function CrewDetailPage() {
                   <UserPlus className="size-5" aria-hidden="true" />
                 </button>
               )}
+              {isMember && (
+                <Link href={`/crews/${id}/find`} aria-label="Buscar a la crew en la fiesta" className={CIRCLE_BUTTON}>
+                  <Navigation className="size-[18px]" aria-hidden="true" />
+                </Link>
+              )}
               <Link href={`/chat/squad/${id}`} aria-label="Abrir chat de la crew" className={CIRCLE_BUTTON}>
                 <MessageCircle className="size-5" aria-hidden="true" />
               </Link>
@@ -580,6 +585,14 @@ export default function CrewDetailPage() {
                 className="mt-4 h-[50px] rounded-control bg-accent text-on-accent text-[15px] font-semibold flex items-center justify-center gap-2 hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <MessageSquare className="size-[18px]" aria-hidden="true" /> Abrir chat
+              </Link>
+            )}
+            {isMember && (
+              <Link
+                href={`/crews/${id}/find`}
+                className="mt-2.5 h-[50px] rounded-control bg-surface-2 border border-line-strong text-[15px] font-semibold flex items-center justify-center gap-2 hover:bg-[#23272D] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <Navigation className="size-[18px]" aria-hidden="true" /> Buscar a la crew en la fiesta
               </Link>
             )}
             {isTempHost && (

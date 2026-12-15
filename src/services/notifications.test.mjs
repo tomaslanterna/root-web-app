@@ -116,6 +116,11 @@ test("birthday notification tap opens the signed-in user's own profile", async (
   }
   assert.equal(r.notificationPath({ type: "crew.join_request", crew_id: "../admin", recipient_id: "user-a" }, "user-a"), null);
   assert.equal(r.notificationPath({ type: "crew.join_request", crew_id: crewId, recipient_id: "user-b" }, "user-a"), null);
+  // "Te está buscando": la pantalla de búsqueda apuntando a quien busca; ids inválidos no navegan.
+  const seekerId = "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
+  assert.equal(r.notificationPath({ type: "crew.finder_ping", crew_id: crewId, user_id: seekerId, recipient_id: "user-a" }, "user-a"), `/crews/${crewId}/find?u=${seekerId}`);
+  assert.equal(r.notificationPath({ type: "crew.finder_ping", crew_id: crewId, user_id: "x&u=1", recipient_id: "user-a" }, "user-a"), `/crews/${crewId}/find`);
+  assert.equal(r.notificationPath({ type: "crew.finder_ping", crew_id: "../admin", user_id: seekerId, recipient_id: "user-a" }, "user-a"), null);
   // Afters: abren el detalle (con after_id o id); un id inválido no navega. Envíos de eventos: Mis envíos.
   const afterId = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
   for (const type of ["after.join_request", "after.join_request.accepted", "after.join_request.rejected", "after.notice"]) {

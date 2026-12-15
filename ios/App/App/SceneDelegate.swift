@@ -558,6 +558,7 @@ class RootBridgeViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(NativePedometerPlugin())
         bridge?.registerPluginInstance(RootSessionPlugin())
+        bridge?.registerPluginInstance(RootFinderPlugin())
         hideNativeScrollIndicators()
     }
 
