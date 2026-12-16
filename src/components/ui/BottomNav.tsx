@@ -24,6 +24,7 @@ import { useAuth } from "@/context/AuthContext";
 import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { setNavDirection } from "@/lib/navDirection";
+import { scrollScreenToTop } from "@/lib/scrollToTop";
 import { useSlidingPill } from "@/hooks/useSlidingPill";
 import { useTabDrag } from "@/hooks/useTabDrag";
 import "./root-nav.css";
@@ -176,6 +177,13 @@ export function BottomNav() {
   const desktopShownIndex = desktopPendingIndex ?? desktopActiveIndex;
   const { pillIndex: desktopPillIndex, isMoving: isDesktopPillMoving } = useSlidingPill(desktopShownIndex);
 
+  // Como en Instagram: tocar la pestaña en la que ya estás (también con la barra achicada) sube al tope de la pantalla
+  // y la barra vuelve a su tamaño.
+  const backToTop = () => {
+    scrollScreenToTop();
+    setIsVisible(true);
+  };
+
   // Como en WhatsApp: mantener apretado la barra agarra la píldora; al soltar sobre una pestaña se va a esa.
   const { drag, cancel: cancelDrag, handlers: dragHandlers } = useTabDrag({
     count: visibleMobileItems.length,
@@ -186,6 +194,7 @@ export function BottomNav() {
       setPendingIndex(index);
       router.push(visibleMobileItems[index].href);
     },
+    onReselect: () => backToTop(),
   });
 
   // Si la ruta cambia con el gesto a medio hacer (o el navegador nunca avisó que se soltó), la lupa no queda colgada.
@@ -239,6 +248,11 @@ export function BottomNav() {
                       // Solo el clic principal sin teclas: Cmd/Ctrl/Shift abren en otra pestaña y la píldora no se mueve.
                       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                       if (index !== desktopActiveIndex) setDesktopPendingIndex(index);
+                    }}
+                    onClick={(event) => {
+                      if (!isActive || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                      event.preventDefault();
+                      backToTop();
                     }}
                     className="root-topnav__item"
                   >
@@ -337,7 +351,15 @@ export function BottomNav() {
               data-drag-target={isHighlighted && (drag || pendingIndex !== null) ? "" : undefined}
               href={item.href}
               aria-current={isActive ? "page" : undefined}
-              onClick={() => setNavDirection(index < activeMobileIndex ? "back" : "forward")}
+              onClick={(event) => {
+                // El toque ya lo resuelve useTabDrag al soltar; esto queda para el click con mouse o teclado.
+                if (isActive) {
+                  event.preventDefault();
+                  backToTop();
+                  return;
+                }
+                setNavDirection(index < activeMobileIndex ? "back" : "forward");
+              }}
               className="root-nav__item"
             >
               <Glyph aria-hidden="true" />

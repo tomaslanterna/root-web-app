@@ -112,3 +112,10 @@ test("desktop top bar matches the mobile tap: the pill moves on press and hover 
   assert.match(css, /\.root-topnav__item:hover:not\(\[aria-current="page"\]\)::before \{/);
   assert.match(css, /\.root-topnav__tabs\[data-choosing\] \.root-topnav__item\[data-drag-target\] \{\s*color: var\(--root-lime\);/);
 });
+
+test("tapping the current tab, also with the compact bar, scrolls the screen back to the top", () => {
+  const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
+  assert.match(drag, /if \(index === activeIndex\) \{[\s\S]*?onReselect\(index\);/);
+  assert.match(nav, /onReselect: \(\) => backToTop\(\)/);
+  assert.match(nav, /scrollScreenToTop\(\);\s*setIsVisible\(true\);/);
+});
