@@ -13,7 +13,9 @@ test("mientras se tira es una raya recta que se llena según cuánto se tiró", 
   assert.equal(full.fillOffset, 0);
   const ys = nums(full.mainD).filter((_, i) => i % 2 === 1);
   assert.ok(ys.every((y) => y === ys[0]), "la raya es horizontal");
-  assert.equal(full.lipDash, "0 0.5 0 1", "la pera todavía no se ve");
+  assert.equal(full.lipDash, "0 0.5 0 1");
+  // Un trazo de largo 0 con punta redonda pinta dos puntitos: la pera tiene que estar oculta.
+  for (const f of [empty, half, full]) assert.equal(f.lipOpacity, 0, "mientras se tira no se ve la pera");
 });
 
 test("al soltar se vuelve la boca del isotipo, sin pasarse, y aparece la pera", () => {
@@ -21,6 +23,8 @@ test("al soltar se vuelve la boca del isotipo, sin pasarse, y aparece la pera", 
   assert.equal(formed.mainD, "M17,167 C50,130 110,108 190,108 C228,108 252,116 277,114 C312,111 336,68 352,36");
   assert.equal(formed.lipD, "M90,207 C115,216 155,218 188,202");
   assert.equal(formed.lipDash, "0 0.000 1.000 1");
+  assert.equal(formed.lipOpacity, 1);
+  assert.equal(refreshFrame(0.1).lipOpacity, 0, "al soltar la pera sale recién cuando empieza a dibujarse");
   // Sin overshoot: durante la transformación cada punto va de la raya a la boca sin pasarse.
   for (let t = 0; t <= 0.45; t += 0.03) {
     const pts = mouthPoints(Math.min(1, t / 0.45), { k: 0, right: 1, left: 0.55 });
