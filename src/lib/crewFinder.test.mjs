@@ -167,3 +167,15 @@ test("easeAngle: se acerca suave y se queda en el objetivo", () => {
   for (let i = 0; i < 10; i += 1) a = easeAngle(a, 90, 16);
   assert.ok(Math.abs(a - easeAngle(0, 90, 160)) < 0.01);
 });
+
+test("uwbBlocker: error nativo antes de volver a preparar y cámara desactivada", () => {
+  const base = {
+    plugin: true, supported: true, direction: false, cameraAssistance: true, permissionDenied: false, friendLive: true,
+    myTokenSent: true, friendToken: true, started: true, nativeState: "running", lastReadingMs: 500, hasDirection: false,
+    convergence: null, error: null,
+  };
+  assert.match(f.uwbBlocker({ ...base, myTokenSent: false, started: false, error: "NIERROR_SESSION_FAILED_DESCRIPTION" }), /cámara\)\. Reintentando/);
+  assert.equal(f.uwbBlocker({ ...base, myTokenSent: false, started: false }), "Preparando tu conexión…");
+  assert.match(f.uwbBlocker({ ...base, cameraDisabled: true }), /La cámara falló/);
+  assert.equal(f.describeUwbError("otra cosa"), "otra cosa");
+});

@@ -52,6 +52,26 @@ const PING_COOLDOWN_MS = 3 * 60_000;
  */
 const FINDER_FAST_POLL_MS = 1500;
 const FINDER_FAST_WINDOW_MS = 60_000;
+/** Una sesión con cámara que falla dos veces seguidas se reintenta sin cámara (distancia exacta, sin flecha). */
+const CAMERA_MAX_FAILURES = 2;
+/** Si el plugin nativo no responde, no trabar el ciclo: se reintenta en el próximo pedido. */
+const NATIVE_CALL_TIMEOUT_MS = 5000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no respondió")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err: unknown) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 export type LocationPermission = "unknown" | "granted" | "denied";
 
@@ -147,6 +167,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const [preparedPeers, setPreparedPeers] = useState<Record<string, boolean>>({});
   const [startedPeers, setStartedPeers] = useState<Record<string, boolean>>({});
   const [nativeErrors, setNativeErrors] = useState<Record<string, string>>({});
+  /** Sesiones con cámara que fallaron, por amigo: después de CAMERA_MAX_FAILURES se sigue sin cámara (solo distancia). */
+  const cameraFailuresRef = useRef<Map<string, number>>(new Map());
+  const [cameraDisabled, setCameraDisabled] = useState<Record<string, boolean>>({});
   const [samples, setSamples] = useState<Record<string, DistanceSample[]>>({});
   const [now, setNow] = useState(() => Date.now());
 
@@ -313,12 +336,21 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         }
         if (e.state === "running") setNativeErrors((prev) => ({ ...prev, [e.peerId]: "" }));
         if (e.state === "peerEnded" || e.state === "invalidated") setStartedPeers((prev) => ({ ...prev, [e.peerId]: false }));
+        if (e.state === "invalidated" && startedRef.current.get(e.peerId)?.endsWith("|1")) {
+          // Falló con la cámara (ARKit): después de CAMERA_MAX_FAILURES se prueba sin ella, para tener al menos la
+          // distancia exacta.
+          const failures = (cameraFailuresRef.current.get(e.peerId) ?? 0) + 1;
+          cameraFailuresRef.current.set(e.peerId, failures);
+          if (failures >= CAMERA_MAX_FAILURES) setCameraDisabled((prev) => ({ ...prev, [e.peerId]: true }));
+        }
         if (e.state === "peerEnded" || e.state === "invalidated") {
           // El token de cualquiera de los dos ya no sirve: se arma una sesión nueva con el próximo pedido.
           startedRef.current.delete(e.peerId);
           if (e.state === "invalidated") tokensRef.current.delete(e.peerId);
         }
         if (e.state === "invalidated" && e.reason === "permission") setUwbDenied(true);
+        // Se reintenta enseguida (sesión y token nuevos), sin esperar al próximo ciclo.
+        if (e.state === "invalidated" && e.reason !== "permission") setTimeout(() => pollRef.current?.(), 500);
       }),
       RootFinder.addListener("finderConvergence", (e) => {
         setConvergences((prev) => ({ ...prev, [e.peerId]: e.converged ? null : e.reasons }));
@@ -341,8 +373,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   }, [targetId]);
 
   const wantsCamera = useCallback(
-    (peerId: string) => !!capabilities?.cameraAssistance && !capabilities.direction && peerId === targetId,
-    [capabilities, targetId],
+    (peerId: string) =>
+      !!capabilities?.cameraAssistance && !capabilities.direction && peerId === targetId && !cameraDisabled[peerId],
+    [capabilities, targetId, cameraDisabled],
   );
 
   /** Arma o corre las sesiones UWB según lo que dijo el backend. */
@@ -358,12 +391,13 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (tokensRef.current.has(peerId) || preparingRef.current.has(peerId)) continue;
         preparingRef.current.add(peerId);
         try {
-          const { token } = await RootFinder.prepare({ peerId });
+          const { token } = await withTimeout(RootFinder.prepare({ peerId }), NATIVE_CALL_TIMEOUT_MS);
           tokensRef.current.set(peerId, token);
           setPreparedPeers((prev) => ({ ...prev, [peerId]: true }));
           prepared = true;
-        } catch {
-          // Sin UWB o sin permiso: queda el GPS.
+        } catch (err) {
+          // Sin UWB o sin permiso: queda el GPS. Se anota para el diagnóstico y se reintenta en el próximo ciclo.
+          setNativeErrors((prev) => ({ ...prev, [peerId]: `prepare: ${err instanceof Error ? err.message : "falló"}` }));
         } finally {
           preparingRef.current.delete(peerId);
         }
@@ -375,7 +409,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         const key = `${token}|${camera ? 1 : 0}`;
         if (startedRef.current.get(member.userId) === key) continue;
         try {
-          await RootFinder.start({ peerId: member.userId, token, cameraAssistance: camera });
+          await withTimeout(
+            RootFinder.start({ peerId: member.userId, token, cameraAssistance: camera }),
+            NATIVE_CALL_TIMEOUT_MS,
+          );
           startedRef.current.set(member.userId, key);
           setStartedPeers((prev) => ({ ...prev, [member.userId]: true }));
         } catch (err) {
@@ -513,9 +550,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         hasDirection: !!reading && (typeof reading.azimuth === "number" || typeof reading.horizontalAngle === "number"),
         convergence: convergences[member.userId] ?? null,
         error: nativeErrors[member.userId] || null,
+        cameraDisabled: !!cameraDisabled[member.userId],
       };
     },
-    [capabilities, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied],
+    [capabilities, cameraDisabled, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied],
   );
 
   const ping = useCallback(

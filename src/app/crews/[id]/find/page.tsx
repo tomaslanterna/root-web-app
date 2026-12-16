@@ -344,6 +344,7 @@ function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiag
     ["Última lectura", d.lastReadingMs === null ? "nunca" : `hace ${(d.lastReadingMs / 1000).toFixed(1)} s`],
     ["Dirección", d.hasDirection ? "sí" : d.convergence?.length ? `no (${d.convergence.join(", ")})` : "no"],
   ];
+  if (d.cameraAssistance && !d.direction) rows.push(["Cámara", d.cameraDisabled ? "desactivada (falló)" : "activa"]);
   if (d.error) rows.push(["Error", d.error]);
   return (
     <details className="w-full max-w-sm rounded-card border border-line bg-surface p-3 text-left text-[12px] text-ink-2">

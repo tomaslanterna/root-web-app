@@ -1,6 +1,7 @@
 import Foundation
 import Capacitor
 import CoreLocation
+import AVFoundation
 import NearbyInteraction
 import simd
 
@@ -141,7 +142,11 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             }
             let config = NINearbyPeerConfiguration(peerToken: token)
             var camera = false
-            if #available(iOS 16.0, *), wantsCamera, NISession.deviceCapabilities.supportsCameraAssistance {
+            // Sin permiso de cámara, ARKit no arranca y la sesión entera falla (NIERROR_SESSION_FAILED): sin cámara al
+            // menos queda la distancia exacta.
+            let cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
+            let cameraAllowed = cameraStatus == .authorized || cameraStatus == .notDetermined
+            if #available(iOS 16.0, *), wantsCamera, cameraAllowed, NISession.deviceCapabilities.supportsCameraAssistance {
                 // Una sola sesión con cámara a la vez (ARKit corre una sola sesión): se la saca a las demás.
                 for (otherId, other) in self.peers where otherId != peerId && other.cameraAssistance {
                     other.cameraAssistance = false
@@ -247,12 +252,21 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     public func session(_ session: NISession, didInvalidateWith error: Error) {
         guard let peerId = peerId(for: session) else { return }
         peers.removeValue(forKey: peerId)
-        var data: [String: Any] = ["peerId": peerId, "state": "invalidated", "message": error.localizedDescription]
+        let nsError = error as NSError
+        // iOS a veces devuelve la clave sin traducir: se suma el código para el diagnóstico.
+        var data: [String: Any] = [
+            "peerId": peerId,
+            "state": "invalidated",
+            "message": "\(error.localizedDescription) (\(nsError.code))",
+            "code": nsError.code,
+        ]
         if let niError = error as? NIError {
             switch niError.code {
             case .userDidNotAllow: data["reason"] = "permission"
             case .resourceUsageTimeout: data["reason"] = "timeout"
             case .activeSessionsLimitExceeded: data["reason"] = "limit"
+            case .sessionFailed: data["reason"] = "sessionFailed"
+            case .invalidConfiguration: data["reason"] = "invalidConfiguration"
             default: data["reason"] = "error"
             }
         }
