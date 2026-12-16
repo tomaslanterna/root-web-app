@@ -183,6 +183,97 @@ struct RootLiveEventLockScreenView: View {
     }
 }
 
+/// Diseño de la Dynamic Island que se usó hasta dic 2026 (flyer a la izquierda, pasos a la derecha y la tarjeta
+/// entera al expandir). Ya no se usa: la isla quedó vacía (ver `RootLiveActivityWidget`). Para volver, en
+/// `dynamicIsland:` usar `expanded` en `DynamicIslandExpandedRegion(.bottom)` y `compactLeading`, `compactTrailing`
+/// y `minimal`, y volver a poner `.keylineTint(RootLiveEventIslandViews.limeAcid)`.
+@available(iOS 16.2, *)
+enum RootLiveEventIslandViews {
+    static let obsidianBg = Color(red: 11.0 / 255.0, green: 13.0 / 255.0, blue: 16.0 / 255.0)
+    static let limeAcid = Color(red: 212.0 / 255.0, green: 1.0, blue: 0.0)
+    static let liveRed = Color(red: 255.0 / 255.0, green: 90.0 / 255.0, blue: 54.0 / 255.0)
+
+    static func expanded(_ context: ActivityViewContext<RootLiveEventAttributes>) -> some View {
+        RootLiveEventLockScreenView(attributes: context.attributes, state: context.state, embedded: true)
+    }
+
+    static func compactLeading(_ context: ActivityViewContext<RootLiveEventAttributes>) -> some View {
+        let thumb = decodeEventThumbnail(stateB64: context.state.thumbnailBase64, attrB64: context.attributes.thumbnailBase64)
+        return ZStack {
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(obsidianBg)
+            if let uiImage = thumb {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(limeAcid)
+            }
+        }
+        .frame(width: 24, height: 24)
+        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    @ViewBuilder
+    static func compactTrailing(_ context: ActivityViewContext<RootLiveEventAttributes>) -> some View {
+        let startDate = Date(timeIntervalSince1970: context.state.eventStartEpochMs / 1000.0)
+        if context.state.mode == "dancing" {
+            Text("\(context.state.stepsCount)")
+                .font(.system(size: 10, weight: .black).italic())
+                .foregroundColor(limeAcid)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: 34, alignment: .trailing)
+        } else if context.state.mode == "started_away" {
+            Text("¡YA!")
+                .font(.system(size: 10, weight: .black))
+                .foregroundColor(liveRed)
+                .lineLimit(1)
+                .fixedSize()
+        } else if startDate > Date() {
+            Text(timerInterval: Date()...startDate, countsDown: true)
+                .font(.system(size: 9, weight: .black).monospacedDigit())
+                .foregroundColor(limeAcid)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: 38, alignment: .trailing)
+        } else {
+            Text(context.attributes.startHourLabel)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: 38, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder
+    static func minimal(_ context: ActivityViewContext<RootLiveEventAttributes>) -> some View {
+        let thumb = decodeEventThumbnail(stateB64: context.state.thumbnailBase64, attrB64: context.attributes.thumbnailBase64)
+        if let uiImage = thumb {
+            Image(uiImage: uiImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 20, height: 20)
+                .clipShape(Circle())
+        } else if context.state.mode == "dancing" {
+            Image(systemName: "flame.fill")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(limeAcid)
+        } else if context.state.mode == "started_away" {
+            Circle()
+                .fill(liveRed)
+                .frame(width: 8, height: 8)
+        } else {
+            Image(systemName: "sparkles")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundColor(limeAcid)
+        }
+    }
+}
+
 @available(iOS 16.2, *)
 @main
 struct RootLiveActivityBundle: WidgetBundle {
@@ -194,9 +285,7 @@ struct RootLiveActivityBundle: WidgetBundle {
 @available(iOS 16.2, *)
 struct RootLiveActivityWidget: Widget {
     private let cardBg = Color(red: 20.0 / 255.0, green: 20.0 / 255.0, blue: 22.0 / 255.0)
-    private let obsidianBg = Color(red: 11.0 / 255.0, green: 13.0 / 255.0, blue: 16.0 / 255.0)
     private let limeAcid = Color(red: 212.0 / 255.0, green: 1.0, blue: 0.0)
-    private let liveRed = Color(red: 255.0 / 255.0, green: 90.0 / 255.0, blue: 54.0 / 255.0)
     private let subtitleGray = Color(red: 142.0 / 255.0, green: 142.0 / 255.0, blue: 147.0 / 255.0)
 
     var body: some WidgetConfiguration {
@@ -209,94 +298,23 @@ struct RootLiveActivityWidget: Widget {
             .activityBackgroundTint(cardBg)
             .activitySystemActionForegroundColor(limeAcid)
         } dynamicIsland: { context in
-            let thumb = decodeEventThumbnail(
-                stateB64: context.state.thumbnailBase64,
-                attrB64: context.attributes.thumbnailBase64
-            )
-
-            let startDate = Date(timeIntervalSince1970: context.state.eventStartEpochMs / 1000.0)
-
-            return DynamicIsland {
-                // Expandida = mismo diseño que la pantalla de bloqueo, ocupando todo el ancho.
-                DynamicIslandExpandedRegion(.bottom) {
-                    RootLiveEventLockScreenView(
-                        attributes: context.attributes,
-                        state: context.state,
-                        embedded: true
-                    )
+            // Sin Dynamic Island (dic 2026): el banner de pasos se ve solo en la pantalla de bloqueo. ActivityKit no
+            // deja una Live Activity sin isla, así que sus presentaciones quedan vacías: la isla se ve como siempre
+            // (la píldora negra), sin flyer ni pasos, y mantenerla apretada no la expande con contenido. El diseño
+            // anterior (flyer a la izquierda, pasos a la derecha, la tarjeta entera al expandir) está en
+            // `RootLiveEventIslandViews`, sin usar, por si se quiere volver.
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.center) {
+                    EmptyView()
                 }
             } compactLeading: {
-                // Lado izquierdo: la imagen del evento (cuadrado redondeado), pegada a la isla.
-                ZStack {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(obsidianBg)
-                    if let uiImage = thumb {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(limeAcid)
-                    }
-                }
-                .frame(width: 24, height: 24)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                EmptyView()
             } compactTrailing: {
-                // Lado derecho: un dato corto y de ancho fijo para que la isla cerrada
-                // no sobresalga casi nada de la Dynamic Island.
-                if context.state.mode == "dancing" {
-                    Text("\(context.state.stepsCount)")
-                        .font(.system(size: 10, weight: .black).italic())
-                        .foregroundColor(limeAcid)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(maxWidth: 34, alignment: .trailing)
-                } else if context.state.mode == "started_away" {
-                    Text("¡YA!")
-                        .font(.system(size: 10, weight: .black))
-                        .foregroundColor(liveRed)
-                        .lineLimit(1)
-                        .fixedSize()
-                } else if startDate > Date() {
-                    // El texto con timerInterval se estira a todo el ancho disponible: ancho fijo.
-                    Text(timerInterval: Date()...startDate, countsDown: true)
-                        .font(.system(size: 9, weight: .black).monospacedDigit())
-                        .foregroundColor(limeAcid)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: 38, alignment: .trailing)
-                } else {
-                    Text(context.attributes.startHourLabel)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: 38, alignment: .trailing)
-                }
+                EmptyView()
             } minimal: {
-                if let uiImage = thumb {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 20, height: 20)
-                        .clipShape(Circle())
-                } else if context.state.mode == "dancing" {
-                    Image(systemName: "flame.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(limeAcid)
-                } else if context.state.mode == "started_away" {
-                    Circle()
-                        .fill(liveRed)
-                        .frame(width: 8, height: 8)
-                } else {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(limeAcid)
-                }
+                EmptyView()
             }
             .widgetURL(URL(string: "root://events/\(context.attributes.eventId)"))
-            .keylineTint(limeAcid)
         }
     }
 }
