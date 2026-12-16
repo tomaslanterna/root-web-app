@@ -9,29 +9,32 @@ import {
   checkAppPermissions,
   markPermissionsPrompted,
   openPermissionSettings,
-  permissionsAlreadyPrompted,
+  readPromptedMark,
   requestAppPermission,
   supportsAppPermissions,
 } from "@/lib/nativePermissions";
 import {
+  PERMISSION_ORDER as PERMISSION_KINDS_ALL,
   holdPartyPermissionRequests,
   missingPermissions,
-  pendingPermissions,
+  sheetPermissions,
   shouldShowPermissionsPrompt,
   type AppPermissionKind,
   type AppPermissions,
+  type PromptedMark,
 } from "@/lib/permissionsPrompt";
 
 /**
- * Estado de los permisos de la fiesta (ubicación, actividad física, salud) en la app nativa. Se vuelve a consultar al
+ * Estado de los permisos de la app nativa (los de la fiesta: ubicación, actividad física, salud; y notificaciones). Se vuelve a consultar al
  * volver a la app, por si la persona los cambió en Ajustes. En la web no hace nada.
  */
 export function useAppPermissions(enabled = true) {
   const [permissions, setPermissions] = useState<AppPermissions | null>(null);
-  const [prompted, setPrompted] = useState(true);
+  // Hasta leer la marca se asume que la hoja ya salió: así no aparece por un instante antes de saberlo.
+  const [mark, setMark] = useState<PromptedMark>({ prompted: true, requested: [...PERMISSION_KINDS_ALL] });
 
   const apply = useCallback((next: AppPermissions) => {
-    setPrompted(permissionsAlreadyPrompted());
+    setMark(readPromptedMark());
     setPermissions(next);
     return next;
   }, []);
@@ -60,12 +63,12 @@ export function useAppPermissions(enabled = true) {
     };
   }, [enabled, apply]);
 
-  /** "Continuar" de la hoja: pide de a uno los que faltan (un diálogo del sistema por vez) y no vuelve a preguntar. */
+  /** "Continuar" de la hoja: pide de a uno los que muestra (un diálogo del sistema por vez) y no vuelve a preguntar. */
   const { mutate: requestPending, isLoading: isRequesting } = useMutation(async () => {
     let requested: AppPermissionKind[] = [];
     try {
       const current = permissions ?? (await refresh());
-      requested = pendingPermissions(current);
+      requested = sheetPermissions(current, readPromptedMark());
       for (const kind of requested) {
         await requestAppPermission(kind);
       }
@@ -88,10 +91,12 @@ export function useAppPermissions(enabled = true) {
     permissions,
     /** En la app nativa, hasta la primera consulta: todavía no se sabe si hay que mostrar la hoja. */
     isChecking: enabled && permissions === null && supportsAppPermissions(),
-    showPrompt: enabled && shouldShowPermissionsPrompt(permissions, prompted),
-    missing: missingPermissions(permissions, prompted),
+    /** Los permisos que muestra y pide la hoja. */
+    sheetKinds: sheetPermissions(permissions, mark),
+    showPrompt: enabled && shouldShowPermissionsPrompt(permissions, mark),
+    missing: missingPermissions(permissions, mark.prompted),
     /** La hoja del primer inicio sigue sin responderse (o todavía no se sabe): la fiesta no pide permisos. */
-    holdPartyRequests: holdPartyPermissionRequests(permissions, prompted, enabled && supportsAppPermissions()),
+    holdPartyRequests: holdPartyPermissionRequests(permissions, mark, enabled && supportsAppPermissions()),
     isRequesting,
     requestPending,
     fixPermission,

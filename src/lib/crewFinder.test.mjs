@@ -147,3 +147,23 @@ test("diagnóstico UWB: el primer paso que falla", () => {
   assert.match(f.uwbBlocker({ ...ok, hasDirection: false }), /cámara/);
   assert.match(f.uwbBlocker({ ...ok, hasDirection: false, cameraAssistance: false, direction: true }), /vertical/);
 });
+
+test("unwrapAngle: gira por el camino corto al cruzar el norte", () => {
+  const { unwrapAngle } = f;
+  assert.equal(unwrapAngle(null, 370), 10);
+  assert.equal(unwrapAngle(359, 1), 361);
+  assert.equal(unwrapAngle(361, 358), 358);
+  assert.equal(unwrapAngle(720, 90), 810);
+});
+
+test("easeAngle: se acerca suave y se queda en el objetivo", () => {
+  const { easeAngle } = f;
+  const half = easeAngle(0, 100, 140 * Math.log(2));
+  assert.ok(Math.abs(half - 50) < 0.01);
+  assert.equal(easeAngle(99.97, 100, 16), 100);
+  assert.equal(easeAngle(10, 10, 16), 10);
+  // Más cuadros cortos llegan al mismo lugar que uno largo.
+  let a = 0;
+  for (let i = 0; i < 10; i += 1) a = easeAngle(a, 90, 16);
+  assert.ok(Math.abs(a - easeAngle(0, 90, 160)) < 0.01);
+});

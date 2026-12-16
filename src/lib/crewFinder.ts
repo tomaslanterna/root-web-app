@@ -90,6 +90,26 @@ export function radarPoint(distance: number, angle: number, maxMeters = 400): { 
   return { x: r * Math.sin(rad), y: r * Math.cos(rad), r };
 }
 
+/**
+ * Ángulo "desenrollado": suma al anterior el giro más corto hasta `next` (0–360), así 359° → 1° es +2°, no −358°.
+ * Para animar una rotación sin que dé la vuelta larga al cruzar el norte.
+ */
+export function unwrapAngle(previous: number | null, next: number): number {
+  if (previous === null) return normalizeDegrees(next);
+  return previous + angleDelta(previous, next);
+}
+
+/**
+ * Un paso de la animación del radar: se acerca a `target` en forma exponencial (constante de tiempo `tauMs`), igual
+ * a cualquier frecuencia de pantalla. Cerca del objetivo se queda en él.
+ */
+export function easeAngle(current: number, target: number, dtMs: number, tauMs = 140): number {
+  const diff = target - current;
+  if (Math.abs(diff) < 0.05) return target;
+  const k = 1 - Math.exp(-Math.max(0, dtMs) / tauMs);
+  return current + diff * k;
+}
+
 /** Texto de una distancia: "40 cm", "3,4 m", "18 m", "1,2 km". */
 export function formatDistance(meters: number): string {
   if (!Number.isFinite(meters) || meters < 0) return "—";
