@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useLayoutEffect, useState } from "react";
 import { useMatch } from "@/context/MatchContext";
 import { useMatcherCatalog } from "@/hooks/useMatcherCatalog";
 import { CreateCrewModal } from "@/components/match/CreateCrewModal";
-import { ChevronRight, Loader2, LocateFixed, MessageSquare, Plus, Search } from "lucide-react";
+import { ChevronRight, Loader2, LocateFixed, MessageSquare, Plus, Radar, Search } from "lucide-react";
 import Link from "next/link";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { SearchButton } from "@/components/ui/SearchButton";
@@ -24,7 +24,8 @@ import { JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
 import type { TempCrewSummary } from "@/types/tempCrews";
 import { eventPath } from "@/lib/eventPath";
 import { SwipeActionRow } from "@/components/match/SwipeActionRow";
-import { finderPath } from "@/lib/findMyCrew";
+import { finderPath, type FindCrewChoice } from "@/lib/findMyCrew";
+import { FindCrewSheet } from "@/components/match/finder/FindCrewSheet";
 
 /** Crews temporales agrupadas por evento, en el orden en que llegan. */
 function groupByEvent(crews: TempCrewSummary[]) {
@@ -58,6 +59,9 @@ export default function MatchPage() {
   const [activeTab, setActiveTab] = useState<"squads" | "crews">("squads");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [searchCrewsQuery, setSearchCrewsQuery] = useState("");
+  // Hoja "¿A qué crew buscás?" del radar del header. Se cierra al irse de la pantalla (cacheComponents la guarda).
+  const [findSheetOpen, setFindSheetOpen] = useState(false);
+  useLayoutEffect(() => () => setFindSheetOpen(false), []);
   // "Armá tu crew" desde el menú de un evento en la home llega con ?crear=1: abre el formulario y limpia la URL.
   React.useEffect(() => {
     if (!user || new URLSearchParams(window.location.search).get("crear") !== "1") return;
@@ -109,6 +113,19 @@ export default function MatchPage() {
   const tempCrewsMine = myTempCrews.status === "ready" ? myTempCrews.crews : [];
   const tempCrewGroups = discoverTempCrews.status === "ready" ? groupByEvent(discoverTempCrews.crews) : [];
   const totalMyCrews = permanentCrews.length + userSquads.length + tempCrewsMine.length;
+  // Crews donde se puede buscar a los integrantes: las temporales donde sos integrante (son de una fiesta) y las tuyas.
+  // Ya están cargadas en esta pantalla, el radar no pide nada.
+  const findChoices: FindCrewChoice[] = [
+    ...tempCrewsMine
+      .filter((crew) => !!crew.viewerRole)
+      .map((crew) => ({ id: crew.id, name: crew.name, forEvent: false, detail: crew.event.title })),
+    ...permanentCrews.map((crew) => ({
+      id: crew.id,
+      name: crew.name,
+      forEvent: false,
+      detail: `${crew.memberCount} integrantes`,
+    })),
+  ];
 
   // Filtered country crews
   const filteredCountryCrews = allCrews.filter((crew) =>
@@ -167,6 +184,14 @@ export default function MatchPage() {
             <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear crew
           </button>
           <div className="flex items-center gap-2 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setFindSheetOpen(true)}
+            aria-label="Encontrar a mi crew"
+            className="size-11 shrink-0 rounded-control bg-surface border border-line text-accent flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <Radar className="size-5" aria-hidden="true" />
+          </button>
           <SearchButton />
           <Link
             href="/chat"
@@ -513,6 +538,30 @@ export default function MatchPage() {
         </div>
       )}
 
+      <FindCrewSheet
+        open={findSheetOpen}
+        onClose={() => setFindSheetOpen(false)}
+        choices={findChoices}
+        onChoose={(crewId) => {
+          setFindSheetOpen(false);
+          router.push(finderPath(crewId));
+        }}
+        empty={
+          <div className="flex flex-col items-center gap-3 py-4 text-center">
+            <p className="m-0 text-[15px] text-ink-2">Todavía no tenés crews para buscar. Armá una con tus amigos.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setFindSheetOpen(false);
+                setIsCreateModalOpen(true);
+              }}
+              className="h-11 px-4 rounded-control bg-accent text-on-accent text-sm font-semibold flex items-center gap-1.5"
+            >
+              <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear crew
+            </button>
+          </div>
+        }
+      />
       <CreateCrewModal
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}

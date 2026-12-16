@@ -9,6 +9,8 @@ export interface FindCrewChoice {
   /** Es de esta fiesta (crew temporal o crew con el evento agregado). */
   forEvent: boolean;
   memberCount?: number;
+  /** Texto chico abajo del nombre en la hoja (si no es de esta fiesta). */
+  detail?: string;
 }
 
 interface TempCrewLike {
