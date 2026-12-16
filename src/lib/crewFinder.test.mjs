@@ -123,3 +123,27 @@ test("textos de cercanía y de la cámara", () => {
   assert.match(f.convergenceHint(["horizontalSweep"]), /de lado a lado/);
   assert.equal(f.convergenceHint([]), null);
 });
+
+test("frío o caliente con la distancia UWB", () => {
+  const now = 10_000;
+  const series = (from, to) =>
+    Array.from({ length: 30 }, (_, i) => ({ at: now - 3000 + i * 100, distance: from + ((to - from) * i) / 29 }));
+  assert.equal(f.distanceTrend(series(8, 5), now), "closer");
+  assert.equal(f.distanceTrend(series(5, 8), now), "farther");
+  assert.equal(f.distanceTrend(series(5, 5.1), now), "steady");
+  assert.equal(f.distanceTrend(series(5, 8).slice(-5), now), null, "con pocas lecturas no se dice nada");
+});
+
+test("diagnóstico UWB: el primer paso que falla", () => {
+  const ok = {
+    plugin: true, supported: true, direction: false, cameraAssistance: true, permissionDenied: false, friendLive: true,
+    myTokenSent: true, friendToken: true, started: true, nativeState: "running", lastReadingMs: 200, hasDirection: true,
+    convergence: null, error: null,
+  };
+  assert.equal(f.uwbBlocker(ok), null);
+  assert.match(f.uwbBlocker({ ...ok, plugin: false }), /build nuevo/);
+  assert.match(f.uwbBlocker({ ...ok, friendToken: false }), /otro teléfono/);
+  assert.match(f.uwbBlocker({ ...ok, lastReadingMs: null }), /paredes/);
+  assert.match(f.uwbBlocker({ ...ok, hasDirection: false }), /cámara/);
+  assert.match(f.uwbBlocker({ ...ok, hasDirection: false, cameraAssistance: false, direction: true }), /vertical/);
+});
