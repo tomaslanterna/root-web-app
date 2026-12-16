@@ -12,6 +12,7 @@ import { FinderArrow } from "@/components/match/finder/FinderArrow";
 import { FinderRadar } from "@/components/match/finder/FinderRadar";
 import { FinderSteps, type FinderStep } from "@/components/match/finder/FinderSteps";
 import { AutoShareSwitch } from "@/components/match/finder/AutoShareSwitch";
+import { FinderCameraSheet } from "@/components/match/finder/FinderCameraSheet";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
 import {
@@ -328,6 +329,9 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
       {(hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
       {!member.live && <PingButton finder={finder} member={member} />}
       {diagnostics.plugin && <UwbDiagnosticsPanel diagnostics={diagnostics} blocker={blocker} />}
+      {finder.cameraNeeded && member.live && (finder.cameraPermission === "prompt" || finder.cameraPermission === "denied") && (
+        <FinderCameraSheet permission={finder.cameraPermission} friendName={displayName(member)} onRequest={finder.requestCamera} />
+      )}
     </section>
   );
 }
@@ -344,7 +348,10 @@ function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiag
     ["Última lectura", d.lastReadingMs === null ? "nunca" : `hace ${(d.lastReadingMs / 1000).toFixed(1)} s`],
     ["Dirección", d.hasDirection ? "sí" : d.convergence?.length ? `no (${d.convergence.join(", ")})` : "no"],
   ];
-  if (d.cameraAssistance && !d.direction) rows.push(["Cámara", d.cameraDisabled ? "desactivada (falló)" : "activa"]);
+  if (d.cameraAssistance && !d.direction) {
+    const permission = d.cameraPermission === "granted" ? "permiso ok" : d.cameraPermission === "denied" ? "sin permiso" : d.cameraPermission === "prompt" ? "sin preguntar" : "permiso ?";
+    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "activa"} · ${permission}`]);
+  }
   if (d.error) rows.push(["Error", d.error]);
   return (
     <details className="w-full max-w-sm rounded-card border border-line bg-surface p-3 text-left text-[12px] text-ink-2">

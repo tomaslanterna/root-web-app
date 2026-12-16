@@ -30,6 +30,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         CAPPluginMethod(name: "stopAll", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startHeading", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopHeading", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "checkCameraPermission", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestCameraPermission", returnType: CAPPluginReturnPromise),
     ]
 
     /// Una sesión por amigo (peerId = id de usuario del backend).
@@ -75,6 +77,32 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             result["direction"] = NISession.isSupported
         }
         call.resolve(result)
+    }
+
+    // MARK: - Cámara (dirección en iPhone 14 y posteriores)
+
+    private func cameraState() -> String {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: return "granted"
+        case .notDetermined: return "prompt"
+        default: return "denied"
+        }
+    }
+
+    /// Solo consulta: nunca muestra el diálogo.
+    @objc func checkCameraPermission(_ call: CAPPluginCall) {
+        call.resolve(["camera": cameraState()])
+    }
+
+    /// Muestra el diálogo del sistema si todavía no se respondió; si ya se negó, devuelve "denied" (se activa en Ajustes).
+    @objc func requestCameraPermission(_ call: CAPPluginCall) {
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined else {
+            call.resolve(["camera": cameraState()])
+            return
+        }
+        AVCaptureDevice.requestAccess(for: .video) { _ in
+            DispatchQueue.main.async { call.resolve(["camera": self.cameraState()]) }
+        }
     }
 
     // MARK: - Sesiones UWB
@@ -143,9 +171,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             let config = NINearbyPeerConfiguration(peerToken: token)
             var camera = false
             // Sin permiso de cámara, ARKit no arranca y la sesión entera falla (NIERROR_SESSION_FAILED): sin cámara al
-            // menos queda la distancia exacta.
-            let cameraStatus = AVCaptureDevice.authorizationStatus(for: .video)
-            let cameraAllowed = cameraStatus == .authorized || cameraStatus == .notDetermined
+            // menos queda la distancia exacta. El permiso lo pide antes la página (requestCameraPermission).
+            let cameraAllowed = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
             if #available(iOS 16.0, *), wantsCamera, cameraAllowed, NISession.deviceCapabilities.supportsCameraAssistance {
                 // Una sola sesión con cámara a la vez (ARKit corre una sola sesión): se la saca a las demás.
                 for (otherId, other) in self.peers where otherId != peerId && other.cameraAssistance {

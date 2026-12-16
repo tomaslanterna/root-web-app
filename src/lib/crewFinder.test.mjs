@@ -179,3 +179,13 @@ test("uwbBlocker: error nativo antes de volver a preparar y cámara desactivada"
   assert.match(f.uwbBlocker({ ...base, cameraDisabled: true }), /La cámara falló/);
   assert.equal(f.describeUwbError("otra cosa"), "otra cosa");
 });
+
+test("uwbBlocker: sin permiso de cámara lo dice en vez de pedir mover el teléfono", () => {
+  const base = {
+    plugin: true, supported: true, direction: false, cameraAssistance: true, permissionDenied: false, friendLive: true,
+    myTokenSent: true, friendToken: true, started: true, nativeState: "running", lastReadingMs: 500, hasDirection: false,
+    convergence: null, error: null,
+  };
+  assert.match(f.uwbBlocker({ ...base, cameraPermission: "denied" }), /permiso de cámara/);
+  assert.match(f.uwbBlocker({ ...base, cameraPermission: "granted" }), /apuntá con la cámara/);
+});

@@ -251,6 +251,8 @@ export interface UwbDiagnostics {
   error: string | null;
   /** La sesión con cámara falló varias veces y se sigue sin ella (distancia sin flecha). */
   cameraDisabled?: boolean;
+  /** Permiso de cámara (iPhone 14 y posteriores, para la dirección). */
+  cameraPermission?: "granted" | "denied" | "prompt" | "unknown" | null;
 }
 
 /**
@@ -282,6 +284,9 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
     return "Conectados, pero sin señal: UWB necesita estar a menos de unos 10 m y sin paredes en el medio.";
   }
   if (!d.hasDirection) {
+    if (d.cameraAssistance && !d.direction && (d.cameraPermission === "denied" || d.cameraPermission === "prompt")) {
+      return "Distancia exacta. Para la flecha falta el permiso de cámara (Ajustes → root → Cámara).";
+    }
     if (d.cameraDisabled) {
       return "Distancia exacta. La cámara falló, así que este iPhone sigue sin flecha: guiate por acercándote/alejándote.";
     }
