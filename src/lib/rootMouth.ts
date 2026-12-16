@@ -1,8 +1,9 @@
 /**
- * Loader de la boca de root ("Natural v2" del diseño en Claude Design): una raya que se dibuja como barra de carga,
+ * Loader de la boca de root ("Natural v4" del diseño en Claude Design): una raya que se dibuja como barra de carga,
  * se transforma en la boca del isotipo, aparece la pera desde el centro y la boca hace dos veces la "cara de asco"
- * del buen beat (124 BPM). Solo se deforman las curvas: nada cae, rebota ni se traslada. La pera copia el
- * desplazamiento de la boca que tiene encima, así las dos líneas se mueven juntas y no cambia su distancia.
+ * del buen beat (124 BPM). En cada golpe la comisura derecha sube y la punta de adelante (izquierda) baja y se abre,
+ * 45 ms después y con menos fuerza, como un labio que se frunce entero. Solo se deforman las curvas: nada cae, rebota
+ * ni se traslada. La pera copia el desplazamiento de la boca que tiene encima, así las dos líneas se mueven juntas.
  *
  * Lógica pura (sin React ni DOM) para poder probarla: `RootMouthLoader` la dibuja. Tests en `rootMouth.test.mjs`.
  */
@@ -16,9 +17,16 @@ const X = [17, 50, 110, 190, 228, 252, 277, 312, 336, 352];
 const MOUTH = [167, 130, 108, 108, 108, 116, 114, 111, 68, 36];
 // La raya recta usa las mismas x a esta altura.
 const LINE_Y = 112;
-// Boca con el gesto al máximo: la comisura derecha sube y se curva, la izquierda baja.
+// Boca con el gesto derecho al máximo: la comisura derecha sube y se curva.
 const XS = [17, 50, 110, 188, 226, 250, 274, 306, 326, 338];
 const STANK = [176, 136, 113, 111, 113, 126, 123, 113, 54, 18];
+// Peso del gesto derecho en cada punto: nada en la punta de adelante, crece por el centro.
+const RIGHT_W = [0, 0, 0, 0.35, 0.65, 0.9, 1, 1, 1, 1];
+// Punta de adelante en el golpe: baja y se abre hacia afuera, y se apaga hacia el centro (la curva no se quiebra).
+const LEFT_DX = [-8, -6, -2.5, -0.6, 0, 0, 0, 0, 0, 0];
+const LEFT_DY = [13, 9.5, 4.5, 1.6, 0.4, 0, 0, 0, 0, 0];
+/** La punta de adelante llega este tiempo después que la derecha (s). */
+export const LEFT_LAG_S = 0.045;
 // Pera (labio de abajo), un tramo cúbico: x0,y0, x1,y1, x2,y2, x3,y3.
 const LIP = [90, 207, 115, 216, 155, 218, 188, 202];
 
@@ -28,10 +36,10 @@ export const FIRST_BEAT_S = 0.62;
 /** Mientras siga cargando, los dos golpes se repiten cada este tiempo (s). */
 export const BEAT_CYCLE_S = 1.6;
 
-// [momento dentro del ciclo, fuerza, peso del lado derecho, peso del lado izquierdo]: cada golpe un poco distinto.
-const BEATS: Array<[number, number, number, number]> = [
-  [0, 1, 1, 0.55],
-  [BEAT, 0.85, 1.1, 0.4],
+// [momento dentro del ciclo, fuerza, peso del lado derecho]: el segundo golpe un poco más intenso.
+const BEATS: Array<[number, number, number]> = [
+  [0, 0.92, 1],
+  [BEAT, 1, 1.08],
 ];
 
 /** Tiempo mínimo que se muestra al soltar: transformación, pera y los dos golpes completos (ms). */
@@ -44,55 +52,55 @@ const easeInOut = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u 
 const n = (v: number) => Number(v.toFixed(1));
 
 interface Beat {
+  /** Tensión del lado derecho (0 a ~1,1). */
   k: number;
   right: number;
-  left: number;
+  /** Tensión de la punta de adelante: la misma curva, `LEFT_LAG_S` después. */
+  kLeft: number;
 }
 
-/** Tensión del gesto a `t` segundos de soltar: sube rápido en el golpe y se suelta más lento, como respirando. */
-export function beatAt(t: number): Beat {
-  const out: Beat = { k: 0, right: 1, left: 0.55 };
+/** Tensión a `t` s: sube rápido en el golpe y se suelta más lento, como respirando. */
+function tension(t: number): { k: number; right: number } {
+  const out = { k: 0, right: 1 };
   if (t < FIRST_BEAT_S) return out;
   const c = (t - FIRST_BEAT_S) % BEAT_CYCLE_S;
-  for (const [at, force, right, left] of BEATS) {
+  for (const [at, force, right] of BEATS) {
     const d = c - at;
     if (d < 0) continue;
     const v = (d < 0.08 ? easeOut(d / 0.08) : 1 - easeInOut(clamp((d - 0.08) / 0.38))) * force;
-    if (v >= out.k * 0.6) {
-      out.right = right;
-      out.left = left;
-    }
+    if (v >= out.k * 0.6) out.right = right;
     out.k = Math.max(out.k, v);
   }
-  // Microvariación para que no se vea mecánico.
-  out.k += 0.04 * Math.sin(t * 9.3) * out.k;
   return out;
 }
 
-function weight(i: number, b: Beat) {
-  return i >= 6 ? b.right : i <= 2 ? b.left : (b.left + b.right) / 2;
+/** El gesto a `t` segundos de soltar. */
+export function beatAt(t: number): Beat {
+  const { k, right } = tension(t);
+  // Microvariación para que no se vea mecánico.
+  return { k: k + 0.04 * Math.sin(t * 9.3) * k, right, kLeft: tension(t - LEFT_LAG_S).k };
+}
+
+/** Cuánto se corre cada punto de la boca (dx, dy) por el gesto: lado derecho + punta de adelante. */
+function shifts(b: Beat): Array<[number, number]> {
+  return X.map((x, i) => {
+    const wr = RIGHT_W[i] * b.k * b.right;
+    return [(XS[i] - x) * wr + LEFT_DX[i] * b.kLeft, (STANK[i] - MOUTH[i]) * wr + LEFT_DY[i] * b.kLeft];
+  });
 }
 
 /** Puntos de la boca: `bend` 0 = raya recta, 1 = boca; `b` = el gesto. */
 export function mouthPoints(bend: number, b: Beat): Array<[number, number]> {
-  return X.map((x, i) => {
-    const w = b.k * weight(i, b);
-    return [n(x + (XS[i] - x) * w), n(LINE_Y + (MOUTH[i] - LINE_Y) * bend + (STANK[i] - MOUTH[i]) * w)];
-  });
+  const d = shifts(b);
+  return X.map((x, i) => [n(x + d[i][0]), n(LINE_Y + (MOUTH[i] - LINE_Y) * bend + d[i][1])]);
 }
 
 /** Cuánto se corre la boca (dx, dy) por el gesto a la altura `px`. */
-function mouthShift(px: number, b: Beat): [number, number] {
+function mouthShift(px: number, d: Array<[number, number]>): [number, number] {
   for (let j = 0; j < X.length - 1; j++) {
     if (px <= X[j + 1] || j === X.length - 2) {
       const u = clamp((px - X[j]) / (X[j + 1] - X[j]));
-      const w0 = b.k * weight(j, b);
-      const w1 = b.k * weight(j + 1, b);
-      const dx0 = (XS[j] - X[j]) * w0;
-      const dx1 = (XS[j + 1] - X[j + 1]) * w1;
-      const dy0 = (STANK[j] - MOUTH[j]) * w0;
-      const dy1 = (STANK[j + 1] - MOUTH[j + 1]) * w1;
-      return [dx0 + (dx1 - dx0) * u, dy0 + (dy1 - dy0) * u];
+      return [d[j][0] + (d[j + 1][0] - d[j][0]) * u, d[j][1] + (d[j + 1][1] - d[j][1]) * u];
     }
   }
   return [0, 0];
@@ -105,8 +113,9 @@ export function mouthPath(bend: number, b: Beat) {
 
 export function lipPath(b: Beat) {
   const p: string[] = [];
+  const d = shifts(b);
   for (let i = 0; i < LIP.length; i += 2) {
-    const [dx, dy] = mouthShift(LIP[i], b);
+    const [dx, dy] = mouthShift(LIP[i], d);
     p.push(`${n(LIP[i] + dx)},${n(LIP[i + 1] + dy)}`);
   }
   return `M${p[0]} C${p[1]} ${p[2]} ${p[3]}`;
@@ -134,7 +143,7 @@ export interface MouthFrame {
   lipOpacity: number;
 }
 
-const REST: Beat = { k: 0, right: 1, left: 0.55 };
+const REST: Beat = { k: 0, right: 1, kLeft: 0 };
 
 /** Mientras se tira: la raya se dibuja según cuánto se tiró (0 a 1). */
 export function pullFrame(progress: number): MouthFrame {
