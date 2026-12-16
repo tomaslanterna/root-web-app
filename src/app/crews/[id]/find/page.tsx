@@ -222,7 +222,7 @@ function MemberRow({
 }) {
   const located = !!reading && reading.distance !== null;
   const status = located
-    ? `${formatDistance(reading!.distance!)}${reading!.mode === "uwb" ? " · exacto" : ""} · ${member.lastSeenAt ? formatAgo(Date.parse(member.lastSeenAt), finder.now) : ""}`
+    ? `${withinGpsError(reading!) ? `a menos de ${formatDistance(reading!.uncertainty!)}` : `a ${formatDistance(reading!.distance!)}`}${reading!.mode === "uwb" ? " · exacto" : ""} · ${member.lastSeenAt ? formatAgo(Date.parse(member.lastSeenAt), finder.now) : ""}`
     : member.sharing
       ? "Comparte, sin señal de GPS todavía"
       : member.autoShare
