@@ -200,7 +200,7 @@ export default function MatchPage() {
             {finderIsNew && (
               <span
                 aria-hidden="true"
-                className="absolute -top-1.5 -left-1.5 label-mono text-[9px] leading-none text-on-accent bg-accent px-1.5 py-[3px] rounded-md shadow-[0_0_0_2px_var(--color-bg)] motion-safe:animate-fade-in"
+                className="absolute -top-1.5 -left-1.5 num-display uppercase text-[10px] leading-none text-on-accent bg-accent px-1.5 py-[3px] rounded-md shadow-[0_0_0_2px_var(--color-bg)] motion-safe:animate-fade-in"
               >
                 New
               </span>
