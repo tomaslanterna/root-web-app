@@ -1,4 +1,4 @@
-import { Capacitor, type PluginListenerHandle } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { api } from "@/lib/api";
 import type { NotificationPage, NotificationPreferences } from "@/types/notifications";
@@ -32,6 +32,35 @@ export function supportsNativePush() {
 }
 
 export const supportsAndroidPush = supportsNativePush;
+
+interface RootPushPlugin {
+  status(): Promise<{ firebase: boolean }>;
+}
+const RootPush = registerPlugin<RootPushPlugin>("RootPush");
+let firebaseReady: Promise<boolean> | null = null;
+
+/** Mensaje cuando el build de Android salió sin Firebase (sin google-services.json). */
+export const ANDROID_PUSH_UNAVAILABLE_MESSAGE = "Las notificaciones todavía no están disponibles en esta versión de la app. Actualizala y volvé a intentar.";
+
+/**
+ * En Android, `PushNotifications.register()` y `unregister()` llaman a `FirebaseMessaging.getInstance()`. Si el build
+ * salió sin `android/app/google-services.json`, Firebase no arranca y esa excepción cierra la app: Capacitor la relanza
+ * en su hilo de plugins y nunca llega a la página como un error. Por eso antes se le pregunta al plugin nativo RootPush
+ * (android/.../push/RootPushPlugin.java) si Firebase está inicializado. Los builds sin ese plugin tampoco tienen
+ * Firebase, así que cuentan como "no". iOS usa APNs directo y no necesita Firebase.
+ */
+export function nativePushReady(): Promise<boolean> {
+  if (Capacitor.getPlatform() !== "android") return Promise.resolve(true);
+  if (!Capacitor.isPluginAvailable("RootPush")) return Promise.resolve(false);
+  // No cambia mientras vive el proceso: se pregunta una sola vez.
+  firebaseReady ??= RootPush.status().then(({ firebase }) => firebase === true, () => false);
+  return firebaseReady;
+}
+
+/** `unregister()` solo si Firebase está: si no, nunca hubo token FCM que borrar y la llamada cerraría la app. */
+async function unregisterNative(): Promise<void> {
+  if (await nativePushReady()) await PushNotifications.unregister();
+}
 
 function installationId() {
   let id = localStorage.getItem(installationKey);
@@ -250,6 +279,8 @@ export class AndroidPushSession {
     try {
       await this.setup;
       this.forceRegister = prompt;
+      if (!await nativePushReady()) throw new Error(ANDROID_PUSH_UNAVAILABLE_MESSAGE);
+      if (this.stopped) return;
       if (!await this.serverAvailable(prompt)) throw new Error("El servidor todavía no tiene las notificaciones configuradas.");
       if (this.stopped) return;
       let permission = await PushNotifications.checkPermissions();
@@ -303,7 +334,7 @@ export class AndroidPushSession {
     localStorage.removeItem(preferenceKey(this.userId));
     localStorage.removeItem(registeredKey);
     // Server revocation is sufficient even if Google Play services is offline.
-    await PushNotifications.unregister().catch(() => undefined);
+    await unregisterNative().catch(() => undefined);
     await PushNotifications.removeAllDeliveredNotifications().catch(() => undefined);
     if (!this.stopped) this.update("off");
   }
@@ -326,7 +357,7 @@ export class AndroidPushSession {
     if (id) {
       try { await removePushDevice(this.jwt, id); revoked = true; } catch { /* Fall back to deleting the FCM token. */ }
     } else revoked = true;
-    try { await PushNotifications.unregister(); revoked = true; } catch { /* Keep the session if neither revocation worked. */ }
+    try { await unregisterNative(); revoked = true; } catch { /* Keep the session if neither revocation worked. */ }
     await PushNotifications.removeAllDeliveredNotifications().catch(() => undefined);
     if (!revoked) throw new Error("No pudimos desactivar las notificaciones. Conectate a internet y volvé a cerrar sesión.");
     localStorage.removeItem(registeredKey);
@@ -353,7 +384,7 @@ export async function clearUnownedNativePush() {
   if (!supportsNativePush() || !localStorage.getItem(registeredKey)) return;
   nativeReset = nativeReset.then(async () => {
     try {
-      await PushNotifications.unregister();
+      await unregisterNative();
       localStorage.removeItem(registeredKey);
     } catch { /* Retry on the next unauthenticated startup. */ }
     await PushNotifications.removeAllDeliveredNotifications().catch(() => undefined);
