@@ -52,6 +52,8 @@ interface RootFinderPlugin {
   stopAll(): Promise<void>;
   startHeading(): Promise<{ started: boolean }>;
   stopHeading(): Promise<void>;
+  checkCameraPermission(): Promise<{ camera: CameraPermission }>;
+  requestCameraPermission(): Promise<{ camera: CameraPermission }>;
   addListener(event: "finderUpdate", fn: (e: RootFinderUpdateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderState", fn: (e: RootFinderStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderConvergence", fn: (e: RootFinderConvergenceEvent) => void): Promise<PluginListenerHandle>;
@@ -65,6 +67,33 @@ export function rootFinderAvailable(): boolean {
 }
 
 const NO_UWB: RootFinderCapabilities = { supported: false, precise: false, direction: false, cameraAssistance: false, heading: false };
+
+/** Permiso de cámara para la dirección UWB en iPhone 14 y posteriores. "unknown": build sin el método. */
+export type CameraPermission = "granted" | "denied" | "prompt" | "unknown";
+
+function toCameraPermission(value: unknown): CameraPermission {
+  return value === "granted" || value === "denied" || value === "prompt" ? value : "unknown";
+}
+
+/** Solo consulta, nunca muestra el diálogo. */
+export async function checkFinderCamera(): Promise<CameraPermission> {
+  if (!rootFinderAvailable()) return "unknown";
+  try {
+    return toCameraPermission((await RootFinder.checkCameraPermission()).camera);
+  } catch {
+    return "unknown";
+  }
+}
+
+/** Muestra el diálogo del sistema si todavía no se respondió. */
+export async function requestFinderCamera(): Promise<CameraPermission> {
+  if (!rootFinderAvailable()) return "unknown";
+  try {
+    return toCameraPermission((await RootFinder.requestCameraPermission()).camera);
+  } catch {
+    return "unknown";
+  }
+}
 
 export async function finderCapabilities(): Promise<RootFinderCapabilities> {
   if (!rootFinderAvailable()) return NO_UWB;

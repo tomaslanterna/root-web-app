@@ -1,6 +1,7 @@
 import Foundation
 import Capacitor
 import CoreLocation
+import AVFoundation
 import NearbyInteraction
 import simd
 
@@ -29,6 +30,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         CAPPluginMethod(name: "stopAll", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startHeading", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopHeading", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "checkCameraPermission", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestCameraPermission", returnType: CAPPluginReturnPromise),
     ]
 
     /// Una sesión por amigo (peerId = id de usuario del backend).
@@ -74,6 +77,32 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             result["direction"] = NISession.isSupported
         }
         call.resolve(result)
+    }
+
+    // MARK: - Cámara (dirección en iPhone 14 y posteriores)
+
+    private func cameraState() -> String {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: return "granted"
+        case .notDetermined: return "prompt"
+        default: return "denied"
+        }
+    }
+
+    /// Solo consulta: nunca muestra el diálogo.
+    @objc func checkCameraPermission(_ call: CAPPluginCall) {
+        call.resolve(["camera": cameraState()])
+    }
+
+    /// Muestra el diálogo del sistema si todavía no se respondió; si ya se negó, devuelve "denied" (se activa en Ajustes).
+    @objc func requestCameraPermission(_ call: CAPPluginCall) {
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined else {
+            call.resolve(["camera": cameraState()])
+            return
+        }
+        AVCaptureDevice.requestAccess(for: .video) { _ in
+            DispatchQueue.main.async { call.resolve(["camera": self.cameraState()]) }
+        }
     }
 
     // MARK: - Sesiones UWB
@@ -141,7 +170,10 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             }
             let config = NINearbyPeerConfiguration(peerToken: token)
             var camera = false
-            if #available(iOS 16.0, *), wantsCamera, NISession.deviceCapabilities.supportsCameraAssistance {
+            // Sin permiso de cámara, ARKit no arranca y la sesión entera falla (NIERROR_SESSION_FAILED): sin cámara al
+            // menos queda la distancia exacta. El permiso lo pide antes la página (requestCameraPermission).
+            let cameraAllowed = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+            if #available(iOS 16.0, *), wantsCamera, cameraAllowed, NISession.deviceCapabilities.supportsCameraAssistance {
                 // Una sola sesión con cámara a la vez (ARKit corre una sola sesión): se la saca a las demás.
                 for (otherId, other) in self.peers where otherId != peerId && other.cameraAssistance {
                     other.cameraAssistance = false
@@ -247,12 +279,21 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     public func session(_ session: NISession, didInvalidateWith error: Error) {
         guard let peerId = peerId(for: session) else { return }
         peers.removeValue(forKey: peerId)
-        var data: [String: Any] = ["peerId": peerId, "state": "invalidated", "message": error.localizedDescription]
+        let nsError = error as NSError
+        // iOS a veces devuelve la clave sin traducir: se suma el código para el diagnóstico.
+        var data: [String: Any] = [
+            "peerId": peerId,
+            "state": "invalidated",
+            "message": "\(error.localizedDescription) (\(nsError.code))",
+            "code": nsError.code,
+        ]
         if let niError = error as? NIError {
             switch niError.code {
             case .userDidNotAllow: data["reason"] = "permission"
             case .resourceUsageTimeout: data["reason"] = "timeout"
             case .activeSessionsLimitExceeded: data["reason"] = "limit"
+            case .sessionFailed: data["reason"] = "sessionFailed"
+            case .invalidConfiguration: data["reason"] = "invalidConfiguration"
             default: data["reason"] = "error"
             }
         }

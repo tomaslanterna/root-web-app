@@ -24,12 +24,16 @@ import {
 } from "@/lib/crewFinder";
 import {
   RootFinder,
+  checkFinderCamera,
   finderCapabilities,
+  requestFinderCamera,
   requestCompassPermission,
   rootFinderAvailable,
   watchHeading,
+  type CameraPermission,
   type RootFinderCapabilities,
 } from "@/lib/rootFinder";
+import { NativePedometer } from "@/hooks/usePedometer";
 import type { CrewFinderMember, CrewFinderState } from "@/types/crewFinder";
 
 /**
@@ -52,6 +56,26 @@ const PING_COOLDOWN_MS = 3 * 60_000;
  */
 const FINDER_FAST_POLL_MS = 1500;
 const FINDER_FAST_WINDOW_MS = 60_000;
+/** Una sesión con cámara que falla dos veces seguidas se reintenta sin cámara (distancia exacta, sin flecha). */
+const CAMERA_MAX_FAILURES = 2;
+/** Si el plugin nativo no responde, no trabar el ciclo: se reintenta en el próximo pedido. */
+const NATIVE_CALL_TIMEOUT_MS = 5000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no respondió")), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err: unknown) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 export type LocationPermission = "unknown" | "granted" | "denied";
 
@@ -61,6 +85,11 @@ function readConsent(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Si en este teléfono ya se aceptó compartir la ubicación con la crew (para entrar directo desde la home). */
+export function hasFinderConsent(): boolean {
+  return readConsent();
 }
 
 function writeConsent(value: boolean) {
@@ -126,6 +155,11 @@ export interface CrewFinderView {
   ping: (userId: string) => Promise<void>;
   pingedRecently: (userId: string) => boolean;
   now: number;
+  /** Este iPhone necesita la cámara para la flecha y no tiene el permiso. */
+  cameraNeeded: boolean;
+  cameraPermission: CameraPermission | null;
+  /** Pide el permiso (diálogo del sistema) o abre Ajustes si se negó. */
+  requestCamera: () => Promise<void>;
 }
 
 export function useCrewFinder(crewId: string, targetId: string | null): CrewFinderView {
@@ -139,6 +173,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const [myFix, setMyFix] = useState<MyFix | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
   const [capabilities, setCapabilities] = useState<RootFinderCapabilities | null>(null);
+  /** iPhone 14 y posteriores: la dirección hacia otro iPhone necesita la cámara. null hasta consultarlo. */
+  const [cameraPermission, setCameraPermission] = useState<CameraPermission | null>(null);
   const [uwb, setUwb] = useState<Record<string, UwbReading>>({});
   const [nativeStates, setNativeStates] = useState<Record<string, string>>({});
   const [convergences, setConvergences] = useState<Record<string, string[] | null>>({});
@@ -147,6 +183,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const [preparedPeers, setPreparedPeers] = useState<Record<string, boolean>>({});
   const [startedPeers, setStartedPeers] = useState<Record<string, boolean>>({});
   const [nativeErrors, setNativeErrors] = useState<Record<string, string>>({});
+  /** Sesiones con cámara que fallaron, por amigo: después de CAMERA_MAX_FAILURES se sigue sin cámara (solo distancia). */
+  const cameraFailuresRef = useRef<Map<string, number>>(new Map());
+  const [cameraDisabled, setCameraDisabled] = useState<Record<string, boolean>>({});
   const [samples, setSamples] = useState<Record<string, DistanceSample[]>>({});
   const [now, setNow] = useState(() => Date.now());
 
@@ -313,12 +352,21 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         }
         if (e.state === "running") setNativeErrors((prev) => ({ ...prev, [e.peerId]: "" }));
         if (e.state === "peerEnded" || e.state === "invalidated") setStartedPeers((prev) => ({ ...prev, [e.peerId]: false }));
+        if (e.state === "invalidated" && startedRef.current.get(e.peerId)?.endsWith("|1")) {
+          // Falló con la cámara (ARKit): después de CAMERA_MAX_FAILURES se prueba sin ella, para tener al menos la
+          // distancia exacta.
+          const failures = (cameraFailuresRef.current.get(e.peerId) ?? 0) + 1;
+          cameraFailuresRef.current.set(e.peerId, failures);
+          if (failures >= CAMERA_MAX_FAILURES) setCameraDisabled((prev) => ({ ...prev, [e.peerId]: true }));
+        }
         if (e.state === "peerEnded" || e.state === "invalidated") {
           // El token de cualquiera de los dos ya no sirve: se arma una sesión nueva con el próximo pedido.
           startedRef.current.delete(e.peerId);
           if (e.state === "invalidated") tokensRef.current.delete(e.peerId);
         }
         if (e.state === "invalidated" && e.reason === "permission") setUwbDenied(true);
+        // Se reintenta enseguida (sesión y token nuevos), sin esperar al próximo ciclo.
+        if (e.state === "invalidated" && e.reason !== "permission") setTimeout(() => pollRef.current?.(), 500);
       }),
       RootFinder.addListener("finderConvergence", (e) => {
         setConvergences((prev) => ({ ...prev, [e.peerId]: e.converged ? null : e.reasons }));
@@ -340,9 +388,49 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     if (targetId) pollRef.current?.();
   }, [targetId]);
 
+  const cameraForDirection = !!capabilities?.cameraAssistance && !capabilities.direction;
+
+  // Solo se consulta (nunca pide): al abrir y al volver de Ajustes.
+  useEffect(() => {
+    if (!active || !cameraForDirection) return;
+    let alive = true;
+    const check = () => void checkFinderCamera().then((value) => alive && setCameraPermission(value));
+    check();
+    const stop = watchAppVisibility((visible) => {
+      if (visible) check();
+    });
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [active, cameraForDirection]);
+
+  /**
+   * Botón de la hoja de cámara: si todavía no se respondió, muestra el diálogo del sistema; si se negó, abre los
+   * Ajustes de root. Con el permiso, la sesión hacia el amigo se vuelve a armar con la cámara.
+   */
+  const requestCamera = useCallback(async () => {
+    if (cameraPermission === "denied") {
+      await NativePedometer.openAppSettings().catch(() => undefined);
+      return;
+    }
+    const value = await requestFinderCamera();
+    setCameraPermission(value);
+    if (value === "granted") {
+      cameraFailuresRef.current.clear();
+      setCameraDisabled({});
+      pollRef.current?.();
+    }
+  }, [cameraPermission]);
+
   const wantsCamera = useCallback(
-    (peerId: string) => !!capabilities?.cameraAssistance && !capabilities.direction && peerId === targetId,
-    [capabilities, targetId],
+    (peerId: string) =>
+      cameraForDirection &&
+      // "unknown": build sin el método de permiso; se intenta como antes.
+      (cameraPermission === "granted" || cameraPermission === "unknown") &&
+      peerId === targetId &&
+      !cameraDisabled[peerId],
+    [cameraForDirection, cameraPermission, targetId, cameraDisabled],
   );
 
   /** Arma o corre las sesiones UWB según lo que dijo el backend. */
@@ -358,12 +446,13 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (tokensRef.current.has(peerId) || preparingRef.current.has(peerId)) continue;
         preparingRef.current.add(peerId);
         try {
-          const { token } = await RootFinder.prepare({ peerId });
+          const { token } = await withTimeout(RootFinder.prepare({ peerId }), NATIVE_CALL_TIMEOUT_MS);
           tokensRef.current.set(peerId, token);
           setPreparedPeers((prev) => ({ ...prev, [peerId]: true }));
           prepared = true;
-        } catch {
-          // Sin UWB o sin permiso: queda el GPS.
+        } catch (err) {
+          // Sin UWB o sin permiso: queda el GPS. Se anota para el diagnóstico y se reintenta en el próximo ciclo.
+          setNativeErrors((prev) => ({ ...prev, [peerId]: `prepare: ${err instanceof Error ? err.message : "falló"}` }));
         } finally {
           preparingRef.current.delete(peerId);
         }
@@ -375,7 +464,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         const key = `${token}|${camera ? 1 : 0}`;
         if (startedRef.current.get(member.userId) === key) continue;
         try {
-          await RootFinder.start({ peerId: member.userId, token, cameraAssistance: camera });
+          await withTimeout(
+            RootFinder.start({ peerId: member.userId, token, cameraAssistance: camera }),
+            NATIVE_CALL_TIMEOUT_MS,
+          );
           startedRef.current.set(member.userId, key);
           setStartedPeers((prev) => ({ ...prev, [member.userId]: true }));
         } catch (err) {
@@ -513,9 +605,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         hasDirection: !!reading && (typeof reading.azimuth === "number" || typeof reading.horizontalAngle === "number"),
         convergence: convergences[member.userId] ?? null,
         error: nativeErrors[member.userId] || null,
+        cameraDisabled: !!cameraDisabled[member.userId],
+        cameraPermission,
       };
     },
-    [capabilities, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied],
+    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied],
   );
 
   const ping = useCallback(
@@ -561,7 +655,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       ping,
       pingedRecently,
       now,
+      /** Este iPhone necesita la cámara para la flecha y todavía no tiene el permiso ("prompt" o "denied"). */
+      cameraNeeded: cameraForDirection && (cameraPermission === "prompt" || cameraPermission === "denied"),
+      cameraPermission,
+      requestCamera,
     }),
-    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, trend, uwbDiagnostics, ping, pingedRecently, now],
+    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera],
   );
 }

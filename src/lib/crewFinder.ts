@@ -249,6 +249,23 @@ export interface UwbDiagnostics {
   hasDirection: boolean;
   convergence: string[] | null;
   error: string | null;
+  /** La sesión con cámara falló varias veces y se sigue sin ella (distancia sin flecha). */
+  cameraDisabled?: boolean;
+  /** Permiso de cámara (iPhone 14 y posteriores, para la dirección). */
+  cameraPermission?: "granted" | "denied" | "prompt" | "unknown" | null;
+}
+
+/**
+ * Error nativo en palabras. iOS a veces manda la clave sin traducir (NIERROR_SESSION_FAILED_DESCRIPTION): pasa con la
+ * cámara (ARKit) en los iPhone 14 y posteriores, por ejemplo sin permiso de cámara o con la cámara ocupada.
+ */
+export function describeUwbError(error: string | null): string | null {
+  if (!error) return null;
+  if (/SESSION_FAILED/i.test(error)) return "la sesión UWB falló (en iPhone 14 o posterior suele ser la cámara)";
+  if (/USER_DID_NOT_ALLOW/i.test(error)) return "falta el permiso de dispositivos cercanos";
+  if (/RESOURCE_USAGE_TIMEOUT/i.test(error)) return "la sesión estuvo mucho tiempo sin usarse";
+  if (/INVALID_CONFIGURATION/i.test(error)) return "configuración inválida";
+  return error;
 }
 
 /** El primer paso que falla, en palabras, para saber dónde se corta la conexión UWB. */
@@ -257,14 +274,22 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
   if (!d.supported) return "Este teléfono no tiene UWB (iPhone 11 o posterior).";
   if (d.permissionDenied) return "Falta el permiso de dispositivos cercanos (Ajustes → root).";
   if (!d.friendLive) return "Tu amigo no tiene esta pantalla abierta.";
-  if (!d.myTokenSent) return "Preparando tu conexión…";
+  if (!d.myTokenSent) {
+    return d.error ? `Se cortó: ${describeUwbError(d.error)}. Reintentando…` : "Preparando tu conexión…";
+  }
   if (!d.friendToken) return "Esperando la conexión del otro teléfono (tiene que tener esta pantalla abierta y una versión con UWB).";
   if (!d.started) return "Conectando…";
-  if (d.error) return `Se cortó: ${d.error}`;
+  if (d.error) return `Se cortó: ${describeUwbError(d.error)}`;
   if (d.lastReadingMs === null || d.lastReadingMs > 3000) {
     return "Conectados, pero sin señal: UWB necesita estar a menos de unos 10 m y sin paredes en el medio.";
   }
   if (!d.hasDirection) {
+    if (d.cameraAssistance && !d.direction && (d.cameraPermission === "denied" || d.cameraPermission === "prompt")) {
+      return "Distancia exacta. Para la flecha falta el permiso de cámara (Ajustes → root → Cámara).";
+    }
+    if (d.cameraDisabled) {
+      return "Distancia exacta. La cámara falló, así que este iPhone sigue sin flecha: guiate por acercándote/alejándote.";
+    }
     return d.cameraAssistance && !d.direction
       ? "Distancia exacta. Para la flecha, apuntá con la cámara hacia donde creés que está y mové el teléfono despacio."
       : "Distancia exacta, todavía sin dirección: sostené el teléfono vertical, con la pantalla hacia vos.";

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { debugLog } from "@/lib/debugLog";
 import Link from "next/link";
-import { Clock, Music, ChevronRight, TriangleAlert } from "lucide-react";
+import { Clock, Music, ChevronRight, TriangleAlert, Crosshair, Loader2 } from "lucide-react";
 import { useDanceContext } from "@/context/DanceContext";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import { stopLiveActivity, supportsLiveActivity, syncLiveActivity } from "@/lib/liveActivity";
@@ -11,6 +11,8 @@ import { eventPath } from "@/lib/eventPath";
 import { useAppPermissions } from "@/hooks/useAppPermissions";
 import { permissionsLabel } from "@/lib/permissionsPrompt";
 import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
+import { useFindMyCrew } from "@/hooks/useFindMyCrew";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 
 function formatStartHour(rawDate: string | Date): string {
   const parsed = parseEventRealDate(rawDate);
@@ -330,6 +332,7 @@ export function LiveEventBanner({
         )}
       </div>
     </Link>
+    {mode === "dancing" && <FindMyCrewButton eventId={liveEvent.id} />}
     {missing.length > 0 && (
       <div
         role="status"
@@ -351,6 +354,50 @@ export function LiveEventBanner({
         )}
       </div>
     )}
+    </>
+  );
+}
+
+/**
+ * Abajo del contador de pasos durante la fiesta: lleva a "Buscar a tu crew" (`?start=1`: si ya aceptaste compartir
+ * antes, arranca sola y pide los permisos que falten; si no, la pantalla explica y los pide con un toque).
+ */
+function FindMyCrewButton({ eventId }: { eventId: string }) {
+  const finder = useFindMyCrew(eventId);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void finder.open()}
+        disabled={finder.isLoading}
+        className="-mt-1 mb-2.5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-accent/40 bg-accent/10 text-sm font-bold text-accent transition-[background-color,transform] duration-200 hover:bg-accent/15 active:scale-[0.99] disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-safe:animate-fade-in"
+      >
+        {finder.isLoading ? (
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <Crosshair className="size-4" aria-hidden="true" />
+        )}
+        {finder.failed ? "No pudimos cargar tus crews. Reintentar" : "Encontrar a mi crew"}
+      </button>
+      <GlassSheet open={!!finder.choices} onClose={finder.close} title="¿A qué crew buscás?">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0 pb-2">
+          {(finder.choices ?? []).map((crew) => (
+            <li key={crew.id}>
+              <button
+                type="button"
+                onClick={() => finder.choose(crew.id)}
+                className="flex w-full items-center justify-between gap-3 rounded-card border border-line bg-surface-2 px-4 py-3.5 text-left active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="min-w-0">
+                  <span className="block truncate text-[15px] font-semibold text-ink">{crew.name}</span>
+                  {crew.forEvent && <span className="block text-xs text-accent">En esta fiesta</span>}
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-ink-3" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </GlassSheet>
     </>
   );
 }

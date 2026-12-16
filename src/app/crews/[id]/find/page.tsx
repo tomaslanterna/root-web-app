@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { BellRing, ChevronLeft, Compass } from "lucide-react";
+import { BellRing, ChevronLeft, Compass, Crosshair, Smartphone } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Avatar } from "@/components/ui/Avatar";
@@ -12,8 +12,9 @@ import { FinderArrow } from "@/components/match/finder/FinderArrow";
 import { FinderRadar } from "@/components/match/finder/FinderRadar";
 import { FinderSteps, type FinderStep } from "@/components/match/finder/FinderSteps";
 import { AutoShareSwitch } from "@/components/match/finder/AutoShareSwitch";
+import { FinderCameraSheet } from "@/components/match/finder/FinderCameraSheet";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
-import { useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
+import { hasFinderConsent, useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
 import {
   bearingDegrees,
   convergenceHint,
@@ -62,6 +63,25 @@ function heatFor(distance: number | null) {
   return Math.max(0, Math.min(1, 1 - Math.log1p(distance) / Math.log1p(60)));
 }
 
+/**
+ * Desde "Encontrar a mi crew" de la home llega con `?start=1`: si en este teléfono ya se aceptó compartir, arranca sola
+ * (pide ubicación y brújula si faltan). Si nunca se aceptó, queda la pantalla que lo explica, con un solo botón.
+ */
+function useAutoStart(finder: CrewFinderView) {
+  const done = useRef(false);
+  const ready = !finder.loading && !!finder.state;
+  const { active, start } = finder;
+  useEffect(() => {
+    if (done.current || !ready) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("start") !== "1") return;
+    done.current = true;
+    url.searchParams.delete("start");
+    window.history.replaceState(null, "", url.pathname + url.search);
+    if (!active && hasFinderConsent()) void start();
+  }, [ready, active, start]);
+}
+
 export default function CrewFinderPage() {
   const { id } = useParams<{ id: string }>();
   const crewId = String(id);
@@ -70,6 +90,7 @@ export default function CrewFinderPage() {
   const finder = useCrewFinder(crewId, targetId);
   const members = useMemo(() => finder.state?.members ?? [], [finder.state]);
   const target = targetId ? members.find((m) => m.userId === targetId) ?? null : null;
+  useAutoStart(finder);
 
   if (finder.loading) {
     return (
@@ -245,8 +266,34 @@ function MemberRow({
         </span>
       </button>
       {!member.live && <PingButton finder={finder} member={member} />}
+      {exactAvailable(finder, member, reading) && (
+        <Button
+          size="sm"
+          onClick={() => onSelect(member.userId)}
+          aria-label={`Ubicación exacta de ${displayName(member)}`}
+        >
+          <Crosshair className="size-4" aria-hidden="true" />
+          Ubicación exacta
+        </Button>
+      )}
     </li>
   );
+}
+
+/** A esta distancia (GPS) ya conviene pasar a UWB: su alcance es de unos 10 a 30 m. */
+const EXACT_RANGE_METERS = 30;
+
+/**
+ * "Ubicación exacta": UWB ya conectó con este amigo, o los dos tienen la pantalla abierta, están cerca y este iPhone
+ * tiene UWB. Abre la flecha, que es la que arma la conexión UWB.
+ */
+function exactAvailable(finder: CrewFinderView, member: CrewFinderMember, reading: FinderReading | null): boolean {
+  if (!member.live || !member.sharing) return false;
+  if (finder.uwbStatus(member.userId) === "running") return true;
+  if (!finder.capabilities?.supported || finder.uwbStatus(member.userId) === "denied" || !reading || reading.distance === null) {
+    return false;
+  }
+  return withinGpsError(reading) || reading.distance <= EXACT_RANGE_METERS;
 }
 
 function PingButton({ finder, member }: { finder: CrewFinderView; member: CrewFinderMember }) {
@@ -287,6 +334,9 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
   const diagnostics = finder.uwbDiagnostics(member);
   const blocker = uwbBlocker(diagnostics);
   const trend = reading.mode === "uwb" && reading.angle === null ? finder.trend(member.userId) : null;
+  // La flecha no aparece porque falta la dirección y la cámara puede darla moviendo el teléfono.
+  const moveToConverge =
+    reading.mode === "uwb" && reading.angle === null && diagnostics.cameraAssistance && !diagnostics.direction && !finder.cameraNeeded && !diagnostics.cameraDisabled;
 
   let help: string | null = null;
   if (!member.live) help = `${displayName(member)} no tiene root abierto. Avisale para que abra esta pantalla.`;
@@ -306,12 +356,25 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
         </span>
       </div>
 
+      {/* UWB conectado sin dirección todavía (iPhone 14+: la cámara tiene que converger): hasta que aparezca la flecha. */}
+      {moveToConverge ? (
+        <div className="flex min-h-[240px] flex-col items-center justify-center gap-5 px-6" role="status">
+          <Smartphone
+            className="size-16 text-accent motion-safe:animate-[finder-sway_1.8s_ease-in-out_infinite]"
+            aria-hidden="true"
+          />
+          <p className="m-0 text-balance font-display text-[30px] font-bold uppercase leading-[1.05] text-accent">
+            {hint && !/de lado a lado/.test(hint) ? hint : "Mové tu teléfono lentamente de lado a lado"}
+          </p>
+        </div>
+      ) : (
       <FinderArrow
         angle={arrowAngle}
         precise={reading.mode === "uwb"}
         heat={heatFor(reading.distance)}
         north={north}
       />
+      )}
 
       <div className="flex flex-col items-center gap-1" aria-live="polite">
         <span className="num-mono text-[44px] font-semibold leading-none">
@@ -325,9 +388,12 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
         )}
       </div>
 
-      {(hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
+      {!moveToConverge && (hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
       {!member.live && <PingButton finder={finder} member={member} />}
       {diagnostics.plugin && <UwbDiagnosticsPanel diagnostics={diagnostics} blocker={blocker} />}
+      {finder.cameraNeeded && member.live && (finder.cameraPermission === "prompt" || finder.cameraPermission === "denied") && (
+        <FinderCameraSheet permission={finder.cameraPermission} friendName={displayName(member)} onRequest={finder.requestCamera} />
+      )}
     </section>
   );
 }
@@ -344,6 +410,10 @@ function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiag
     ["Última lectura", d.lastReadingMs === null ? "nunca" : `hace ${(d.lastReadingMs / 1000).toFixed(1)} s`],
     ["Dirección", d.hasDirection ? "sí" : d.convergence?.length ? `no (${d.convergence.join(", ")})` : "no"],
   ];
+  if (d.cameraAssistance && !d.direction) {
+    const permission = d.cameraPermission === "granted" ? "permiso ok" : d.cameraPermission === "denied" ? "sin permiso" : d.cameraPermission === "prompt" ? "sin preguntar" : "permiso ?";
+    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "activa"} · ${permission}`]);
+  }
   if (d.error) rows.push(["Error", d.error]);
   return (
     <details className="w-full max-w-sm rounded-card border border-line bg-surface p-3 text-left text-[12px] text-ink-2">
