@@ -76,6 +76,12 @@ interface DanceContextProps {
   isTracking: boolean;
   /** Desde cuándo cuentan tus pasos en la fiesta (tu llegada, ms epoch); null sin fiesta. Lo usa la Live Activity. */
   countingStartMs: number | null;
+  /**
+   * Si la página ya sabe si hay fiesta en vivo para esta cuenta (live-status respondió, o no hay sesión). Hasta entonces
+   * `liveEvent` es null porque todavía no se preguntó, no porque no haya fiesta: no hay que apagar la Live Activity,
+   * que al abrir la app puede haber arrancado el nativo (RootNativeSession) con los pasos del sensor.
+   */
+  liveStatusResolved: boolean;
   forceStartNative?: () => void;
   simulateSteps?: () => void;
   refreshLiveStatus?: () => Promise<void>;
@@ -89,11 +95,13 @@ const DanceContext = createContext<DanceContextProps>({
   totalSessionSteps: 0,
   isTracking: false,
   countingStartMs: null,
+  liveStatusResolved: false,
 });
 
 export function DanceProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const [liveEvent, setLiveEvent] = useState<LiveEvent | null>(null);
+  const [liveStatusResolved, setLiveStatusResolved] = useState(false);
   const [isAtVenue, setIsAtVenue] = useState(false);
   const [attendanceConfirmed, setAttendanceConfirmed] = useState(false);
   const [countingStart, setCountingStart] = useState<number | null>(null);
@@ -118,8 +126,10 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       setLiveEvent(null);
       setIsAtVenue(false);
       setAttendanceConfirmed(false);
-      // La memoria de "en el lugar" no se borra acá: al abrir la app `user` puede venir null un instante.
-      void stopLiveActivity();
+      // La memoria de "en el lugar" no se borra acá: al abrir la app `user` puede venir null un instante. Por lo mismo,
+      // la Live Activity se apaga solo si ya se sabe que no hay sesión (cerró sesión), no mientras carga.
+      setLiveStatusResolved(!authLoading);
+      if (!authLoading) void stopLiveActivity();
       return;
     }
 
@@ -200,6 +210,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           saveDeparture(null);
           saveArrival(null);
           stopDanceSession();
+          setLiveStatusResolved(true);
           void stopLiveActivity();
           return;
         }
@@ -241,6 +252,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         setIsAtVenue(atVenue);
         setAttendanceConfirmed(Boolean(status?.attendanceConfirmed) || atVenue);
         setCountingStart(countFrom);
+        setLiveStatusResolved(true);
 
         if (atVenue) {
           debugLog("DANCE_CONTEXT: ¡Usuario en la ubicación del evento!", { esperaPermisos: holdSensors });
@@ -266,13 +278,14 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         saveDeparture(null);
         saveArrival(null);
         stopDanceSession();
+        setLiveStatusResolved(true);
         void stopLiveActivity();
       }
     } catch (error) {
       console.error("DANCE_CONTEXT: Error crítico chequeando estado:", error);
       // Preservar el estado anterior en caso de fallo transitorio de red/GPS
     }
-  }, [user, startDanceSession, stopDanceSession, catchUpAndStop, loadLiveStatus]);
+  }, [user, authLoading, startDanceSession, stopDanceSession, catchUpAndStop, loadLiveStatus]);
 
   /**
    * Puesta al día después de la fiesta: si estuviste en una que ya no acepta deltas del conteo en vivo (fin + 2 h 5 min, menos de 7 días), se lee
@@ -436,11 +449,12 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       totalSessionSteps,
       isTracking,
       countingStartMs: countingStart,
+      liveStatusResolved,
       forceStartNative,
       simulateSteps,
       refreshLiveStatus: checkLiveStatus,
     }),
-    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, forceStartNative, simulateSteps, checkLiveStatus],
+    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, liveStatusResolved, forceStartNative, simulateSteps, checkLiveStatus],
   );
 
   return (
