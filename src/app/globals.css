@@ -6,6 +6,11 @@
   100% { transform: scale(1.06); opacity: 0; }
 }
 
+@keyframes finder-sway {
+  0%, 100% { transform: translateX(-18px) rotate(-8deg); }
+  50% { transform: translateX(18px) rotate(8deg); }
+}
+
 @keyframes finder-sweep {
   to { transform: rotate(360deg); }
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { BellRing, ChevronLeft, Compass, Crosshair } from "lucide-react";
+import { BellRing, ChevronLeft, Compass, Crosshair, Smartphone } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Avatar } from "@/components/ui/Avatar";
@@ -314,6 +314,9 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
   const diagnostics = finder.uwbDiagnostics(member);
   const blocker = uwbBlocker(diagnostics);
   const trend = reading.mode === "uwb" && reading.angle === null ? finder.trend(member.userId) : null;
+  // La flecha no aparece porque falta la dirección y la cámara puede darla moviendo el teléfono.
+  const moveToConverge =
+    reading.mode === "uwb" && reading.angle === null && diagnostics.cameraAssistance && !diagnostics.direction && !finder.cameraNeeded && !diagnostics.cameraDisabled;
 
   let help: string | null = null;
   if (!member.live) help = `${displayName(member)} no tiene root abierto. Avisale para que abra esta pantalla.`;
@@ -333,12 +336,25 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
         </span>
       </div>
 
+      {/* UWB conectado sin dirección todavía (iPhone 14+: la cámara tiene que converger): hasta que aparezca la flecha. */}
+      {moveToConverge ? (
+        <div className="flex min-h-[240px] flex-col items-center justify-center gap-5 px-6" role="status">
+          <Smartphone
+            className="size-16 text-accent motion-safe:animate-[finder-sway_1.8s_ease-in-out_infinite]"
+            aria-hidden="true"
+          />
+          <p className="m-0 text-balance font-display text-[30px] font-bold uppercase leading-[1.05] text-accent">
+            {hint && !/de lado a lado/.test(hint) ? hint : "Mové tu teléfono lentamente de lado a lado"}
+          </p>
+        </div>
+      ) : (
       <FinderArrow
         angle={arrowAngle}
         precise={reading.mode === "uwb"}
         heat={heatFor(reading.distance)}
         north={north}
       />
+      )}
 
       <div className="flex flex-col items-center gap-1" aria-live="polite">
         <span className="num-mono text-[44px] font-semibold leading-none">
@@ -352,7 +368,7 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
         )}
       </div>
 
-      {(hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
+      {!moveToConverge && (hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
       {!member.live && <PingButton finder={finder} member={member} />}
       {diagnostics.plugin && <UwbDiagnosticsPanel diagnostics={diagnostics} blocker={blocker} />}
       {finder.cameraNeeded && member.live && (finder.cameraPermission === "prompt" || finder.cameraPermission === "denied") && (
