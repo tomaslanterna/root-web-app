@@ -120,8 +120,13 @@ export interface MouthFrame {
   trackOpacity: number;
   stroke: number;
   lipD: string;
-  /** stroke-dasharray de la pera con pathLength=1: se dibuja desde el centro hacia los costados. */
+  /** stroke-dasharray de la pera con pathLength=1: se dibuja desde el centro hacia los costados (con `lipOffset`). */
   lipDash: string;
+  /**
+   * stroke-dashoffset de la pera: centra el tramo dibujado. No se usa un dash vacío al principio (`0 gap largo 1`)
+   * porque un dash de largo 0 con punta redonda pinta un punto en la punta izquierda.
+   */
+  lipOffset: number;
   /**
    * 0 mientras la pera no empezó a dibujarse. Hace falta porque un trazo de largo 0 con punta redonda igual pinta
    * dos puntitos: mientras se tira solo tiene que verse la raya.
@@ -140,7 +145,8 @@ export function pullFrame(progress: number): MouthFrame {
     trackOpacity: 0.18,
     stroke: 26,
     lipD: lipPath(REST),
-    lipDash: "0 0.5 0 1",
+    lipDash: "0 1",
+    lipOffset: 0,
     lipOpacity: 0,
   };
 }
@@ -156,7 +162,8 @@ export function refreshFrame(t: number): MouthFrame {
     trackOpacity: Number((0.18 * (1 - bend)).toFixed(3)),
     stroke: n(26 + 28 * bend + 3 * b.k),
     lipD: lipPath(b),
-    lipDash: `0 ${((1 - lip) / 2).toFixed(3)} ${lip.toFixed(3)} 1`,
+    lipDash: `${lip.toFixed(3)} 1`,
+    lipOffset: Number((-(1 - lip) / 2).toFixed(3)),
     lipOpacity: lip > 0 ? 1 : 0,
   };
 }
