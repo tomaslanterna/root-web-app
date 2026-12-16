@@ -1,12 +1,12 @@
 "use client";
 
-import { Activity, Download, HeartPulse, Loader2, MapPin } from "lucide-react";
+import { Activity, Bell, Download, HeartPulse, Loader2, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { useAppPermissions } from "@/hooks/useAppPermissions";
 import { openHealthConnectInstall, platform } from "@/lib/nativePermissions";
-import { healthName, pendingPermissions, type AppPermissionKind } from "@/lib/permissionsPrompt";
+import { PARTY_PERMISSIONS, healthName, type AppPermissionKind } from "@/lib/permissionsPrompt";
 
 type SheetPlatform = "ios" | "android";
 
@@ -16,6 +16,13 @@ function rowFor(kind: AppPermissionKind, os: SheetPlatform): { icon: ReactNode; 
       icon: <MapPin className="size-5" aria-hidden="true" />,
       title: "Ubicación",
       body: "Para saber que llegaste a la fiesta y ponerte EN VIVO. Solo mientras usás la app.",
+    };
+  }
+  if (kind === "notifications") {
+    return {
+      icon: <Bell className="size-5" aria-hidden="true" />,
+      title: "Notificaciones",
+      body: "Para avisarte cuando tu crew te busca en la fiesta, te escriben o está por empezar tu evento.",
     };
   }
   if (kind === "motion") {
@@ -43,15 +50,16 @@ function rowFor(kind: AppPermissionKind, os: SheetPlatform): { icon: ReactNode; 
  * `next` es la hoja que sigue: sale cuando esta no hace falta o ya se respondió.
  */
 export function PermissionsPrompt({ next = null }: { next?: ReactNode }) {
-  const { permissions, showPrompt, isChecking, isRequesting, requestPending } = useAppPermissions();
+  const { permissions, sheetKinds, showPrompt, isChecking, isRequesting, requestPending } = useAppPermissions();
   if (isChecking) return null;
   if (!showPrompt || !permissions) return next;
 
   return (
     <PermissionsSheet
       platform={platform() === "android" ? "android" : "ios"}
-      pending={pendingPermissions(permissions)}
-      healthConnectMissing={permissions.health === "install"}
+      pending={sheetKinds}
+      // El aviso de instalar Health Connect va solo la primera vez (con los permisos de la fiesta).
+      healthConnectMissing={permissions.health === "install" && sheetKinds.some((kind) => PARTY_PERMISSIONS.includes(kind))}
       isRequesting={isRequesting}
       onContinue={() => void requestPending(undefined).catch(() => undefined)}
       onInstallHealthConnect={openHealthConnectInstall}
@@ -80,15 +88,16 @@ export function PermissionsSheet({
 }: PermissionsSheetProps) {
   const showInstall = os === "android" && healthConnectMissing;
   const rows = pending.length + (showInstall ? 1 : 0);
+  const forParty = pending.some((kind) => PARTY_PERMISSIONS.includes(kind)) || showInstall;
 
   return (
     <BottomSheet
       isOpen
       dismissible={false}
       onClose={() => undefined}
-      title="Prepará la app para la fiesta"
-      subtitle="Te vamos a pedir estos permisos"
-      initialHeight={rows > 2 ? (showInstall ? 680 : 620) : 500}
+      title={forParty ? "Prepará la app para la fiesta" : "Que no se te pase nada"}
+      subtitle={rows > 1 ? "Te vamos a pedir estos permisos" : "Te vamos a pedir este permiso"}
+      initialHeight={rows > 3 ? 720 : rows > 2 ? (showInstall ? 680 : 620) : 500}
       minHeight={440}
       bodyClassName="flex flex-col gap-4"
     >
@@ -132,8 +141,9 @@ export function PermissionsSheet({
       </ul>
 
       <p className="m-0 text-[13px] leading-relaxed text-ink-3">
-        Podés cambiarlos cuando quieras desde los Ajustes del teléfono. Sin ellos la app funciona igual, pero no cuenta
-        tus pasos en la fiesta.
+        {forParty
+          ? "Podés cambiarlos cuando quieras desde los Ajustes del teléfono. Sin ellos la app funciona igual, pero no cuenta tus pasos en la fiesta."
+          : "Podés cambiarlo cuando quieras desde los Ajustes del teléfono o de root."}
       </p>
 
       <div className="mt-auto flex flex-col gap-2">

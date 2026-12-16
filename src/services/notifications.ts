@@ -334,6 +334,15 @@ export class AndroidPushSession {
   }
 }
 
+/**
+ * La hoja de permisos del primer inicio (PermissionsPrompt) ya obtuvo el permiso del sistema: registra este teléfono
+ * con la sesión abierta, igual que "Activar notificaciones" en Ajustes pero sin volver a preguntar. Queda guardado como
+ * activado, así que al abrir la app se sigue registrando solo (resume).
+ */
+export async function enablePushAfterSystemPermission() {
+  if (currentSession && supportsNativePush()) await currentSession.enable(false);
+}
+
 export async function revokePushForLogout() {
   if (currentSession && supportsNativePush()) await currentSession.revokeForLogout();
 }

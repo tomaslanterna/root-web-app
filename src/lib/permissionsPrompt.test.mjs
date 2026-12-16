@@ -163,3 +163,32 @@ test("el chequeo de permisos es pasivo (JS y nativo iOS)", () => {
     /queryPedometerData|startUpdates|requestMotionPermission/,
   );
 });
+
+test("notificaciones: van al final de la hoja la primera vez", () => {
+  const { sheetPermissions } = load();
+  const state = { location: "prompt", motion: "granted", health: "unavailable", notifications: "prompt" };
+  assert.deepEqual([...sheetPermissions(state, false)], ["location", "notifications"]);
+});
+
+test("notificaciones: a quien ya pasó por la hoja se le muestra una vez más, solo con ellas", () => {
+  const { sheetPermissions, shouldShowPermissionsPrompt, parsePromptedMark, serializePromptedMark, mergePromptedMark } =
+    load();
+  const state = { location: "granted", motion: "prompt", health: "prompt", notifications: "prompt" };
+  // Marca vieja ("done" o JSON sin notificaciones): solo notificaciones, nunca los de la fiesta otra vez.
+  assert.deepEqual([...sheetPermissions(state, parsePromptedMark("done"))], ["notifications"]);
+  assert.deepEqual([...sheetPermissions(state, parsePromptedMark(serializePromptedMark(["location"])))], ["notifications"]);
+  assert.deepEqual([...sheetPermissions(state, true)], ["notifications"]);
+  // Después de pedirlas no vuelve a salir, aunque Android las deje en "prompt" tras un no.
+  const merged = mergePromptedMark(parsePromptedMark("done"), ["notifications"]);
+  assert.deepEqual([...merged], ["location", "motion", "health", "notifications"]);
+  assert.equal(shouldShowPermissionsPrompt(state, parsePromptedMark(serializePromptedMark(merged))), false);
+  // Ya concedidas o sin diálogo (Android 12 o anterior): no sale.
+  assert.equal(shouldShowPermissionsPrompt({ ...state, notifications: "granted" }, true), false);
+});
+
+test("notificaciones: no cuentan para el aviso de la fiesta", () => {
+  const { missingPermissions, permissionsLabel } = load();
+  const state = { location: "granted", motion: "granted", health: "granted", notifications: "denied" };
+  assert.deepEqual([...missingPermissions(state, true)], []);
+  assert.equal(permissionsLabel(["notifications"]), "las notificaciones");
+});

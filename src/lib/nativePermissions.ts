@@ -1,8 +1,10 @@
 import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
+import { PushNotifications } from "@capacitor/push-notifications";
 import { Health } from "@capgo/capacitor-health";
 import { NativePedometer } from "@/hooks/usePedometer";
 import { AndroidLiveActivity } from "@/lib/androidLiveActivity";
+import { enablePushAfterSystemPermission } from "@/services/notifications";
 import {
   HEALTH_CONNECT_PLAY_URL,
   PERMISSIONS_PROMPT_KEY,
@@ -14,6 +16,7 @@ import {
   serializePromptedMark,
   fromMotionAuthStatus,
   holdPartyPermissionRequests,
+  mergePromptedMark,
   type AppPermissionKind,
   type AppPermissionState,
   type AppPermissions,
@@ -74,17 +77,53 @@ async function healthState(): Promise<AppPermissionState> {
   }
 }
 
-const UNAVAILABLE: AppPermissions = { location: "unavailable", motion: "unavailable", health: "unavailable" };
+/** Solo el permiso del sistema: en Android 12 o anterior no hay diálogo y ya figura concedido. */
+async function notificationsState(): Promise<AppPermissionState> {
+  try {
+    if (!Capacitor.isPluginAvailable("PushNotifications")) return "unavailable";
+    return fromCapacitorState((await PushNotifications.checkPermissions()).receive);
+  } catch {
+    return "unavailable";
+  }
+}
+
+const UNAVAILABLE: AppPermissions = {
+  location: "unavailable",
+  motion: "unavailable",
+  health: "unavailable",
+  notifications: "unavailable",
+};
 
 export async function checkAppPermissions(): Promise<AppPermissions> {
   if (!supportsAppPermissions()) return UNAVAILABLE;
-  const [location, motion, health] = await Promise.all([locationState(), motionState(), healthState()]);
-  return { location, motion, health };
+  const [location, motion, health, notifications] = await Promise.all([
+    locationState(),
+    motionState(),
+    healthState(),
+    notificationsState(),
+  ]);
+  return { location, motion, health, notifications };
+}
+
+async function requestNotifications(): Promise<AppPermissionState> {
+  const state = fromCapacitorState((await PushNotifications.requestPermissions()).receive);
+  // Con el permiso dado, registra este teléfono en el backend (lo mismo que "Activar notificaciones" en Ajustes). No
+  // se espera: el registro puede tardar y la hoja sigue con el próximo permiso.
+  if (state === "granted") void enablePushAfterSystemPermission().catch(() => undefined);
+  return state;
+}
+
+function stateOf(kind: AppPermissionKind): Promise<AppPermissionState> {
+  if (kind === "location") return locationState();
+  if (kind === "motion") return motionState();
+  if (kind === "health") return healthState();
+  return notificationsState();
 }
 
 /** Pide uno (muestra el diálogo del sistema si todavía no se respondió) y devuelve el estado nuevo. */
 export async function requestAppPermission(kind: AppPermissionKind): Promise<AppPermissionState> {
   try {
+    if (kind === "notifications") return await requestNotifications();
     if (kind === "location") {
       return fromCapacitorState((await Geolocation.requestPermissions({ permissions: ["location"] })).location);
     }
@@ -97,7 +136,7 @@ export async function requestAppPermission(kind: AppPermissionKind): Promise<App
     }
     return fromHealthAuthorization((await Health.requestAuthorization(STEPS_ONLY)).readAuthorized);
   } catch {
-    return kind === "location" ? locationState() : kind === "motion" ? motionState() : healthState();
+    return stateOf(kind);
   }
 }
 
@@ -127,7 +166,7 @@ export async function openPermissionSettings(kind: AppPermissionKind): Promise<b
   return false;
 }
 
-function readPromptedMark() {
+export function readPromptedMark() {
   try {
     return parsePromptedMark(localStorage.getItem(PERMISSIONS_PROMPT_KEY));
   } catch {
@@ -139,10 +178,10 @@ export function permissionsAlreadyPrompted(): boolean {
   return readPromptedMark().prompted;
 }
 
-/** Guarda que la hoja ya se mostró y qué permisos se pidieron en ella. */
+/** Guarda que la hoja ya se mostró y qué permisos se pidieron en ella (sumados a los de veces anteriores). */
 export function markPermissionsPrompted(requested: AppPermissionKind[]): void {
   try {
-    localStorage.setItem(PERMISSIONS_PROMPT_KEY, serializePromptedMark(requested));
+    localStorage.setItem(PERMISSIONS_PROMPT_KEY, serializePromptedMark(mergePromptedMark(readPromptedMark(), requested)));
   } catch {
     // Sin almacenamiento la hoja puede volver a salir, pero el sistema no repite diálogos ya respondidos.
   }
@@ -157,7 +196,7 @@ let promptSettled = false;
  */
 export async function isPermissionsPromptPending(): Promise<boolean> {
   if (promptSettled || !supportsAppPermissions()) return false;
-  const pending = holdPartyPermissionRequests(await checkAppPermissions(), permissionsAlreadyPrompted(), true);
+  const pending = holdPartyPermissionRequests(await checkAppPermissions(), readPromptedMark(), true);
   if (!pending) promptSettled = true;
   return pending;
 }

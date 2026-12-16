@@ -6,7 +6,7 @@
  * src/lib/nativePermissions.ts.
  */
 
-export type AppPermissionKind = "location" | "motion" | "health";
+export type AppPermissionKind = "location" | "motion" | "health" | "notifications";
 
 /**
  * - granted: concedido (en HealthKit, "ya se le mostró la hoja": Apple no dice si se concedió la lectura).
@@ -21,8 +21,27 @@ export type AppPermissionState = "granted" | "denied" | "prompt" | "install" | "
 
 export type AppPermissions = Record<AppPermissionKind, AppPermissionState>;
 
-/** Orden en que se piden: primero ubicación, después contar pasos y por último salud (pantalla más pesada en Android). */
-export const PERMISSION_ORDER: AppPermissionKind[] = ["location", "motion", "health"];
+/**
+ * Orden en que se piden: primero ubicación, después contar pasos, salud (pantalla más pesada en Android) y por último
+ * las notificaciones (avisos de la crew, chats, recordatorios de la fiesta).
+ */
+export const PERMISSION_ORDER: AppPermissionKind[] = ["location", "motion", "health", "notifications"];
+
+/** Los que hacen falta para contar pasos en la fiesta (el aviso de LiveEventBanner habla solo de estos). */
+export const PARTY_PERMISSIONS: AppPermissionKind[] = ["location", "motion", "health"];
+
+/**
+ * Sumados a la hoja después de que salió por primera vez (dic 2026: notificaciones; antes se activaban solo desde
+ * Ajustes y casi nadie lo hacía, así que no llegaban los avisos). A quien ya pasó por la hoja se le vuelve a mostrar
+ * una sola vez, solo con estos.
+ */
+export const LATER_PROMPT_PERMISSIONS: AppPermissionKind[] = ["notifications"];
+
+/** Si la hoja ya salió en esta instalación y qué permisos se pidieron en ella. */
+export interface PromptedMark {
+  prompted: boolean;
+  requested: AppPermissionKind[];
+}
 
 /**
  * Marca local: la hoja ya se mostró en esta instalación (no por cuenta: los permisos son del teléfono). Si se borra la
@@ -35,9 +54,9 @@ export const PERMISSIONS_PROMPT_KEY = "root_permissions_prompt_v1";
 export const HEALTH_CONNECT_PLAY_URL = "https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata";
 
 /** Lee la marca: si ya se mostró la hoja y qué permisos se pidieron ("done", de la primera versión, cuenta como todos). */
-export function parsePromptedMark(raw: unknown): { prompted: boolean; requested: AppPermissionKind[] } {
+export function parsePromptedMark(raw: unknown): PromptedMark {
   if (typeof raw !== "string" || raw === "") return { prompted: false, requested: [] };
-  if (raw === "done") return { prompted: true, requested: [...PERMISSION_ORDER] };
+  if (raw === "done") return { prompted: true, requested: [...PARTY_PERMISSIONS] };
   try {
     const parsed: unknown = JSON.parse(raw);
     const requested = Array.isArray(parsed) ? PERMISSION_ORDER.filter((kind) => parsed.includes(kind)) : [];
@@ -112,10 +131,32 @@ export function pendingPermissions(permissions: AppPermissions): AppPermissionKi
   return PERMISSION_ORDER.filter((kind) => permissions[kind] === "prompt");
 }
 
-/** La hoja se muestra una sola vez por instalación y solo si falta responder alguno. */
-export function shouldShowPermissionsPrompt(permissions: AppPermissions | null, alreadyPrompted: boolean): boolean {
-  if (alreadyPrompted || !permissions) return false;
-  return pendingPermissions(permissions).length > 0;
+/** `true` (forma vieja) es "ya salió la hoja con los permisos de la fiesta". */
+function toMark(mark: boolean | PromptedMark): PromptedMark {
+  if (typeof mark !== "boolean") return mark;
+  return mark ? { prompted: true, requested: [...PARTY_PERMISSIONS] } : { prompted: false, requested: [] };
+}
+
+/**
+ * Los que pide la hoja: la primera vez, todos los que faltan responder; si ya salió, solo los que se sumaron después
+ * (LATER_PROMPT_PERMISSIONS) y nunca se pidieron en esta instalación.
+ */
+export function sheetPermissions(permissions: AppPermissions | null, mark: boolean | PromptedMark): AppPermissionKind[] {
+  if (!permissions) return [];
+  const { prompted, requested } = toMark(mark);
+  const pending = pendingPermissions(permissions);
+  if (!prompted) return pending;
+  return pending.filter((kind) => LATER_PROMPT_PERMISSIONS.includes(kind) && !requested.includes(kind));
+}
+
+/** La hoja se muestra una sola vez por instalación (más una por cada permiso sumado después) y solo si falta alguno. */
+export function shouldShowPermissionsPrompt(permissions: AppPermissions | null, mark: boolean | PromptedMark): boolean {
+  return sheetPermissions(permissions, mark).length > 0;
+}
+
+/** Marca nueva después de pedir `requested`: se suman a los que ya se habían pedido. */
+export function mergePromptedMark(previous: PromptedMark, requested: AppPermissionKind[]): AppPermissionKind[] {
+  return PERMISSION_ORDER.filter((kind) => previous.requested.includes(kind) || requested.includes(kind));
 }
 
 /**
@@ -127,12 +168,12 @@ export function shouldShowPermissionsPrompt(permissions: AppPermissions | null, 
  */
 export function holdPartyPermissionRequests(
   permissions: AppPermissions | null,
-  alreadyPrompted: boolean,
+  mark: boolean | PromptedMark,
   supported: boolean,
 ): boolean {
   if (!supported) return false;
   if (!permissions) return true;
-  return shouldShowPermissionsPrompt(permissions, alreadyPrompted);
+  return shouldShowPermissionsPrompt(permissions, mark);
 }
 
 /**
@@ -142,7 +183,7 @@ export function holdPartyPermissionRequests(
  */
 export function missingPermissions(permissions: AppPermissions | null, alreadyPrompted: boolean): AppPermissionKind[] {
   if (!permissions) return [];
-  return PERMISSION_ORDER.filter(
+  return PARTY_PERMISSIONS.filter(
     (kind) => permissions[kind] === "denied" || (alreadyPrompted && permissions[kind] === "prompt"),
   );
 }
@@ -151,6 +192,7 @@ const LABELS: Record<AppPermissionKind, string> = {
   location: "la ubicación",
   motion: "la actividad física",
   health: "Salud",
+  notifications: "las notificaciones",
 };
 
 /** Nombre de Salud en cada sistema: Apple Health en iOS, Health Connect (Google) en Android. */
