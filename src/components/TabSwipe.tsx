@@ -28,11 +28,14 @@ export function TabSwipe() {
   };
 
   // Escuchan en <body>: el gesto vale en toda la pantalla salvo filas con scroll horizontal, campos y capas abiertas.
+  // Sin bloquear el scroll (passive): estas son las pantallas que más se scrollean, y el gesto solo navega al soltar.
   const { ref: nextRef } = useHorizontalSwipe(-1, onTab && current < tabs.length - 1, () => go(current + 1, "forward"), undefined, {
     scope: "body",
+    passive: true,
   });
   const { ref: previousRef } = useHorizontalSwipe(1, onTab && current > 0, () => go(current - 1, "back"), undefined, {
     scope: "body",
+    passive: true,
   });
 
   return (

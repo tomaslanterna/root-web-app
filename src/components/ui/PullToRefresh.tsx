@@ -61,6 +61,10 @@ export function PullToRefresh({ onRefresh, children, mouse = true }: PullToRefre
   const layer = () => rootRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null;
   const isAtTop = () => (layer() ? true : window.scrollY <= 0);
 
+  const pullYRef = useRef(0);
+  // Si ya se midió el header y se avisó que empezó el gesto: se hace recién cuando el dedo baja, no en cada toque.
+  const pullStarted = useRef(false);
+
   const handleTouchStart = (e: React.TouchEvent | React.MouseEvent) => {
     // Solo permitir pull si el usuario está hasta arriba del todo
     if (!('touches' in e) && !mouse) return;
@@ -72,9 +76,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true }: PullToRefre
       startY.current = clientY;
       startX.current = 'touches' in e ? e.touches[0].clientX : e.clientX;
       isPulling.current = true;
-      setPullActive(true);
-      const header = findTopHeader(layer() ?? document);
-      setHeaderBottom(header ? header.getBoundingClientRect().bottom : 0);
+      pullStarted.current = false;
     }
   };
 
@@ -83,21 +85,35 @@ export function PullToRefresh({ onRefresh, children, mouse = true }: PullToRefre
     
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
-    if (Math.abs(clientX - startX.current) > 12 && Math.abs(clientX - startX.current) > Math.abs(clientY - startY.current)) { isPulling.current = false; setPullActive(false); setPullY(0); return; }
+    if (Math.abs(clientX - startX.current) > 12 && Math.abs(clientX - startX.current) > Math.abs(clientY - startY.current)) {
+      isPulling.current = false;
+      if (pullStarted.current) { pullYRef.current = 0; setPullActive(false); setPullY(0); }
+      return;
+    }
     currentY.current = clientY;
     
     const diff = currentY.current - startY.current;
 
     // Solo activamos si el movimiento es hacia abajo
     if (diff > 0 && isAtTop()) {
+      if (!pullStarted.current) {
+        pullStarted.current = true;
+        setPullActive(true);
+        const header = findTopHeader(layer() ?? document);
+        setHeaderBottom(header ? header.getBoundingClientRect().bottom : 0);
+      }
       // Aplicar fricción (0.4) para que se sienta natural y topar en 80px
-      setPullY(Math.min(diff * 0.4, 80));
+      pullYRef.current = Math.min(diff * 0.4, 80);
+      setPullY(pullYRef.current);
     }
   };
 
   const handleTouchEnd = async () => {
     if (!isPulling.current) return;
     isPulling.current = false;
+    if (!pullStarted.current) return;
+    pullStarted.current = false;
+    pullYRef.current = 0;
     setPullActive(false);
 
     if (pullY >= 60) {
@@ -115,19 +131,29 @@ export function PullToRefresh({ onRefresh, children, mouse = true }: PullToRefre
     }
   };
 
-  // Add passive listeners for touchmove to prevent default scrolling when pulling
+  // Para frenar el scroll nativo mientras se tira hace falta un touchmove no pasivo en el documento, y con uno así
+  // el navegador espera a JavaScript antes de empezar cualquier scroll. Por eso se escucha solo mientras la pantalla
+  // está arriba de todo (donde puede empezar un pull), o siempre dentro de una capa, que tiene su propio scroll.
   useEffect(() => {
     const preventScroll = (e: TouchEvent) => {
-      if (isPulling.current && pullY > 0) {
-        if (e.cancelable) e.preventDefault();
-      }
+      if (isPulling.current && pullYRef.current > 0 && e.cancelable) e.preventDefault();
     };
-    
-    document.addEventListener('touchmove', preventScroll, { passive: false });
+    const inLayer = !!rootRef.current?.closest('[role="dialog"]');
+    let attached = false;
+    const sync = () => {
+      const want = inLayer || window.scrollY <= 0;
+      if (want === attached) return;
+      attached = want;
+      if (want) document.addEventListener('touchmove', preventScroll, { passive: false });
+      else document.removeEventListener('touchmove', preventScroll);
+    };
+    sync();
+    if (!inLayer) window.addEventListener('scroll', sync, { passive: true });
     return () => {
-      document.removeEventListener('touchmove', preventScroll);
+      window.removeEventListener('scroll', sync);
+      if (attached) document.removeEventListener('touchmove', preventScroll);
     };
-  }, [pullY]);
+  }, []);
 
   // El header que baja con el contenido se corre hacia arriba lo mismo, así queda quieto. Al soltar, la página se
   // vuelve a montar mientras el contenido sigue corrido: el header nuevo se compensa apenas aparece, sin animar,

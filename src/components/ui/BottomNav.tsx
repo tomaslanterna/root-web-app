@@ -232,6 +232,7 @@ export function BottomNav() {
                   <Link
                     key={item.href}
                     href={item.href}
+                    prefetch
                     aria-current={isActive ? "page" : undefined}
                     data-drag-target={isHighlighted && desktopPendingIndex !== null ? "" : undefined}
                     onPointerDown={(event) => {
@@ -327,8 +328,11 @@ export function BottomNav() {
           const Glyph = isHighlighted ? item.IconFill : item.Icon;
 
           return (
+            // Precarga completa (no solo hasta loading.tsx): así cambiar de pestaña, tocando o deslizando, no espera al
+            // servidor. Perfil es una ruta dinámica y sin esto siempre iba a buscarla al tocar.
             <Link
               key={item.label}
+              prefetch
               draggable={false}
               data-drag-target={isHighlighted && (drag || pendingIndex !== null) ? "" : undefined}
               href={item.href}

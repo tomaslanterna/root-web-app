@@ -97,6 +97,13 @@ const nextConfig: NextConfig = {
   // Transiciones entre pantallas con el View Transitions API (ver <ViewTransition> en app/layout.tsx).
   experimental: {
     viewTransition: true,
+    // Reusar por 60 s las pantallas dinámicas ya abiertas (detalle de evento, crew, comunidad) en vez de volver a
+    // pedírselas al servidor. Es seguro porque el servidor no arma nada por usuario: las pantallas traen sus datos
+    // desde el cliente (la sesión vive en localStorage). Las pestañas se precargan enteras (`prefetch` en BottomNav)
+    // y esas usan el tiempo `static` (5 min por defecto).
+    staleTimes: {
+      dynamic: 60,
+    },
   },
   env: {
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,

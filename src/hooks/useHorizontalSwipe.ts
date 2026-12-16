@@ -8,7 +8,10 @@ export function useHorizontalSwipe(direction: -1 | 1, enabled: boolean, onComple
   feedback?: { onProgress: (distance: number) => void; onCancel: () => void },
   // scope: listen on the closest ancestor matching the selector instead of the ref node.
   // edges: accept touches that start on the screen edges (only where no system gesture owns them).
-  { scope, edges = false }: { scope?: string; edges?: boolean } = {}) {
+  // passive: listen to touchmove without blocking scroll. For gestures that only navigate at the end and give no
+  // feedback (the tab swipe on <body>): a non-passive listener there makes every vertical scroll in the app wait
+  // for JavaScript before it starts. The cost is that a horizontal swipe can scroll the page a little vertically.
+  { scope, edges = false, passive = false }: { scope?: string; edges?: boolean; passive?: boolean } = {}) {
   const ref = useRef<HTMLDivElement>(null);
   const callback = useRef(onComplete);
   const feedbackRef = useRef(feedback);
@@ -19,24 +22,31 @@ export function useHorizontalSwipe(direction: -1 | 1, enabled: boolean, onComple
   useEffect(() => {
     const node: HTMLElement | null | undefined = scope ? ref.current?.closest<HTMLElement>(scope) : ref.current;
     if (!node || !enabled) return;
-    let start: { x: number; y: number; locked: boolean } | null = null;
+    let start: { x: number; y: number; locked: boolean; target: Element | null } | null = null;
     let delta = 0;
     let suppressClick = false;
     const reset = () => { start = null; delta = 0; setDistance(0); setDragging(false); };
+    // Lo caro (buscar capas abiertas y filas con scroll horizontal) se mira recién cuando el gesto resulta horizontal,
+    // no en cada toque: así un scroll vertical no paga nada al empezar.
+    const blocked = (from: Element | null) => {
+      if (Array.from(document.querySelectorAll('[aria-modal="true"], [role="dialog"], [data-swipe-block]')).some((dialog) => dialog !== node && !dialog.contains(node))) return true;
+      let target = from;
+      while (target && target !== node) {
+        if (target.scrollWidth > target.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(target).overflowX)) return true;
+        target = target.parentElement;
+      }
+      return false;
+    };
     const begin = (event: TouchEvent) => {
       if (start?.locked) feedbackRef.current?.onCancel();
       suppressClick = false;
       reset();
-      if (event.touches.length !== 1 || Array.from(document.querySelectorAll('[aria-modal="true"], [role="dialog"], [data-swipe-block]')).some((dialog) => dialog !== node && !dialog.contains(node))) return;
-      let target = event.target instanceof Element ? event.target : null;
+      if (event.touches.length !== 1) return;
+      const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('input,textarea,select,button,[contenteditable="true"],[data-no-swipe],[role="slider"]')) return;
-      while (target && target !== node) {
-        if (target.scrollWidth > target.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(target).overflowX)) return;
-        target = target.parentElement;
-      }
       const touch = event.touches[0];
       if (!edges && (touch.clientX < 24 || touch.clientX > window.innerWidth - 24)) return;
-      start = { x: touch.clientX, y: touch.clientY, locked: false };
+      start = { x: touch.clientX, y: touch.clientY, locked: false, target };
     };
     const move = (event: TouchEvent) => {
       if (!start) return;
@@ -47,10 +57,11 @@ export function useHorizontalSwipe(direction: -1 | 1, enabled: boolean, onComple
         const intent = swipeIntent(dx, dy, direction);
         if (intent === "cancel") { reset(); return; }
         if (intent === "pending") return;
+        if (blocked(start.target)) { reset(); return; }
         start.locked = true;
         setDragging(true);
       }
-      if (event.cancelable) event.preventDefault();
+      if (!passive && event.cancelable) event.preventDefault();
       event.stopPropagation();
       delta = Math.min(node.clientWidth, Math.max(0, dx * direction));
       setDistance(delta * direction);
@@ -66,7 +77,7 @@ export function useHorizontalSwipe(direction: -1 | 1, enabled: boolean, onComple
     const cancel = () => { suppressClick = !!start?.locked; reset(); if (suppressClick) feedbackRef.current?.onCancel(); };
     const click = (event: MouseEvent) => { if (suppressClick) { event.preventDefault(); event.stopPropagation(); suppressClick = false; } };
     node.addEventListener("touchstart", begin, { passive: true });
-    node.addEventListener("touchmove", move, { passive: false });
+    node.addEventListener("touchmove", move, { passive });
     node.addEventListener("touchend", end);
     node.addEventListener("touchcancel", cancel);
     node.addEventListener("click", click, true);
@@ -74,6 +85,6 @@ export function useHorizontalSwipe(direction: -1 | 1, enabled: boolean, onComple
       node.removeEventListener("touchstart", begin); node.removeEventListener("touchmove", move);
       node.removeEventListener("touchend", end); node.removeEventListener("touchcancel", cancel); node.removeEventListener("click", click, true);
     };
-  }, [direction, enabled, scope, edges]);
+  }, [direction, enabled, scope, edges, passive]);
   return { ref, distance, dragging };
 }

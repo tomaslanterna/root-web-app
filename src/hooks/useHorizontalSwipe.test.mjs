@@ -15,11 +15,12 @@ function runtime({ direction = -1, enabled = true, blocked = false, carousel = f
   }
   const handlers = new Map(), states = [], effects = [], disposers = [];
   const node = new Element(); node.clientWidth = 400;
-  node.addEventListener = (name, fn) => handlers.set(name, fn);
+  const listenerOptions = new Map();
+  node.addEventListener = (name, fn, opts) => { handlers.set(name, fn); listenerOptions.set(name, opts); };
   node.removeEventListener = (name) => handlers.delete(name);
   const child = new Element(); child.parentElement = node;
   if (carousel) child.scrollWidth = 600;
-  let refNumber = 0, completed = 0, cancelled = 0;
+  let refNumber = 0, completed = 0, cancelled = 0, domChecks = 0;
   const progress = [];
   const react = {
     useRef: value => ({ current: refNumber++ === 0 ? node : value }),
@@ -27,14 +28,14 @@ function runtime({ direction = -1, enabled = true, blocked = false, carousel = f
     useEffect: fn => effects.push(fn),
   };
   const exportsObject = {};
-  vm.runInNewContext(compile("./useHorizontalSwipe.ts"), { exports: exportsObject, require: key => key === "react" ? react : helpers, Element, document: { querySelectorAll: () => ownModal ? [node] : modal ? [new Element()] : [] }, window: { innerWidth: 400 }, getComputedStyle: () => ({ overflowX: carousel ? "auto" : "visible" }) });
+  vm.runInNewContext(compile("./useHorizontalSwipe.ts"), { exports: exportsObject, require: key => key === "react" ? react : helpers, Element, document: { querySelectorAll: () => { domChecks++; return ownModal ? [node] : modal ? [new Element()] : []; } }, window: { innerWidth: 400 }, getComputedStyle: () => ({ overflowX: carousel ? "auto" : "visible" }) });
   exportsObject.useHorizontalSwipe(direction, enabled, () => completed++, {
     onProgress: distance => progress.push(distance), onCancel: () => cancelled++,
   }, options);
   effects.forEach(fn => { const dispose = fn(); if (dispose) disposers.push(dispose); });
   let prevented = false;
   const touch = (name, x, y = 100, count = 1) => handlers.get(name)?.({ target: child, touches: Array.from({ length: count }, () => ({ clientX: x, clientY: y })), cancelable: true, preventDefault: () => { prevented = true; }, stopPropagation() {} });
-  return { touch, handlers, states, progress, get cancelled() { return cancelled; }, get completed() { return completed; }, get prevented() { return prevented; }, dispose: () => disposers.forEach(fn => fn()) };
+  return { touch, handlers, listenerOptions, get domChecks() { return domChecks; }, states, progress, get cancelled() { return cancelled; }, get completed() { return completed; }, get prevented() { return prevented; }, dispose: () => disposers.forEach(fn => fn()) };
 }
 test("horizontal swipe opens only after threshold and suppresses the trailing click", () => {
   const r = runtime(); r.touch("touchstart", 300); r.touch("touchmove", 180); assert.equal(r.prevented, true); r.touch("touchend", 180); assert.equal(r.completed, 1);
@@ -89,4 +90,17 @@ test("back gestures may start on the left edge only when the screen opts in", ()
   const r = runtime({ direction: 1, options: { edges: true } });
   r.touch("touchstart", 4); r.touch("touchmove", 140); r.touch("touchend", 140);
   assert.equal(r.completed, 1);
+});
+test("passive mode never blocks scrolling but still completes the swipe", () => {
+  const r = runtime({ options: { passive: true } });
+  assert.equal(r.listenerOptions.get("touchmove").passive, true);
+  r.touch("touchstart", 300); r.touch("touchmove", 180); r.touch("touchend", 180);
+  assert.equal(r.prevented, false); assert.equal(r.completed, 1);
+  assert.equal(runtime().listenerOptions.get("touchmove").passive, false);
+});
+test("a vertical scroll does not pay for the dialog and carousel lookups", () => {
+  const r = runtime(); r.touch("touchstart", 300); r.touch("touchmove", 295, 200); r.touch("touchend", 295, 200);
+  assert.equal(r.domChecks, 0);
+  const h = runtime(); h.touch("touchstart", 300); h.touch("touchmove", 180);
+  assert.equal(h.domChecks, 1);
 });
