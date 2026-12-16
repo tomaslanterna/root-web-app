@@ -94,6 +94,7 @@ const devImageHosts = isProduction
     ];
 
 const nextConfig: NextConfig = {
+  cacheComponents: true,
   // Transiciones entre pantallas con el View Transitions API (ver <ViewTransition> en app/layout.tsx).
   experimental: {
     viewTransition: true,

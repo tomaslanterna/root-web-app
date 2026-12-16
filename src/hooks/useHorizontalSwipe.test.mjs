@@ -7,11 +7,12 @@ import ts from "typescript";
 const compile = (file) => ts.transpileModule(fs.readFileSync(new URL(file, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
 const helpers = {};
 vm.runInNewContext(compile("../lib/horizontalSwipe.ts"), { exports: helpers });
-function runtime({ direction = -1, enabled = true, blocked = false, carousel = false, modal = false, ownModal = false, options } = {}) {
+function runtime({ direction = -1, enabled = true, blocked = false, carousel = false, modal = false, hiddenModal = false, ownModal = false, options } = {}) {
   class Element {
     constructor() { this.parentElement = null; this.scrollWidth = 100; this.clientWidth = 100; }
     closest() { return blocked ? this : null; }
     contains() { return false; }
+    getClientRects() { return this.hidden ? [] : [{}]; }
   }
   const handlers = new Map(), states = [], effects = [], disposers = [];
   const node = new Element(); node.clientWidth = 400;
@@ -28,7 +29,7 @@ function runtime({ direction = -1, enabled = true, blocked = false, carousel = f
     useEffect: fn => effects.push(fn),
   };
   const exportsObject = {};
-  vm.runInNewContext(compile("./useHorizontalSwipe.ts"), { exports: exportsObject, require: key => key === "react" ? react : helpers, Element, document: { querySelectorAll: () => { domChecks++; return ownModal ? [node] : modal ? [new Element()] : []; } }, window: { innerWidth: 400 }, getComputedStyle: () => ({ overflowX: carousel ? "auto" : "visible" }) });
+  vm.runInNewContext(compile("./useHorizontalSwipe.ts"), { exports: exportsObject, require: key => key === "react" ? react : helpers, Element, document: { querySelectorAll: () => { domChecks++; if (hiddenModal) { const layer = new Element(); layer.hidden = true; return [layer]; } return ownModal ? [node] : modal ? [new Element()] : []; } }, window: { innerWidth: 400 }, getComputedStyle: () => ({ overflowX: carousel ? "auto" : "visible" }) });
   exportsObject.useHorizontalSwipe(direction, enabled, () => completed++, {
     onProgress: distance => progress.push(distance), onCancel: () => cancelled++,
   }, options);
@@ -103,4 +104,8 @@ test("a vertical scroll does not pay for the dialog and carousel lookups", () =>
   assert.equal(r.domChecks, 0);
   const h = runtime(); h.touch("touchstart", 300); h.touch("touchmove", 180);
   assert.equal(h.domChecks, 1);
+});
+test("a dialog left in a hidden (preserved) screen does not block the swipe", () => {
+  const r = runtime({ hiddenModal: true }); r.touch("touchstart", 300); r.touch("touchmove", 180); r.touch("touchend", 180);
+  assert.equal(r.completed, 1);
 });

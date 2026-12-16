@@ -3,6 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { swipeIntent, swipeThreshold } from "@/lib/horizontalSwipe";
 
+/** false si el elemento está oculto (display: none propio o de un ancestro, como una pantalla guardada por Activity). */
+function isShown(el: HTMLElement) {
+  if (typeof el.checkVisibility === "function") return el.checkVisibility();
+  return el.getClientRects().length > 0;
+}
+
 // Scoped to the owning screen, never a document-level gesture handler.
 export function useHorizontalSwipe(direction: -1 | 1, enabled: boolean, onComplete: () => void,
   feedback?: { onProgress: (distance: number) => void; onCancel: () => void },
@@ -29,7 +35,9 @@ export function useHorizontalSwipe(direction: -1 | 1, enabled: boolean, onComple
     // Lo caro (buscar capas abiertas y filas con scroll horizontal) se mira recién cuando el gesto resulta horizontal,
     // no en cada toque: así un scroll vertical no paga nada al empezar.
     const blocked = (from: Element | null) => {
-      if (Array.from(document.querySelectorAll('[aria-modal="true"], [role="dialog"], [data-swipe-block]')).some((dialog) => dialog !== node && !dialog.contains(node))) return true;
+      // Solo capas visibles: las pantallas que se dejaron atrás siguen en el DOM ocultas (cacheComponents las guarda con
+      // <Activity>), y una capa suya no tiene que frenar el gesto en la pantalla de ahora.
+      if (Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"], [role="dialog"], [data-swipe-block]')).some((dialog) => dialog !== node && !dialog.contains(node) && isShown(dialog))) return true;
       let target = from;
       while (target && target !== node) {
         if (target.scrollWidth > target.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(target).overflowX)) return true;
