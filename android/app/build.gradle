@@ -1,5 +1,26 @@
 apply plugin: 'com.android.application'
 
+// Lo que le falta a un build release para Play Store. Debug compila igual; cualquier tarea *Release falla con la lista.
+def releaseProblems = []
+
+// Firma del release con la clave de subida de Play Store. android/keystore.properties y el .jks no van a git
+// (ver keystore.properties.example). Play App Signing firma la versión final: esta clave solo identifica las subidas.
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+def releaseStorePath = keystoreProperties.getProperty('storeFile')?.trim()?.replaceFirst('^~', System.getProperty('user.home'))
+def releaseStoreFile = releaseStorePath ? rootProject.file(releaseStorePath) : null
+def hasReleaseSigning = releaseStoreFile?.exists() && ['storePassword', 'keyAlias', 'keyPassword'].every { keystoreProperties.getProperty(it) }
+if (!keystorePropertiesFile.exists()) {
+    releaseProblems << "falta android/keystore.properties (copiá android/keystore.properties.example y completalo)"
+} else if (!releaseStoreFile?.exists()) {
+    releaseProblems << "no existe la clave de subida que indica storeFile en android/keystore.properties (${releaseStorePath ?: 'vacío'})"
+} else if (!hasReleaseSigning) {
+    releaseProblems << "android/keystore.properties necesita storePassword, keyAlias y keyPassword"
+}
+
 android {
     namespace = "com.emnetwork.root"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +37,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile releaseStoreFile
+                storePassword keystoreProperties.getProperty('storePassword')
+                keyAlias keystoreProperties.getProperty('keyAlias')
+                keyPassword keystoreProperties.getProperty('keyPassword')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -45,11 +79,19 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
+// Firebase (push en Android) sale de google-services.json, que no está en git: se baja de la consola de Firebase
+// (app Android com.emnetwork.root, mismo proyecto que usa el backend). Sin él Firebase no arranca: la app no se cae
+// (la página consulta RootPushPlugin antes de registrar), pero no hay push. Un build release sin el archivo falla (releaseProblems).
+def servicesJSON = file('google-services.json')
+if (servicesJSON.exists() && servicesJSON.text.trim()) {
+    apply plugin: 'com.google.gms.google-services'
+} else {
+    logger.warn("\nATENCIÓN: falta android/app/google-services.json. Este build no tiene notificaciones push en Android.\n")
+    releaseProblems << "falta android/app/google-services.json: sin Firebase no hay push (bajalo de la consola de Firebase, app Android com.emnetwork.root)"
+}
+
+gradle.taskGraph.whenReady { graph ->
+    if (releaseProblems && graph.allTasks.any { it.project == project && it.name.toLowerCase().contains('release') }) {
+        throw new GradleException("No se puede armar el release para Play Store:\n- " + releaseProblems.join("\n- "))
     }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }

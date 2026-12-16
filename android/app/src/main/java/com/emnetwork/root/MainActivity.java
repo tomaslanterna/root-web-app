@@ -3,6 +3,7 @@ package com.emnetwork.root;
 import android.os.Bundle;
 import android.webkit.WebView;
 import com.emnetwork.root.live.RootLiveActivityPlugin;
+import com.emnetwork.root.push.RootPushPlugin;
 import com.emnetwork.root.session.RootNativeLiveStatus;
 import com.emnetwork.root.session.RootSessionPlugin;
 import com.getcapacitor.BridgeActivity;
@@ -13,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         // Los plugins locales se registran antes de super.onCreate.
         registerPlugin(RootLiveActivityPlugin.class);
         registerPlugin(RootSessionPlugin.class);
+        registerPlugin(RootPushPlugin.class);
         super.onCreate(savedInstanceState);
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();

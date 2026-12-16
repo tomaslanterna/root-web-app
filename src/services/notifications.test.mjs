@@ -14,15 +14,15 @@ function loadLib(name) {
 const pushRegistration = loadLib("pushRegistration");
 const followRequestCount = loadLib("followRequestCount");
 
-function runtime({ platform = "android", android, configured = true, permission = "granted", put, remove, unregister, storage = new Map(), userId = "user-a", token = "abcdefghijklmnopqrstuvwxyz" } = {}) {
+function runtime({ platform = "android", android, firebase = true, rootPush = true, configured = true, permission = "granted", put, remove, unregister, storage = new Map(), userId = "user-a", token = "abcdefghijklmnopqrstuvwxyz" } = {}) {
   const resolvedPlatform = android === false ? "web" : platform;
-  const listeners = new Map(), calls = [], states = [], paths = [], gets = [];
+  const listeners = new Map(), calls = [], states = [], paths = [], gets = [], firebaseChecks = [];
   const push = {
     addListener: async (key, fn) => { listeners.set(key, fn); return { remove: async () => listeners.delete(key) }; },
     checkPermissions: async () => ({ receive: permission }),
     requestPermissions: async () => { calls.push(["permission"]); return { receive: "granted" }; },
     createChannel: async (channel) => calls.push(["channel", channel]),
-    register: async () => queueMicrotask(() => listeners.get("registration")?.({ value: token })),
+    register: async () => { calls.push(["register"]); queueMicrotask(() => listeners.get("registration")?.({ value: token })); },
     unregister: async () => { calls.push(["unregister"]); await unregister?.(); },
     removeAllDeliveredNotifications: async () => calls.push(["clear"]),
   };
@@ -36,12 +36,16 @@ function runtime({ platform = "android", android, configured = true, permission 
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
   vm.runInNewContext(compiled, {
     exports: exportsObject,
-    require: key => key === "@capacitor/core" ? { Capacitor: { isNativePlatform: () => resolvedPlatform !== "web", getPlatform: () => resolvedPlatform, isPluginAvailable: () => resolvedPlatform !== "web" } } : key === "@capacitor/push-notifications" ? { PushNotifications: push } : key === "@/lib/pushRegistration" ? pushRegistration : key === "@/lib/followRequestCount" ? followRequestCount : { api },
+    require: key => key === "@capacitor/core" ? {
+      Capacitor: { isNativePlatform: () => resolvedPlatform !== "web", getPlatform: () => resolvedPlatform, isPluginAvailable: name => resolvedPlatform !== "web" && (name !== "RootPush" || rootPush) },
+      // RootPush (android/.../push/RootPushPlugin.java): dice si Firebase arrancó en el build de Android.
+      registerPlugin: () => ({ status: async () => { firebaseChecks.push(firebase); return { firebase }; } }),
+    } : key === "@capacitor/push-notifications" ? { PushNotifications: push } : key === "@/lib/pushRegistration" ? pushRegistration : key === "@/lib/followRequestCount" ? followRequestCount : { api },
     crypto: webcrypto, Uint8Array, setTimeout, clearTimeout,
     localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
   });
   const session = new exportsObject.AndroidPushSession(`jwt-${userId}`, userId, (state, error) => states.push([state, error]), path => paths.push(path));
-  return { session, listeners, calls, states, paths, storage, gets, ...exportsObject };
+  return { session, listeners, calls, states, paths, storage, gets, firebaseChecks, ...exportsObject };
 }
 
 test("Android opt-in requests permission, creates channel and registers JWT-bound installation", async () => {
@@ -218,6 +222,40 @@ test("unauthenticated startup clears native push without repeated revocation aft
   assert.equal(r.calls.filter(call => call[0] === "unregister").length, 1);
 });
 
+test("Android build without Firebase explains instead of calling register, which would crash the app", async () => {
+  for (const options of [{ firebase: false }, { rootPush: false }]) {
+    const r = runtime({ ...options, permission: "prompt" });
+    await assert.rejects(r.session.enable(), /todavía no están disponibles/);
+    assert.equal(r.states.at(-1)[0], "error");
+    // Ni permiso, ni canal, ni register, ni GET /v1/push/status.
+    assert.deepEqual(r.calls, []);
+    assert.equal(r.gets.length, 0);
+    await r.session.dispose();
+  }
+});
+
+test("Android without Firebase never calls unregister on disable, logout or unauthenticated startup", async () => {
+  const storage = new Map([["root_push_installation", "48a09314-cedb-410b-a243-e45e688fb47e"], ["root_push_native_registered", "true"]]);
+  const r = runtime({ firebase: false, storage, remove: () => { throw new Error("offline"); } });
+  await r.session.disable().catch(() => undefined);
+  // Sin Firebase nunca hubo token FCM: el logout no falla aunque el DELETE no llegue.
+  await r.revokePushForLogout();
+  await r.clearUnownedNativePush();
+  assert.equal(r.calls.filter(call => call[0] === "unregister").length, 0);
+});
+
+test("iOS and Android with Firebase register as before; iOS never asks RootPush", async () => {
+  const android = runtime();
+  await android.session.enable();
+  assert.ok(android.calls.some(call => call[0] === "register"));
+  await android.session.dispose();
+  const ios = runtime({ platform: "ios", firebase: false });
+  await ios.session.enable();
+  assert.ok(ios.calls.some(call => call[0] === "register"));
+  assert.equal(ios.firebaseChecks.length, 0);
+  await ios.session.dispose();
+});
+
 const puts = r => r.calls.filter(call => call[0] === "put").length;
 
 test("cold start with the same token and account skips status GET and device PUT", async () => {
@@ -328,7 +366,7 @@ test("pending follow request count comes from the notifications summary and tole
   const api = { get: async (...args) => { gets.push(args); return { data: counts.shift() }; } };
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, {
     exports: exported,
-    require: key => key === "@capacitor/core" ? { Capacitor: { isNativePlatform: () => false, getPlatform: () => "web", isPluginAvailable: () => false } } : key === "@capacitor/push-notifications" ? { PushNotifications: {} } : key === "@/lib/pushRegistration" ? pushRegistration : key === "@/lib/followRequestCount" ? followRequestCount : { api },
+    require: key => key === "@capacitor/core" ? { Capacitor: { isNativePlatform: () => false, getPlatform: () => "web", isPluginAvailable: () => false }, registerPlugin: () => ({}) } : key === "@capacitor/push-notifications" ? { PushNotifications: {} } : key === "@/lib/pushRegistration" ? pushRegistration : key === "@/lib/followRequestCount" ? followRequestCount : { api },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, crypto: webcrypto, Promise, Error, JSON, Date, Number, Array, Uint8Array, setTimeout, clearTimeout, queueMicrotask,
   });
   assert.equal(await exported.getPendingFollowRequestCount(), 4);
