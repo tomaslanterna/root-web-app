@@ -78,6 +78,11 @@ export default function RootLayout({
         <CapacitorSetup />
         <ContentProtection />
         <ToastHost />
+        {/* Con cacheComponents, leer la ruta (usePathname) en una pantalla con parámetros (/events/[id]) se sabe recién
+            al pedirla. Varios providers y la barra la leen, así que van dentro de un Suspense: en esas rutas el HTML
+            inicial es solo el splash y la app se arma en el cliente (como ya pasaba, todos los datos son del cliente);
+            las rutas sin parámetros (/events, /communities, /match) siguen saliendo prerenderizadas enteras. */}
+        <React.Suspense fallback={null}>
         <GoogleOAuthProvider clientId={process.env.GOOGLE_CLIENT_ID || ""} locale="es">
           <ThemeProvider>
             <AuthProvider>
@@ -118,6 +123,7 @@ export default function RootLayout({
             </AuthProvider>
           </ThemeProvider>
         </GoogleOAuthProvider>
+        </React.Suspense>
         {/* Vercel Web Analytics: solo page views (manda el pathname, sin query ni hash). El script sale de
             /_vercel/insights/ (mismo origen, ya permitido por la CSP) y el service worker no lo toca. */}
         <Analytics />

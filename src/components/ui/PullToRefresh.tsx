@@ -8,6 +8,8 @@ interface PullToRefreshProps {
   children: React.ReactNode;
   /** Permite arrastrar con el mouse (desktop). Fuera del home se apaga para no pelear con selecciones y sliders. */
   mouse?: boolean;
+  /** Apagado: no reacciona a gestos ni escucha nada, pero deja la misma estructura (ver GlobalPullToRefresh). */
+  disabled?: boolean;
 }
 
 /** true si el toque empezó dentro de algo que ya tiene scroll propio hacia abajo (chat, modal, lista interna). */
@@ -43,7 +45,7 @@ function translateY(el: Element | null) {
   return transform && transform !== "none" ? new DOMMatrixReadOnly(transform).m42 : 0;
 }
 
-export function PullToRefresh({ onRefresh, children, mouse = true }: PullToRefreshProps) {
+export function PullToRefresh({ onRefresh, children, mouse = true, disabled = false }: PullToRefreshProps) {
   const [pullY, setPullY] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [pullActive, setPullActive] = useState(false);
@@ -67,6 +69,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true }: PullToRefre
 
   const handleTouchStart = (e: React.TouchEvent | React.MouseEvent) => {
     // Solo permitir pull si el usuario está hasta arriba del todo
+    if (disabled) return;
     if (!('touches' in e) && !mouse) return;
     // Un toque dentro de una capa (dialog) le toca al pull to refresh de esa capa, no al de la pantalla de abajo.
     const dialog = e.target instanceof Element ? e.target.closest('[role="dialog"]') : null;
@@ -135,6 +138,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true }: PullToRefre
   // el navegador espera a JavaScript antes de empezar cualquier scroll. Por eso se escucha solo mientras la pantalla
   // está arriba de todo (donde puede empezar un pull), o siempre dentro de una capa, que tiene su propio scroll.
   useEffect(() => {
+    if (disabled) return;
     const preventScroll = (e: TouchEvent) => {
       if (isPulling.current && pullYRef.current > 0 && e.cancelable) e.preventDefault();
     };
@@ -153,7 +157,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true }: PullToRefre
       window.removeEventListener('scroll', sync);
       if (attached) document.removeEventListener('touchmove', preventScroll);
     };
-  }, []);
+  }, [disabled]);
 
   // El header que baja con el contenido se corre hacia arriba lo mismo, así queda quieto. Al soltar, la página se
   // vuelve a montar mientras el contenido sigue corrido: el header nuevo se compensa apenas aparece, sin animar,

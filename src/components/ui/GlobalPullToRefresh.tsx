@@ -40,10 +40,13 @@ export function GlobalPullToRefresh({ children }: { children: React.ReactNode })
     await new Promise((resolve) => setTimeout(resolve, MIN_REFRESH_MS));
   }, [router]);
 
-  if (EXCLUDED.some((pattern) => pattern.test(pathname))) return <>{children}</>;
+  // Siempre el mismo árbol, apagado en las pantallas excluidas: si acá se devolviera otra cosa (antes, `<>{children}</>`),
+  // React desmontaría y volvería a montar todas las pantallas al pasar de Eventos a otra pestaña, y se perderían las
+  // que cacheComponents guarda ocultas para volver al instante.
+  const disabled = EXCLUDED.some((pattern) => pattern.test(pathname));
 
   return (
-    <PullToRefresh onRefresh={refresh} mouse={false}>
+    <PullToRefresh onRefresh={refresh} mouse={false} disabled={disabled}>
       <React.Fragment key={generation}>{children}</React.Fragment>
     </PullToRefresh>
   );
