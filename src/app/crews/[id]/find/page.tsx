@@ -20,9 +20,11 @@ import {
   formatAgo,
   formatDistance,
   proximityLabel,
+  uwbBlocker,
   screenAngle,
   withinGpsError,
   type FinderReading,
+  type UwbDiagnostics,
 } from "@/lib/crewFinder";
 import { cn } from "@/lib/utils";
 import type { CrewFinderMember } from "@/types/crewFinder";
@@ -220,7 +222,7 @@ function MemberRow({
 }) {
   const located = !!reading && reading.distance !== null;
   const status = located
-    ? `${formatDistance(reading!.distance!)}${reading!.mode === "uwb" ? " · exacto" : ""} · ${member.lastSeenAt ? formatAgo(Date.parse(member.lastSeenAt), finder.now) : ""}`
+    ? `${withinGpsError(reading!) ? `a menos de ${formatDistance(reading!.uncertainty!)}` : `a ${formatDistance(reading!.distance!)}`}${reading!.mode === "uwb" ? " · exacto" : ""} · ${member.lastSeenAt ? formatAgo(Date.parse(member.lastSeenAt), finder.now) : ""}`
     : member.sharing
       ? "Comparte, sin señal de GPS todavía"
       : member.autoShare
@@ -282,8 +284,14 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
   else if (reading.mode === "gps") mode = `GPS, ±${Math.round(reading.uncertainty ?? 0)} m`;
   else mode = member.sharing ? "Esperando su ubicación" : "No está compartiendo";
 
+  const diagnostics = finder.uwbDiagnostics(member);
+  const blocker = uwbBlocker(diagnostics);
+  const trend = reading.mode === "uwb" && reading.angle === null ? finder.trend(member.userId) : null;
+
   let help: string | null = null;
   if (!member.live) help = `${displayName(member)} no tiene root abierto. Avisale para que abra esta pantalla.`;
+  else if (closeByGps && reading.mode !== "uwb" && diagnostics.supported)
+    help = `Están a menos de ${Math.round(reading.uncertainty ?? 0)} m y el GPS ya no sirve. ${blocker ?? "Conectando la flecha exacta…"}`;
   else if (uwb === "denied") help = "Para la flecha exacta, permití \"Interacción con dispositivos cercanos\" para root en Ajustes.";
   else if (northUp) help = "Sin brújula: la flecha marca el rumbo respecto del norte (la N). Girá hasta que la N apunte al norte.";
   else if (closeByGps) help = "Están tan cerca que el GPS no los distingue. Acérquense con root abierto: con iPhone la flecha pasa a ser exacta.";
@@ -309,7 +317,9 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
         <span className="num-mono text-[44px] font-semibold leading-none">
           {reading.distance === null ? "—" : closeByGps ? `< ${Math.round(reading.uncertainty ?? 0)} m` : formatDistance(reading.distance)}
         </span>
-        <span className="text-[15px] text-ink-2">{proximityLabel(reading.distance)}</span>
+        <span className="text-[15px] text-ink-2">
+          {trend === "closer" ? "Más cerca: seguí así" : trend === "farther" ? "Te estás alejando: probá para otro lado" : proximityLabel(reading.distance)}
+        </span>
         {member.location && reading.mode === "gps" && (
           <span className="text-[12px] text-ink-3">Su ubicación: {formatAgo(Date.parse(member.location.at), finder.now)}</span>
         )}
@@ -317,7 +327,37 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
 
       {(hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
       {!member.live && <PingButton finder={finder} member={member} />}
+      {diagnostics.plugin && <UwbDiagnosticsPanel diagnostics={diagnostics} blocker={blocker} />}
     </section>
+  );
+}
+
+/** Para las pruebas: en qué paso está la conexión UWB con este amigo. */
+function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiagnostics; blocker: string | null }) {
+  const rows: [string, string][] = [
+    ["Este iPhone", d.supported ? `UWB sí · dirección ${d.direction ? "sí" : d.cameraAssistance ? "con cámara" : "no"}` : "sin UWB"],
+    ["Permiso cercanos", d.permissionDenied ? "negado" : "ok"],
+    ["Amigo con la pantalla abierta", d.friendLive ? "sí" : "no"],
+    ["Mi token enviado", d.myTokenSent ? "sí" : "no"],
+    ["Token del amigo", d.friendToken ? "sí" : "no"],
+    ["Sesión", d.started ? d.nativeState ?? "corriendo" : "sin arrancar"],
+    ["Última lectura", d.lastReadingMs === null ? "nunca" : `hace ${(d.lastReadingMs / 1000).toFixed(1)} s`],
+    ["Dirección", d.hasDirection ? "sí" : d.convergence?.length ? `no (${d.convergence.join(", ")})` : "no"],
+  ];
+  if (d.error) rows.push(["Error", d.error]);
+  return (
+    <details className="w-full max-w-sm rounded-card border border-line bg-surface p-3 text-left text-[12px] text-ink-2">
+      <summary className="cursor-pointer select-none font-semibold text-ink">Diagnóstico UWB</summary>
+      {blocker && <p className="mb-0 mt-2 text-ink">{blocker}</p>}
+      <dl className="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-ink-3">{label}</dt>
+            <dd className="m-0 num-mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 

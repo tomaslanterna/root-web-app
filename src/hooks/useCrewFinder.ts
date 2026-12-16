@@ -11,7 +11,17 @@ import { haptic } from "@/lib/haptics";
 import { useAuth } from "@/context/AuthContext";
 import { AUTO_SHARE_CHANGED } from "@/hooks/useCrewFinderAutoShare";
 import { rememberAutoShare } from "@/lib/crewFinderAutoShare";
-import { finderReading, smoothAngle, type FinderFix, type FinderReading, type UwbReading } from "@/lib/crewFinder";
+import {
+  TREND_SAMPLES,
+  distanceTrend,
+  finderReading,
+  smoothAngle,
+  type DistanceSample,
+  type FinderFix,
+  type FinderReading,
+  type UwbDiagnostics,
+  type UwbReading,
+} from "@/lib/crewFinder";
 import {
   RootFinder,
   finderCapabilities,
@@ -36,6 +46,12 @@ export const FINDER_POLL_MS = 4000;
 const FIX_MAX_AGE_MS = 30_000;
 const CONSENT_KEY = "root.crewFinder.consent";
 const PING_COOLDOWN_MS = 3 * 60_000;
+/**
+ * Mientras buscás a alguien y UWB todavía no conectó, el PUT va cada 1,5 s (el intercambio de tokens necesita dos o
+ * tres idas y vueltas). Solo el primer minuto después de elegir a quién buscar: una persona, una crew, un rato.
+ */
+const FINDER_FAST_POLL_MS = 1500;
+const FINDER_FAST_WINDOW_MS = 60_000;
 
 export type LocationPermission = "unknown" | "granted" | "denied";
 
@@ -103,6 +119,10 @@ export interface CrewFinderView {
   readingFor: (member: CrewFinderMember) => FinderReading;
   uwbStatus: (userId: string) => "off" | "waiting" | "running" | "denied";
   convergence: (userId: string) => string[] | null;
+  /** UWB con distancia y sin dirección: si te estás acercando o alejando. */
+  trend: (userId: string) => "closer" | "farther" | "steady" | null;
+  /** Estado de cada paso de la conexión UWB con ese amigo (para el diagnóstico en pantalla). */
+  uwbDiagnostics: (member: CrewFinderMember) => UwbDiagnostics;
   ping: (userId: string) => Promise<void>;
   pingedRecently: (userId: string) => boolean;
   now: number;
@@ -124,6 +144,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const [convergences, setConvergences] = useState<Record<string, string[] | null>>({});
   const [uwbDenied, setUwbDenied] = useState(false);
   const [pings, setPings] = useState<Record<string, number>>({});
+  const [preparedPeers, setPreparedPeers] = useState<Record<string, boolean>>({});
+  const [startedPeers, setStartedPeers] = useState<Record<string, boolean>>({});
+  const [nativeErrors, setNativeErrors] = useState<Record<string, string>>({});
+  const [samples, setSamples] = useState<Record<string, DistanceSample[]>>({});
   const [now, setNow] = useState(() => Date.now());
 
   const myFixRef = useRef<MyFix | null>(null);
@@ -132,6 +156,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const preparingRef = useRef<Set<string>>(new Set());
   const pollRef = useRef<(() => void) | null>(null);
   const lastBuzzRef = useRef<Map<string, number>>(new Map());
+  const fastUntilRef = useRef(0);
+  const lastUwbAtRef = useRef<Map<string, number>>(new Map());
 
   const { mutate: shareMutate } = useMutation(
     (input: Parameters<typeof crewFinderApi.share>[1]) => crewFinderApi.share(crewId, input),
@@ -271,10 +297,22 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     const preparing = preparingRef.current;
     const handles: Promise<{ remove: () => Promise<void> }>[] = [
       RootFinder.addListener("finderUpdate", (e) => {
-        setUwb((prev) => ({ ...prev, [e.peerId]: { ...e, at: Date.now() } }));
+        const at = Date.now();
+        lastUwbAtRef.current.set(e.peerId, at);
+        setUwb((prev) => ({ ...prev, [e.peerId]: { ...e, at } }));
+        if (typeof e.distance === "number" && Number.isFinite(e.distance)) {
+          const sample = { distance: e.distance, at };
+          setSamples((prev) => ({ ...prev, [e.peerId]: [...(prev[e.peerId] ?? []), sample].slice(-TREND_SAMPLES) }));
+        }
       }),
       RootFinder.addListener("finderState", (e) => {
         setNativeStates((prev) => ({ ...prev, [e.peerId]: e.state }));
+        if (e.state === "invalidated") {
+          setNativeErrors((prev) => ({ ...prev, [e.peerId]: e.message || e.reason || "error" }));
+          setPreparedPeers((prev) => ({ ...prev, [e.peerId]: false }));
+        }
+        if (e.state === "running") setNativeErrors((prev) => ({ ...prev, [e.peerId]: "" }));
+        if (e.state === "peerEnded" || e.state === "invalidated") setStartedPeers((prev) => ({ ...prev, [e.peerId]: false }));
         if (e.state === "peerEnded" || e.state === "invalidated") {
           // El token de cualquiera de los dos ya no sirve: se arma una sesión nueva con el próximo pedido.
           startedRef.current.delete(e.peerId);
@@ -294,6 +332,13 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       preparing.clear();
     };
   }, [active]);
+
+  const targetIdRef = useRef(targetId);
+  useEffect(() => {
+    targetIdRef.current = targetId;
+    fastUntilRef.current = targetId ? Date.now() + FINDER_FAST_WINDOW_MS : 0;
+    if (targetId) pollRef.current?.();
+  }, [targetId]);
 
   const wantsCamera = useCallback(
     (peerId: string) => !!capabilities?.cameraAssistance && !capabilities.direction && peerId === targetId,
@@ -315,6 +360,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         try {
           const { token } = await RootFinder.prepare({ peerId });
           tokensRef.current.set(peerId, token);
+          setPreparedPeers((prev) => ({ ...prev, [peerId]: true }));
           prepared = true;
         } catch {
           // Sin UWB o sin permiso: queda el GPS.
@@ -331,8 +377,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         try {
           await RootFinder.start({ peerId: member.userId, token, cameraAssistance: camera });
           startedRef.current.set(member.userId, key);
-        } catch {
+          setStartedPeers((prev) => ({ ...prev, [member.userId]: true }));
+        } catch (err) {
           startedRef.current.delete(member.userId);
+          setNativeErrors((prev) => ({ ...prev, [member.userId]: err instanceof Error ? err.message : "no arrancó" }));
         }
       }
       // Quien cerró la pantalla y no es a quien buscás: se libera su sesión.
@@ -340,6 +388,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (wanted.has(peerId)) continue;
         tokensRef.current.delete(peerId);
         startedRef.current.delete(peerId);
+        setPreparedPeers((prev) => ({ ...prev, [peerId]: false }));
+        setStartedPeers((prev) => ({ ...prev, [peerId]: false }));
         void RootFinder.stop({ peerId }).catch(() => undefined);
       }
       // El otro necesita tu token cuanto antes: no se espera al próximo ciclo.
@@ -385,10 +435,16 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
             again = false;
             timer = setTimeout(() => void tick(), 300);
           } else {
-            timer = setTimeout(() => void tick(), FINDER_POLL_MS);
+            timer = setTimeout(() => void tick(), nextPollDelay());
           }
         }
       }
+    };
+    const nextPollDelay = () => {
+      const target = targetIdRef.current;
+      if (!target || Date.now() > fastUntilRef.current || !rootFinderAvailable()) return FINDER_POLL_MS;
+      const lastUwb = lastUwbAtRef.current.get(target) ?? 0;
+      return Date.now() - lastUwb < 3000 ? FINDER_POLL_MS : FINDER_FAST_POLL_MS;
     };
     pollRef.current = () => void tick();
     void tick();
@@ -437,6 +493,31 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
 
   const convergence = useCallback((userId: string) => convergences[userId] ?? null, [convergences]);
 
+  const trend = useCallback((userId: string) => distanceTrend(samples[userId] ?? [], now), [now, samples]);
+
+  const uwbDiagnostics = useCallback(
+    (member: CrewFinderMember): UwbDiagnostics => {
+      const reading = uwb[member.userId];
+      return {
+        plugin: rootFinderAvailable(),
+        supported: !!capabilities?.supported,
+        direction: !!capabilities?.direction,
+        cameraAssistance: !!capabilities?.cameraAssistance,
+        permissionDenied: uwbDenied,
+        friendLive: member.live,
+        myTokenSent: !!preparedPeers[member.userId],
+        friendToken: !!member.uwbToken,
+        started: !!startedPeers[member.userId],
+        nativeState: nativeStates[member.userId] ?? null,
+        lastReadingMs: reading ? Math.max(0, now - reading.at) : null,
+        hasDirection: !!reading && (typeof reading.azimuth === "number" || typeof reading.horizontalAngle === "number"),
+        convergence: convergences[member.userId] ?? null,
+        error: nativeErrors[member.userId] || null,
+      };
+    },
+    [capabilities, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied],
+  );
+
   const ping = useCallback(
     async (userId: string) => {
       setPings((prev) => ({ ...prev, [userId]: Date.now() }));
@@ -475,10 +556,12 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       readingFor,
       uwbStatus,
       convergence,
+      trend,
+      uwbDiagnostics,
       ping,
       pingedRecently,
       now,
     }),
-    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, ping, pingedRecently, now],
+    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, trend, uwbDiagnostics, ping, pingedRecently, now],
   );
 }

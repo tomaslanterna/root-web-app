@@ -179,3 +179,75 @@ export function convergenceHint(reasons: string[]): string | null {
   if (reasons.includes("verticalSweep")) return "Mové el teléfono despacio hacia arriba y hacia abajo.";
   return null;
 }
+
+/** Una distancia UWB con su hora, para ver si te acercás o te alejás. */
+export interface DistanceSample {
+  distance: number;
+  at: number;
+}
+
+/** Cuántas lecturas se guardan por amigo (UWB manda unas 10 por segundo). */
+export const TREND_SAMPLES = 40;
+/** Ventana para comparar: lo último contra lo de hace unos segundos. */
+const TREND_WINDOW_MS = 3000;
+/** Menos que esto (metros) no es un cambio: el ruido de UWB es de unos 10 cm. */
+const TREND_MIN_DELTA_M = 0.4;
+
+/**
+ * "Frío o caliente" cuando UWB da distancia pero no dirección (iPhone 14 o posteriores antes de que la cámara
+ * ubique al otro, o con algo en el medio): compara la mediana del último segundo con la de 2 a 3 s antes.
+ */
+export function distanceTrend(samples: DistanceSample[], nowMs: number): "closer" | "farther" | "steady" | null {
+  const recent = samples.filter((s) => nowMs - s.at <= 1000).map((s) => s.distance);
+  const before = samples.filter((s) => nowMs - s.at > 2000 && nowMs - s.at <= TREND_WINDOW_MS).map((s) => s.distance);
+  if (recent.length < 3 || before.length < 3) return null;
+  const delta = median(recent) - median(before);
+  if (delta <= -TREND_MIN_DELTA_M) return "closer";
+  if (delta >= TREND_MIN_DELTA_M) return "farther";
+  return "steady";
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/** Lo que sabe la pantalla de la conexión UWB con un amigo, para el diagnóstico. */
+export interface UwbDiagnostics {
+  plugin: boolean;
+  supported: boolean;
+  direction: boolean;
+  cameraAssistance: boolean;
+  permissionDenied: boolean;
+  friendLive: boolean;
+  myTokenSent: boolean;
+  friendToken: boolean;
+  started: boolean;
+  nativeState: string | null;
+  lastReadingMs: number | null;
+  hasDirection: boolean;
+  convergence: string[] | null;
+  error: string | null;
+}
+
+/** El primer paso que falla, en palabras, para saber dónde se corta la conexión UWB. */
+export function uwbBlocker(d: UwbDiagnostics): string | null {
+  if (!d.plugin) return "Esta versión de la app no tiene UWB (hace falta el build nuevo de iOS).";
+  if (!d.supported) return "Este teléfono no tiene UWB (iPhone 11 o posterior).";
+  if (d.permissionDenied) return "Falta el permiso de dispositivos cercanos (Ajustes → root).";
+  if (!d.friendLive) return "Tu amigo no tiene esta pantalla abierta.";
+  if (!d.myTokenSent) return "Preparando tu conexión…";
+  if (!d.friendToken) return "Esperando la conexión del otro teléfono (tiene que tener esta pantalla abierta y una versión con UWB).";
+  if (!d.started) return "Conectando…";
+  if (d.error) return `Se cortó: ${d.error}`;
+  if (d.lastReadingMs === null || d.lastReadingMs > 3000) {
+    return "Conectados, pero sin señal: UWB necesita estar a menos de unos 10 m y sin paredes en el medio.";
+  }
+  if (!d.hasDirection) {
+    return d.cameraAssistance && !d.direction
+      ? "Distancia exacta. Para la flecha, apuntá con la cámara hacia donde creés que está y mové el teléfono despacio."
+      : "Distancia exacta, todavía sin dirección: sostené el teléfono vertical, con la pantalla hacia vos.";
+  }
+  return null;
+}
