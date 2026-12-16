@@ -16,6 +16,7 @@ const gateScreen = read("../kyc/KycGateScreen.tsx");
 const newAfter = read("./NewAfterScreen.tsx");
 const submitPage = read("../../app/events/submit/page.tsx");
 const eventsPage = read("../../app/events/page.tsx");
+const organizers = read("../events/home/OrganizerCta.tsx");
 const eventDetail = read("../../app/events/[id]/page.tsx");
 const afterPage = read("../../app/afters/[id]/page.tsx");
 const settings = read("../../app/settings/page.tsx");
@@ -36,7 +37,7 @@ test("el detalle solo muestra la dirección si el backend la mandó", () => {
 test("los botones de subir un after y mandar un evento pasan por requireKyc (no navegan directo)", () => {
   assert.match(section, /requireKyc\(\(\) => router\.push\(`\/afters\/new\?eventId=/);
   assert.doesNotMatch(section, /href=\{?[`"]\/afters\/new/);
-  assert.match(feed, /requireKyc\(\(\) => router\.push\("\/events\/submit"\)\)/);
+  assert.match(organizers, /requireKyc\(\(\) => router\.push\("\/events\/submit"\)\)/);
   assert.match(feed, /requireKyc\(\(\) => router\.push\("\/afters\/new"\)\)/);
   assert.match(eventsPage, /requireKyc\(\(\) => router\.push\("\/afters\/new"\)\)/);
   // En el menú +, los dos nuevos piden KYC; los de antes siguen.
@@ -69,9 +70,9 @@ test("eventos: filtro Afters y CTA, sin la franja de esta noche ni afters en la 
   assert.match(eventsPage, /aria-pressed=\{showAfters\}/);
   assert.doesNotMatch(eventsPage, /TonightAftersStrip|useTonightAfters/);
   assert.match(eventsPage, / showAfters \? \(\s*<AftersFilterResults/);
-  // Solo el banner de arriba; la tarjeta "¿Organizás una fiesta? Sumala a root" del final de la lista se sacó.
-  assert.equal(eventsPage.match(/<SubmitEventCta \/>/g)?.length, 1);
-  assert.doesNotMatch(eventsPage, /hasMore && displayEvents\.length > 0 && <SubmitEventCta/);
+  // Una sola tarjeta de organizadores, arriba (abre la hoja "Root para organizadores").
+  assert.equal(eventsPage.match(/<OrganizerCta /g)?.length, 1);
+  assert.doesNotMatch(eventsPage, /SubmitEventCta/);
   assert.doesNotMatch(feed, /Sumala a root/);
   const grid = eventsPage.slice(eventsPage.indexOf('key="grid"'), eventsPage.indexOf('key="grid"') + 600);
   assert.doesNotMatch(grid, /After/);

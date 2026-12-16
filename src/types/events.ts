@@ -68,6 +68,11 @@ export interface Event {
   goingCount: number;
   notGoingCount: number;
   userRsvp?: EventRSVPStatus | null;
+  /**
+   * Personas que seguís y marcaron "Voy" (hasta 3), para la home. El backend todavía no lo manda en el listado: sin el
+   * dato la home muestra "N van" y no pone avatares.
+   */
+  followedGoing?: EventFollowedPerson[] | null;
   ticketTiers?: TicketTier[];
   ticketSource?: string;
   ticketUrl?: string;
@@ -92,6 +97,13 @@ export interface CreateTestEventInput {
   /** 50–1000; sin dato el backend usa 150. */
   geofenceRadiusMeters?: number;
   location?: string;
+}
+
+export interface EventFollowedPerson {
+  id: string;
+  name: string;
+  username?: string;
+  avatarUrl?: string | null;
 }
 
 export interface EventAttendee {

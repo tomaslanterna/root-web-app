@@ -1,0 +1,264 @@
+/* Home de eventos: tarjeta de organizadores, vidrios (fecha, Voy, amigos), filas de Agenda, menú de mantener
+   apretado y hoja "Root para organizadores". Los tamaños salen del diseño (rediseño-home/PROMPT.md). */
+
+/* ---------- Vidrio oscuro chico: fecha de destacados, botón Voy y amigos sobre el afiche ---------- */
+.home-glass-dark {
+  background: rgba(10, 10, 13, 0.55);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- Tarjeta "¿Organizás un evento?" ---------- */
+.org-cta {
+  position: relative;
+  height: 66px;
+  border-radius: 20px;
+  background: #131316;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.org-cta::before {
+  /* Resplandor lima detrás del ícono. */
+  content: "";
+  position: absolute;
+  left: -22px;
+  top: 50%;
+  width: 120px;
+  height: 120px;
+  translate: 0 -50%;
+  background: radial-gradient(circle, rgba(212, 255, 0, 0.12), rgba(212, 255, 0, 0) 65%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.org-cta__icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #e6ff5c, #c6ee00);
+  color: #0a0a0d;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -1px 0 rgba(0, 0, 0, 0.08), 0 4px 14px rgba(212, 255, 0, 0.25);
+}
+
+/* Botón "Publicar" de vidrio líquido. */
+.liquid-btn {
+  position: relative;
+  height: 36px;
+  border-radius: 18px;
+  padding: 0 14px;
+  color: #d4ff00;
+  font-size: 14px;
+  font-weight: 600;
+  isolation: isolate;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06) 48%, rgba(212, 255, 0, 0.1));
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 -6px 10px -6px rgba(212, 255, 0, 0.45),
+    0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* Reflejo curvo en la mitad de arriba. */
+.liquid-btn::after {
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 2px;
+  height: 46%;
+  border-radius: 18px 18px 40% 40% / 18px 18px 100% 100%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+/* Resplandor lima detrás del botón. */
+.liquid-btn::before {
+  content: "";
+  position: absolute;
+  inset: -14px -18px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(212, 255, 0, 0.18), rgba(212, 255, 0, 0));
+  pointer-events: none;
+}
+
+/* ---------- Selector de vista (Afiches / Agenda / Calendario) ---------- */
+.view-switch {
+  height: 30px;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(118, 118, 128, 0.2);
+}
+
+.view-switch__option {
+  border-radius: 7px;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+.view-switch__option[aria-checked="true"] {
+  background: #3a3a3f;
+  color: #f5f5f7;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* ---------- Fila de Agenda ---------- */
+.agenda-row {
+  position: relative;
+  height: 76px;
+  border-radius: 14px;
+  overflow: hidden;
+  isolation: isolate;
+  background: #16161a;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+}
+
+.agenda-row__bg {
+  position: absolute;
+  inset: -40px;
+  z-index: -1;
+  filter: blur(28px) saturate(1.4) brightness(0.38);
+  transform: translateZ(0);
+}
+
+/* ---------- Menú de mantener apretado ---------- */
+.ctx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+.ctx-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 5, 8, 0.55);
+  -webkit-backdrop-filter: blur(22px) saturate(120%);
+  backdrop-filter: blur(22px) saturate(120%);
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+
+.ctx-layer[data-open] .ctx-backdrop {
+  opacity: 1;
+}
+
+.ctx-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05) 40%, rgba(255, 255, 255, 0.08));
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.22),
+    0 18px 48px rgba(0, 0, 0, 0.45);
+}
+
+.ctx-menu {
+  position: absolute;
+  width: 270px;
+  border-radius: 22px;
+  overflow: hidden;
+  isolation: isolate;
+  transform-origin: var(--ctx-origin, 50% 100%);
+  opacity: 0;
+  scale: 0.86;
+  transition: opacity 180ms ease-out, scale 260ms cubic-bezier(0.32, 0.72, 0, 1.2);
+}
+
+/* Reflejo curvo arriba. */
+.ctx-menu::before {
+  content: "";
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: 1px;
+  height: 34px;
+  border-radius: 22px 22px 50% 50% / 22px 22px 100% 100%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0));
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ctx-menu__item + .ctx-menu__item {
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+}
+
+.ctx-menu__item:active,
+.ctx-menu__item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.ctx-preview {
+  position: absolute;
+  border-radius: 24px;
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.18),
+    0 20px 50px rgba(0, 0, 0, 0.5);
+  scale: 1;
+  transition: scale 260ms cubic-bezier(0.32, 0.72, 0, 1.2), translate 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.ctx-layer[data-open] .ctx-menu {
+  opacity: 1;
+  scale: 1;
+}
+
+.ctx-layer[data-open] .ctx-preview {
+  scale: 1.02;
+}
+
+/* ---------- Hoja "Root para organizadores" (GlassSheet variante alta) ---------- */
+.new-chat__sheet.org-sheet {
+  border-radius: 38px 38px 0 0;
+  background: linear-gradient(180deg, #2a2a2e, #1c1c1f 45%, #131315);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 -12px 48px rgba(0, 0, 0, 0.45);
+}
+
+@media (min-width: 640px) {
+  .new-chat__sheet.org-sheet {
+    border-radius: 32px;
+    height: min(720px, 86vh);
+  }
+}
+
+.org-sheet__benefit-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(212, 255, 0, 0.1);
+  box-shadow: inset 0 0 0 0.5px rgba(212, 255, 0, 0.22);
+  color: #d4ff00;
+}
+
+/* ---------- Movimiento reducido: fundidos, sin escala ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .ctx-menu,
+  .ctx-layer[data-open] .ctx-menu,
+  .ctx-preview,
+  .ctx-layer[data-open] .ctx-preview {
+    scale: 1;
+    transition: opacity 150ms linear;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .home-glass-dark {
+    background: rgba(10, 10, 13, 0.85);
+  }
+  .ctx-backdrop {
+    background: rgba(0, 0, 0, 0.8);
+  }
+  .ctx-glass,
+  .ctx-preview {
+    background: #24242a;
+  }
+}

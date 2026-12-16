@@ -1,12 +1,10 @@
 "use client";
 
-import { useRef } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Moon, Plus, RefreshCw } from "lucide-react";
+import { Moon, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { AfterCard, AfterRow, AftersLaneEnd } from "@/components/afters/AfterCard";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
-import { useMatchedFontSize } from "@/hooks/useMatchedFontSize";
 import { groupAftersByNight, nightKey, nightLabel } from "@/lib/afters";
 import type { AfterSummary } from "@/types/afters";
 
@@ -102,34 +100,5 @@ export function AftersFilterResults({
         </section>
       ))}
     </div>
-  );
-}
-
-/**
- * Banner "¿Organizás un evento?" arriba de los filtros de /events, con el estilo del banner "Armá tu crew" de /match.
- * La tarjeta de "¿Organizás una fiesta?" que iba al final de la lista se sacó: queda solo este banner.
- */
-export function SubmitEventCta() {
-  const router = useRouter();
-  const requireKyc = useRequireKyc();
-  const openForm = () => requireKyc(() => router.push("/events/submit"));
-  const bannerTitleRef = useRef<HTMLSpanElement>(null);
-  useMatchedFontSize(bannerTitleRef, bannerTitleRef, "banner", 11);
-
-  // Toda la tarjeta abre el formulario.
-  return (
-    <button
-      type="button"
-      onClick={openForm}
-      className="w-full px-3.5 py-3 rounded-2xl bg-black text-white border-[1.5px] border-white grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 text-left active:scale-[0.99] transition-transform focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 cursor-pointer"
-    >
-      {/* Arranca en 16px como "Armá tu crew" y se achica (hasta 11px) si no entra en una línea.
-          Alto de línea fijo: así el banner no cambia de alto al achicarse el texto. */}
-      <span ref={bannerTitleRef} className="font-display text-base leading-5 whitespace-nowrap truncate">
-        ¿Organizás un evento?
-      </span>
-      <ChevronRight className="col-start-2 row-span-2 row-start-1 self-center size-5 shrink-0" aria-hidden="true" />
-      <span className="col-start-1 text-sm font-medium leading-snug text-white">Mandanos su información</span>
-    </button>
   );
 }
