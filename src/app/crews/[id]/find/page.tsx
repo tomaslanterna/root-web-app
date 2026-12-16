@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { BellRing, ChevronLeft, Compass } from "lucide-react";
+import { BellRing, ChevronLeft, Compass, Crosshair } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Avatar } from "@/components/ui/Avatar";
@@ -246,8 +246,34 @@ function MemberRow({
         </span>
       </button>
       {!member.live && <PingButton finder={finder} member={member} />}
+      {exactAvailable(finder, member, reading) && (
+        <Button
+          size="sm"
+          onClick={() => onSelect(member.userId)}
+          aria-label={`Ubicación exacta de ${displayName(member)}`}
+        >
+          <Crosshair className="size-4" aria-hidden="true" />
+          Ubicación exacta
+        </Button>
+      )}
     </li>
   );
+}
+
+/** A esta distancia (GPS) ya conviene pasar a UWB: su alcance es de unos 10 a 30 m. */
+const EXACT_RANGE_METERS = 30;
+
+/**
+ * "Ubicación exacta": UWB ya conectó con este amigo, o los dos tienen la pantalla abierta, están cerca y este iPhone
+ * tiene UWB. Abre la flecha, que es la que arma la conexión UWB.
+ */
+function exactAvailable(finder: CrewFinderView, member: CrewFinderMember, reading: FinderReading | null): boolean {
+  if (!member.live || !member.sharing) return false;
+  if (finder.uwbStatus(member.userId) === "running") return true;
+  if (!finder.capabilities?.supported || finder.uwbStatus(member.userId) === "denied" || !reading || reading.distance === null) {
+    return false;
+  }
+  return withinGpsError(reading) || reading.distance <= EXACT_RANGE_METERS;
 }
 
 function PingButton({ finder, member }: { finder: CrewFinderView; member: CrewFinderMember }) {
