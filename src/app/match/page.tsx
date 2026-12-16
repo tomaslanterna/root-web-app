@@ -26,6 +26,7 @@ import { eventPath } from "@/lib/eventPath";
 import { SwipeActionRow } from "@/components/match/SwipeActionRow";
 import { finderPath, type FindCrewChoice } from "@/lib/findMyCrew";
 import { FindCrewSheet } from "@/components/match/finder/FindCrewSheet";
+import { useNewBadge } from "@/hooks/useNewBadge";
 
 /** Crews temporales agrupadas por evento, en el orden en que llegan. */
 function groupByEvent(crews: TempCrewSummary[]) {
@@ -61,6 +62,8 @@ export default function MatchPage() {
   const [searchCrewsQuery, setSearchCrewsQuery] = useState("");
   // Hoja "¿A qué crew buscás?" del radar del header. Se cierra al irse de la pantalla (cacheComponents la guarda).
   const [findSheetOpen, setFindSheetOpen] = useState(false);
+  // El radar sale como "Nuevo" hasta que se toca por primera vez en este teléfono.
+  const [finderIsNew, markFinderSeen] = useNewBadge("crewFinderRadar");
   useLayoutEffect(() => () => setFindSheetOpen(false), []);
   // "Armá tu crew" desde el menú de un evento en la home llega con ?crear=1: abre el formulario y limpia la URL.
   React.useEffect(() => {
@@ -186,11 +189,22 @@ export default function MatchPage() {
           <div className="flex items-center gap-2 lg:hidden">
           <button
             type="button"
-            onClick={() => setFindSheetOpen(true)}
-            aria-label="Encontrar a mi crew"
-            className="size-11 shrink-0 rounded-control bg-surface border border-line text-accent flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+            onClick={() => {
+              markFinderSeen();
+              setFindSheetOpen(true);
+            }}
+            aria-label={finderIsNew ? "Encontrar a mi crew (nuevo)" : "Encontrar a mi crew"}
+            className="relative size-11 shrink-0 rounded-control bg-surface border border-line text-accent flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
           >
             <Radar className="size-5" aria-hidden="true" />
+            {finderIsNew && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1.5 -right-1.5 label-mono text-[9px] leading-none text-on-accent bg-accent px-1.5 py-[3px] rounded-md shadow-[0_0_0_2px_var(--color-bg)] motion-safe:animate-fade-in"
+              >
+                Nuevo
+              </span>
+            )}
           </button>
           <SearchButton />
           <Link
