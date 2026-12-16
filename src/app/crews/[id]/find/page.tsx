@@ -25,7 +25,6 @@ import {
   screenAngle,
   withinGpsError,
   type FinderReading,
-  type UwbDiagnostics,
 } from "@/lib/crewFinder";
 import { cn } from "@/lib/utils";
 import type { CrewFinderMember } from "@/types/crewFinder";
@@ -390,44 +389,10 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
 
       {!moveToConverge && (hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
       {!member.live && <PingButton finder={finder} member={member} />}
-      {diagnostics.plugin && <UwbDiagnosticsPanel diagnostics={diagnostics} blocker={blocker} />}
       {finder.cameraNeeded && member.live && (finder.cameraPermission === "prompt" || finder.cameraPermission === "denied") && (
         <FinderCameraSheet permission={finder.cameraPermission} friendName={displayName(member)} onRequest={finder.requestCamera} />
       )}
     </section>
-  );
-}
-
-/** Para las pruebas: en qué paso está la conexión UWB con este amigo. */
-function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiagnostics; blocker: string | null }) {
-  const rows: [string, string][] = [
-    ["Este iPhone", d.supported ? `UWB sí · dirección ${d.direction ? "sí" : d.cameraAssistance ? "con cámara" : "no"}` : "sin UWB"],
-    ["Permiso cercanos", d.permissionDenied ? "negado" : "ok"],
-    ["Amigo con la pantalla abierta", d.friendLive ? "sí" : "no"],
-    ["Mi token enviado", d.myTokenSent ? "sí" : "no"],
-    ["Token del amigo", d.friendToken ? "sí" : "no"],
-    ["Sesión", d.started ? d.nativeState ?? "corriendo" : "sin arrancar"],
-    ["Última lectura", d.lastReadingMs === null ? "nunca" : `hace ${(d.lastReadingMs / 1000).toFixed(1)} s`],
-    ["Dirección", d.hasDirection ? "sí" : d.convergence?.length ? `no (${d.convergence.join(", ")})` : "no"],
-  ];
-  if (d.cameraAssistance && !d.direction) {
-    const permission = d.cameraPermission === "granted" ? "permiso ok" : d.cameraPermission === "denied" ? "sin permiso" : d.cameraPermission === "prompt" ? "sin preguntar" : "permiso ?";
-    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "activa"} · ${permission}`]);
-  }
-  if (d.error) rows.push(["Error", d.error]);
-  return (
-    <details className="w-full max-w-sm rounded-card border border-line bg-surface p-3 text-left text-[12px] text-ink-2">
-      <summary className="cursor-pointer select-none font-semibold text-ink">Diagnóstico UWB</summary>
-      {blocker && <p className="mb-0 mt-2 text-ink">{blocker}</p>}
-      <dl className="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-ink-3">{label}</dt>
-            <dd className="m-0 num-mono">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
   );
 }
 

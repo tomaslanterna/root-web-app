@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useMatch } from "@/context/MatchContext";
 import { useMatcherCatalog } from "@/hooks/useMatcherCatalog";
 import { CreateCrewModal } from "@/components/match/CreateCrewModal";
-import { ChevronRight, Loader2, MessageSquare, Plus, Search } from "lucide-react";
+import { ChevronRight, Loader2, LocateFixed, MessageSquare, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { SearchButton } from "@/components/ui/SearchButton";
@@ -23,6 +23,8 @@ import { EventMiniCard, TempCrewCard, TemporalTag, formatTempCrewEventDate } fro
 import { JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
 import type { TempCrewSummary } from "@/types/tempCrews";
 import { eventPath } from "@/lib/eventPath";
+import { SwipeActionRow } from "@/components/match/SwipeActionRow";
+import { finderPath } from "@/lib/findMyCrew";
 
 /** Crews temporales agrupadas por evento, en el orden en que llegan. */
 function groupByEvent(crews: TempCrewSummary[]) {
@@ -33,6 +35,19 @@ function groupByEvent(crews: TempCrewSummary[]) {
     groups.set(crew.event.id, group);
   }
   return [...groups.values()];
+}
+
+/** Botón que aparece al deslizar una crew hacia la izquierda: abre la búsqueda de la crew en la fiesta. */
+function FindMembersAction({ crewId }: { crewId: string }) {
+  return (
+    <Link
+      href={finderPath(crewId)}
+      className="flex-1 flex flex-col items-center justify-center gap-1 bg-accent text-on-accent text-[13px] font-semibold leading-tight text-center px-2"
+    >
+      <LocateFixed className="size-5" aria-hidden="true" />
+      Encontrar miembros
+    </Link>
+  );
 }
 
 export default function MatchPage() {
@@ -230,8 +245,8 @@ export default function MatchPage() {
                       {permanentCrews.map((crew) => (
                         // Tocar una crew tuya abre su chat, como un grupo de WhatsApp; el detalle y el ranking
                         // están a un toque desde el encabezado del chat.
+                        <SwipeActionRow key={crew.id} className="lg:rounded-card" action={<FindMembersAction crewId={crew.id} />}>
                         <Link
-                          key={crew.id}
                           href={`/chat/squad/${crew.id}`}
                           className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors lg:p-4 lg:rounded-card lg:bg-surface lg:border lg:border-line"
                         >
@@ -249,6 +264,7 @@ export default function MatchPage() {
                             <span className="label-mono text-ink-3">pasos top</span>
                           </span>
                         </Link>
+                        </SwipeActionRow>
                       ))}
                     </div>
                   </section>
@@ -267,7 +283,7 @@ export default function MatchPage() {
                         // Integrantes van al chat. Quien creó la crew y tiene solicitudes por responder va al detalle
                         // (ahí se aceptan); quien solo pidió unirse también, porque todavía no tiene chat.
                         const opensChat = !!crew.viewerRole && !(crew.viewerRole === "host" && pending > 0);
-                        return (
+                        const row = (
                           <Link
                             key={crew.id}
                             href={opensChat ? `/chat/squad/${crew.id}` : `/crews/${crew.id}`}
@@ -304,6 +320,13 @@ export default function MatchPage() {
                               <span className="label-mono text-ink-3">lugares</span>
                             </span>
                           </Link>
+                        );
+                        // Solo quien ya es integrante puede buscar a la crew (quien pidió unirse todavía no).
+                        if (!crew.viewerRole) return row;
+                        return (
+                          <SwipeActionRow key={crew.id} className="lg:rounded-card" action={<FindMembersAction crewId={crew.id} />}>
+                            {row}
+                          </SwipeActionRow>
                         );
                       })}
                     </div>
