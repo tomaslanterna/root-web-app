@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, useLayoutEffect } from "react";
 import { debugLog } from "@/lib/debugLog";
 import { Capacitor } from "@capacitor/core";
 import { useLocation } from "./useLocation";
@@ -37,12 +37,18 @@ export const DANCE_SYNC_INTERVAL_MS = 30 * 1000;
 /** Al volver a la app llegan juntos visibilitychange, focus y appStateChange: un solo sync. */
 const RESUME_SYNC_DEBOUNCE_MS = 1000;
 
-export function useDanceSync() {
+/**
+ * @param userId la cuenta con la sesión iniciada. Los pasos pendientes y el conteo en curso son de una sola cuenta: si
+ *   cambia (cerrar sesión y entrar con otra en el mismo teléfono), se descartan sin mandarlos, para que no viajen con el
+ *   token de la otra cuenta ni le queden como base. Los de la primera siguen en el sensor y se recuperan cuando vuelva.
+ */
+export function useDanceSync(userId: string | null = null) {
   const { requestLocation } = useLocation();
   const {
     steps,
     startTracking,
     stopTracking,
+    resetSession,
     isTracking,
     setSteps,
     pollHealthSteps,
@@ -62,16 +68,55 @@ export function useDanceSync() {
   const countingStartRef = useRef<number | null>(null);
   /** Una sola puesta al día a la vez: dos juntas leerían los mismos pasos del backend y los mandarían dos veces. */
   const catchUpInFlightRef = useRef(false);
+  /**
+   * La cuenta actual. Se actualiza en un layout effect, que corre antes que las limpiezas de los efectos comunes: la
+   * limpieza de DanceContext que corta el conteo al cambiar la sesión ya ve la cuenta nueva y no manda nada.
+   */
+  const userIdRef = useRef(userId);
+  useLayoutEffect(() => {
+    userIdRef.current = userId;
+  }, [userId]);
+  /** De qué cuenta son el conteo en curso y los pasos pendientes (null si no hay conteo). */
+  const ownerRef = useRef<string | null>(null);
 
-  const stepsRef = useRef(steps);
-
+  // Los pasos pendientes se leen SIEMPRE de `pendingStepsRef`, que se actualiza en el momento (usePedometer). Antes se
+  // tomaba también una copia de `steps` que se ponía al día recién en el render siguiente: justo después de un envío
+  // exitoso todavía tenía el valor viejo y `stopDanceSession` volvía a mandar los mismos pasos.
   const isTrackingRef = useRef(isTracking);
-  useEffect(() => {
-    stepsRef.current = steps;
-  }, [steps]);
   useEffect(() => {
     isTrackingRef.current = isTracking;
   }, [isTracking]);
+
+  /** Corta y olvida el conteo de otra cuenta sin mandar nada (ver `userId`). */
+  const discardOtherAccount = useCallback(() => {
+    stopTracking();
+    isTrackingRef.current = false;
+    if (syncInterval.current) {
+      clearInterval(syncInterval.current);
+      syncInterval.current = null;
+    }
+    if (dbForceSyncInterval.current) {
+      clearInterval(dbForceSyncInterval.current);
+      dbForceSyncInterval.current = null;
+    }
+    resetSession();
+    currentEventRef.current = null;
+    currentEventIdRef.current = null;
+    countingStartRef.current = null;
+    initializedEventsRef.current.clear();
+    setTotalSessionSteps(0);
+    ownerRef.current = null;
+  }, [resetSession, stopTracking]);
+
+  /** Antes de contar o mandar algo: si el conteo en curso es de otra cuenta, se descarta y pasa a ser de la actual. */
+  const claimForCurrentAccount = useCallback(() => {
+    if (ownerRef.current != null && ownerRef.current !== userIdRef.current) discardOtherAccount();
+    ownerRef.current = userIdRef.current;
+  }, [discardOtherAccount]);
+
+  useEffect(() => {
+    if (ownerRef.current != null && ownerRef.current !== userId) discardOtherAccount();
+  }, [userId, discardOtherAccount]);
 
   const syncToBackend = useCallback(
     /** true si el backend recibió los pasos; false si no se mandó nada o falló (quedan pendientes). */
@@ -81,6 +126,11 @@ export function useDanceSync() {
       }
       // Fuera de la app nativa solo se crea la sesión (0 pasos): la web no tiene sensor y no suma al ranking.
       if (currentSteps > 0 && !Capacitor.isNativePlatform()) {
+        return false;
+      }
+      // Pasos de otra cuenta (cambió la sesión): no se mandan con el token de la actual.
+      if (ownerRef.current != null && ownerRef.current !== userIdRef.current) {
+        discardOtherAccount();
         return false;
       }
       if (isSyncingRef.current) {
@@ -140,12 +190,12 @@ export function useDanceSync() {
         isSyncingRef.current = false;
       }
     },
-    [requestLocation, setSteps, syncSteps],
+    [discardOtherAccount, requestLocation, setSteps, syncSteps],
   );
 
 
   const stopDanceSession = useCallback(() => {
-    const remaining = Math.max(stepsRef.current, pendingStepsRef.current);
+    const remaining = pendingStepsRef.current;
     if (currentEventRef.current && remaining > 0) {
       void syncToBackend(currentEventRef.current, remaining);
     }
@@ -164,7 +214,7 @@ export function useDanceSync() {
     const ev = currentEventRef.current;
     if (!ev || !isTrackingRef.current) return;
     const latestPending = await pollHealthSteps();
-    const toSync = Math.max(latestPending, stepsRef.current);
+    const toSync = latestPending;
     if (toSync > 0) {
       await syncToBackend(ev, toSync);
     }
@@ -194,6 +244,7 @@ export function useDanceSync() {
         "USE_DANCESYNC: startDanceSession ejecutado para el evento",
         event?.id,
       );
+      claimForCurrentAccount();
       currentEventRef.current = event;
       if (knownCoords) {
         lastKnownCoordsRef.current = knownCoords;
@@ -260,7 +311,7 @@ export function useDanceSync() {
             } else {
               await pollHealthSteps();
             }
-            const toSync = Math.max(pendingStepsRef.current, stepsRef.current);
+            const toSync = pendingStepsRef.current;
             await syncToBackend(event, toSync);
           } else {
             // Si terminó el horario del evento o el usuario salió del rango, finalizar la dance session
@@ -283,6 +334,7 @@ export function useDanceSync() {
       }, DB_FORCE_SYNC_INTERVAL_MS);
     },
     [
+      claimForCurrentAccount,
       forceValidateAndSync,
       pendingStepsRef,
       pollHealthSteps,
@@ -300,6 +352,7 @@ export function useDanceSync() {
   const catchUpAndStop = useCallback(
     async (event: LiveEvent, opts: { countingStartMs: number; serverSteps: number; holdSensors?: boolean }) => {
       if (catchUpInFlightRef.current) return;
+      claimForCurrentAccount();
       catchUpInFlightRef.current = true;
       try {
         const plan = planCatchUp({
@@ -317,7 +370,7 @@ export function useDanceSync() {
         if (isTrackingRef.current && currentEventIdRef.current === event.id) {
           // En caliente: el conteo en vivo sigue andando; se lee el sensor hasta ahora y se manda lo pendiente.
           const pending = await pollHealthSteps();
-          const toSync = Math.max(pending, stepsRef.current);
+          const toSync = pending;
           sent = toSync > 0 ? await syncToBackend(event, toSync) : true;
         } else {
           // En frío (iOS cerró la app): se lee el sensor desde tu llegada hasta que te vio afuera.
@@ -341,7 +394,7 @@ export function useDanceSync() {
         stopDanceSession();
       }
     },
-    [pollHealthSteps, querySensorTotal, stopDanceSession, syncToBackend],
+    [claimForCurrentAccount, pollHealthSteps, querySensorTotal, stopDanceSession, syncToBackend],
   );
 
   // Estables para que el value de DanceContext no cambie en cada render.

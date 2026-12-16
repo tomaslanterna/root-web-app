@@ -1,0 +1,484 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Geolocation } from "@capacitor/geolocation";
+import { useMutation } from "@/hooks/useMutation";
+import { crewFinderApi } from "@/services/crewFinder";
+import { watchAppVisibility, isDocumentHidden } from "@/lib/appVisibility";
+import { PERMISSIONS_CHANGED } from "@/lib/nativePermissions";
+import { haptic } from "@/lib/haptics";
+import { useAuth } from "@/context/AuthContext";
+import { AUTO_SHARE_CHANGED } from "@/hooks/useCrewFinderAutoShare";
+import { rememberAutoShare } from "@/lib/crewFinderAutoShare";
+import { finderReading, smoothAngle, type FinderFix, type FinderReading, type UwbReading } from "@/lib/crewFinder";
+import {
+  RootFinder,
+  finderCapabilities,
+  requestCompassPermission,
+  rootFinderAvailable,
+  watchHeading,
+  type RootFinderCapabilities,
+} from "@/lib/rootFinder";
+import type { CrewFinderMember, CrewFinderState } from "@/types/crewFinder";
+
+/**
+ * "Buscar a la crew" en la fiesta (`/crews/[id]/find`). Ver `src/lib/crewFinder.ts`.
+ *
+ * Con la pantalla abierta y en primer plano: GPS continuo, brújula, un PUT cada FINDER_POLL_MS que manda tu ubicación y
+ * tus tokens UWB y trae los de la crew (una sola request), y una sesión de Nearby Interaction por amigo que también
+ * tenga la pantalla abierta. En segundo plano no se manda nada (iOS además suspende UWB).
+ */
+
+/** Una request cada 4 s por persona con la pantalla abierta (solo crews, máximo 10 personas). */
+export const FINDER_POLL_MS = 4000;
+/** Una lectura de GPS más vieja que esto no se manda. */
+const FIX_MAX_AGE_MS = 30_000;
+const CONSENT_KEY = "root.crewFinder.consent";
+const PING_COOLDOWN_MS = 3 * 60_000;
+
+export type LocationPermission = "unknown" | "granted" | "denied";
+
+function readConsent(): boolean {
+  try {
+    return localStorage.getItem(CONSENT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeConsent(value: boolean) {
+  try {
+    if (value) localStorage.setItem(CONSENT_KEY, "1");
+    else localStorage.removeItem(CONSENT_KEY);
+  } catch {
+    // modo privado
+  }
+}
+
+function localStore(): Storage | null {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Permiso de ubicación "Cuando se usa la app" (nunca "Siempre"). En la web lo pide el navegador al leer el GPS. */
+async function ensureLocationPermission(): Promise<LocationPermission> {
+  if (!Capacitor.isNativePlatform()) return "unknown";
+  try {
+    let status = (await Geolocation.checkPermissions()).location;
+    if (status !== "granted") status = (await Geolocation.requestPermissions({ permissions: ["location"] })).location;
+    window.dispatchEvent(new Event(PERMISSIONS_CHANGED));
+    return status === "granted" ? "granted" : "denied";
+  } catch {
+    return "denied";
+  }
+}
+
+interface MyFix extends FinderFix {
+  at: number;
+}
+
+export interface CrewFinderView {
+  state: CrewFinderState | null;
+  loading: boolean;
+  error: boolean;
+  /** Compartiendo y buscando (aceptó compartir en este teléfono). */
+  active: boolean;
+  start: () => Promise<void>;
+  stopSharing: () => Promise<void>;
+  isStopping: boolean;
+  /** "Compartir en las fiestas" activado en esta crew. */
+  autoShare: boolean;
+  /** Lo activa (pide el permiso de ubicación) o lo apaga (deja de compartir en el acto). */
+  setAutoShare: (enabled: boolean) => Promise<void>;
+  isSavingAutoShare: boolean;
+  locationPermission: LocationPermission;
+  myFix: MyFix | null;
+  heading: number | null;
+  capabilities: RootFinderCapabilities | null;
+  /** Lectura combinada (UWB o GPS) por amigo. */
+  readingFor: (member: CrewFinderMember) => FinderReading;
+  uwbStatus: (userId: string) => "off" | "waiting" | "running" | "denied";
+  convergence: (userId: string) => string[] | null;
+  ping: (userId: string) => Promise<void>;
+  pingedRecently: (userId: string) => boolean;
+  now: number;
+}
+
+export function useCrewFinder(crewId: string, targetId: string | null): CrewFinderView {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const [state, setState] = useState<CrewFinderState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [active, setActive] = useState(false);
+  const [locationPermission, setLocationPermission] = useState<LocationPermission>("unknown");
+  const [myFix, setMyFix] = useState<MyFix | null>(null);
+  const [heading, setHeading] = useState<number | null>(null);
+  const [capabilities, setCapabilities] = useState<RootFinderCapabilities | null>(null);
+  const [uwb, setUwb] = useState<Record<string, UwbReading>>({});
+  const [nativeStates, setNativeStates] = useState<Record<string, string>>({});
+  const [convergences, setConvergences] = useState<Record<string, string[] | null>>({});
+  const [uwbDenied, setUwbDenied] = useState(false);
+  const [pings, setPings] = useState<Record<string, number>>({});
+  const [now, setNow] = useState(() => Date.now());
+
+  const myFixRef = useRef<MyFix | null>(null);
+  const tokensRef = useRef<Map<string, string>>(new Map());
+  const startedRef = useRef<Map<string, string>>(new Map());
+  const preparingRef = useRef<Set<string>>(new Set());
+  const pollRef = useRef<(() => void) | null>(null);
+  const lastBuzzRef = useRef<Map<string, number>>(new Map());
+
+  const { mutate: shareMutate } = useMutation(
+    (input: Parameters<typeof crewFinderApi.share>[1]) => crewFinderApi.share(crewId, input),
+  );
+  const { mutate: stopMutate, isLoading: isStopping } = useMutation(() => crewFinderApi.stop(crewId));
+  const { mutate: pingMutate } = useMutation((peerId: string) => crewFinderApi.ping(crewId, peerId));
+  const { mutate: autoShareMutate, isLoading: isSavingAutoShare } = useMutation((enabled: boolean) =>
+    crewFinderApi.setAutoShare(crewId, enabled),
+  );
+
+  // Estado inicial sin compartir: quién de la crew está compartiendo.
+  useEffect(() => {
+    let cancelled = false;
+    crewFinderApi
+      .getState(crewId)
+      .then((next) => {
+        if (cancelled) return;
+        setState(next);
+        setError(false);
+        if (typeof next.autoShare === "boolean") rememberAutoShare(localStore(), userId, crewId, next.autoShare);
+        // Con "compartir en las fiestas" ya diste el permiso antes: entra directo. Si no, retoma si ya habías
+        // aceptado en este teléfono y seguís compartiendo.
+        if (next.autoShare || (readConsent() && next.sharing)) setActive(true);
+      })
+      .catch(() => !cancelled && setError(true))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [crewId, userId]);
+
+  useEffect(() => {
+    void finderCapabilities().then(setCapabilities);
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const start = useCallback(async () => {
+    // Un toque: el permiso de brújula de Safari y el de ubicación ("Cuando se usa la app", nunca "Siempre").
+    void requestCompassPermission();
+    const permission = await ensureLocationPermission();
+    if (permission !== "unknown") setLocationPermission(permission);
+    writeConsent(true);
+    setActive(true);
+  }, []);
+
+  const setAutoShare = useCallback(
+    async (enabled: boolean) => {
+      if (enabled) {
+        const permission = await ensureLocationPermission();
+        if (permission !== "unknown") setLocationPermission(permission);
+      }
+      const next = await autoShareMutate(enabled);
+      setState(next);
+      rememberAutoShare(localStore(), userId, crewId, enabled);
+      window.dispatchEvent(new Event(AUTO_SHARE_CHANGED));
+    },
+    [autoShareMutate, crewId, userId],
+  );
+
+  const stopSharing = useCallback(async () => {
+    const wasAuto = !!state?.autoShare;
+    setActive(false);
+    writeConsent(false);
+    if (rootFinderAvailable()) void RootFinder.stopAll().catch(() => undefined);
+    tokensRef.current.clear();
+    startedRef.current.clear();
+    setUwb({});
+    try {
+      // "Dejar de compartir" también apaga "compartir en las fiestas": si no, se volvería a compartir al abrir la app.
+      if (wasAuto) {
+        await autoShareMutate(false);
+        rememberAutoShare(localStore(), userId, crewId, false);
+      } else {
+        await stopMutate(undefined);
+      }
+      setState((prev) =>
+        prev
+          ? { ...prev, sharing: false, autoShare: false, members: prev.members.map((m) => ({ ...m, location: null, uwbToken: null })) }
+          : prev,
+      );
+    } catch {
+      // Si falló, igual deja de mandarse: el backend la oculta sola a los 30 min.
+    }
+  }, [autoShareMutate, crewId, state?.autoShare, stopMutate, userId]);
+
+  // GPS continuo mientras está activo.
+  useEffect(() => {
+    if (!active) return;
+    let watchId: string | null = null;
+    let disposed = false;
+    void Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 20_000, maximumAge: 3000 }, (position, err) => {
+      if (disposed) return;
+      if (err || !position) {
+        if (err && /denied|permission/i.test(String((err as { message?: string }).message ?? err))) setLocationPermission("denied");
+        return;
+      }
+      setLocationPermission("granted");
+      const fix: MyFix = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        at: position.timestamp || Date.now(),
+      };
+      myFixRef.current = fix;
+      setMyFix(fix);
+    })
+      .then((id) => {
+        if (disposed) void Geolocation.clearWatch({ id });
+        else watchId = id;
+      })
+      .catch(() => setLocationPermission("denied"));
+    return () => {
+      disposed = true;
+      if (watchId) void Geolocation.clearWatch({ id: watchId });
+    };
+  }, [active]);
+
+  // Brújula.
+  useEffect(() => {
+    if (!active) return;
+    let last: number | null = null;
+    return watchHeading((next) => {
+      last = smoothAngle(last, next, 0.35);
+      setHeading(((last % 360) + 360) % 360);
+    });
+  }, [active]);
+
+  // Eventos del plugin UWB.
+  useEffect(() => {
+    if (!active || !rootFinderAvailable()) return;
+    const tokens = tokensRef.current;
+    const started = startedRef.current;
+    const preparing = preparingRef.current;
+    const handles: Promise<{ remove: () => Promise<void> }>[] = [
+      RootFinder.addListener("finderUpdate", (e) => {
+        setUwb((prev) => ({ ...prev, [e.peerId]: { ...e, at: Date.now() } }));
+      }),
+      RootFinder.addListener("finderState", (e) => {
+        setNativeStates((prev) => ({ ...prev, [e.peerId]: e.state }));
+        if (e.state === "peerEnded" || e.state === "invalidated") {
+          // El token de cualquiera de los dos ya no sirve: se arma una sesión nueva con el próximo pedido.
+          startedRef.current.delete(e.peerId);
+          if (e.state === "invalidated") tokensRef.current.delete(e.peerId);
+        }
+        if (e.state === "invalidated" && e.reason === "permission") setUwbDenied(true);
+      }),
+      RootFinder.addListener("finderConvergence", (e) => {
+        setConvergences((prev) => ({ ...prev, [e.peerId]: e.converged ? null : e.reasons }));
+      }),
+    ];
+    return () => {
+      for (const handle of handles) void handle.then((h) => h.remove());
+      void RootFinder.stopAll().catch(() => undefined);
+      tokens.clear();
+      started.clear();
+      preparing.clear();
+    };
+  }, [active]);
+
+  const wantsCamera = useCallback(
+    (peerId: string) => !!capabilities?.cameraAssistance && !capabilities.direction && peerId === targetId,
+    [capabilities, targetId],
+  );
+
+  /** Arma o corre las sesiones UWB según lo que dijo el backend. */
+  const syncUwb = useCallback(
+    async (next: CrewFinderState) => {
+      if (!capabilities?.supported || uwbDenied || !rootFinderAvailable() || !next.sharing) return;
+      // Con quién: el amigo que buscás y cualquiera que tenga la pantalla abierta y te haya mandado su token.
+      const wanted = new Set(
+        next.members.filter((m) => m.live && (m.userId === targetId || m.uwbToken)).map((m) => m.userId),
+      );
+      let prepared = false;
+      for (const peerId of wanted) {
+        if (tokensRef.current.has(peerId) || preparingRef.current.has(peerId)) continue;
+        preparingRef.current.add(peerId);
+        try {
+          const { token } = await RootFinder.prepare({ peerId });
+          tokensRef.current.set(peerId, token);
+          prepared = true;
+        } catch {
+          // Sin UWB o sin permiso: queda el GPS.
+        } finally {
+          preparingRef.current.delete(peerId);
+        }
+      }
+      for (const member of next.members) {
+        const token = member.uwbToken;
+        if (!token || !tokensRef.current.has(member.userId)) continue;
+        const camera = wantsCamera(member.userId);
+        const key = `${token}|${camera ? 1 : 0}`;
+        if (startedRef.current.get(member.userId) === key) continue;
+        try {
+          await RootFinder.start({ peerId: member.userId, token, cameraAssistance: camera });
+          startedRef.current.set(member.userId, key);
+        } catch {
+          startedRef.current.delete(member.userId);
+        }
+      }
+      // Quien cerró la pantalla y no es a quien buscás: se libera su sesión.
+      for (const peerId of Array.from(tokensRef.current.keys())) {
+        if (wanted.has(peerId)) continue;
+        tokensRef.current.delete(peerId);
+        startedRef.current.delete(peerId);
+        void RootFinder.stop({ peerId }).catch(() => undefined);
+      }
+      // El otro necesita tu token cuanto antes: no se espera al próximo ciclo.
+      if (prepared) pollRef.current?.();
+    },
+    [capabilities, targetId, uwbDenied, wantsCamera],
+  );
+
+  // El ciclo: PUT cada FINDER_POLL_MS con la pantalla visible.
+  useEffect(() => {
+    if (!active) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight = false;
+    let again = false;
+
+    const tick = async () => {
+      if (disposed || isDocumentHidden()) return;
+      if (inFlight) {
+        again = true;
+        return;
+      }
+      inFlight = true;
+      clearTimeout(timer);
+      const fix = myFixRef.current;
+      const fresh = fix && Date.now() - fix.at <= FIX_MAX_AGE_MS ? fix : null;
+      const uwbOffers = Array.from(tokensRef.current.entries()).map(([userId, token]) => ({ userId, token }));
+      try {
+        const next = await shareMutate({
+          ...(fresh ? { lat: fresh.lat, lng: fresh.lng, accuracy: fresh.accuracy, observedAt: new Date(fresh.at).toISOString() } : {}),
+          ...(uwbOffers.length ? { uwb: uwbOffers } : {}),
+        });
+        if (disposed) return;
+        setState(next);
+        setError(false);
+        void syncUwb(next);
+      } catch {
+        if (!disposed) setError(true);
+      } finally {
+        inFlight = false;
+        if (!disposed) {
+          if (again) {
+            again = false;
+            timer = setTimeout(() => void tick(), 300);
+          } else {
+            timer = setTimeout(() => void tick(), FINDER_POLL_MS);
+          }
+        }
+      }
+    };
+    pollRef.current = () => void tick();
+    void tick();
+    const stopVisibility = watchAppVisibility((visible) => {
+      if (visible) void tick();
+      else clearTimeout(timer);
+    });
+    return () => {
+      disposed = true;
+      pollRef.current = null;
+      clearTimeout(timer);
+      stopVisibility();
+    };
+  }, [active, shareMutate, syncUwb]);
+
+  const readingFor = useCallback(
+    (member: CrewFinderMember): FinderReading => {
+      const friend = member.location ? { lat: member.location.lat, lng: member.location.lng, accuracy: member.location.accuracy } : null;
+      return finderReading({ me: myFix, friend, heading, uwb: uwb[member.userId] ?? null, nowMs: now });
+    },
+    [heading, myFix, now, uwb],
+  );
+
+  // Vibración suave al entrar en "muy cerca" con UWB (una vez cada 10 s como mucho).
+  useEffect(() => {
+    if (!targetId) return;
+    const reading = uwb[targetId];
+    if (!reading || typeof reading.distance !== "number" || reading.distance > 2) return;
+    const last = lastBuzzRef.current.get(targetId) ?? 0;
+    if (Date.now() - last < 10_000) return;
+    lastBuzzRef.current.set(targetId, Date.now());
+    haptic("light");
+  }, [targetId, uwb]);
+
+  const uwbStatus = useCallback(
+    (userId: string): "off" | "waiting" | "running" | "denied" => {
+      if (uwbDenied) return "denied";
+      if (!capabilities?.supported || !active) return "off";
+      const reading = uwb[userId];
+      if (reading && now - reading.at < 3000) return "running";
+      if (tokensRef.current.has(userId) || nativeStates[userId] === "running") return "waiting";
+      return "off";
+    },
+    [active, capabilities, nativeStates, now, uwb, uwbDenied],
+  );
+
+  const convergence = useCallback((userId: string) => convergences[userId] ?? null, [convergences]);
+
+  const ping = useCallback(
+    async (userId: string) => {
+      setPings((prev) => ({ ...prev, [userId]: Date.now() }));
+      try {
+        await pingMutate(userId);
+      } catch {
+        setPings((prev) => {
+          const next = { ...prev };
+          delete next[userId];
+          return next;
+        });
+        throw new Error("ping failed");
+      }
+    },
+    [pingMutate],
+  );
+
+  const pingedRecently = useCallback((userId: string) => now - (pings[userId] ?? 0) < PING_COOLDOWN_MS, [now, pings]);
+
+  return useMemo(
+    () => ({
+      state,
+      loading,
+      error,
+      active,
+      start,
+      stopSharing,
+      isStopping,
+      autoShare: !!state?.autoShare,
+      setAutoShare,
+      isSavingAutoShare,
+      locationPermission,
+      myFix,
+      heading,
+      capabilities,
+      readingFor,
+      uwbStatus,
+      convergence,
+      ping,
+      pingedRecently,
+      now,
+    }),
+    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, ping, pingedRecently, now],
+  );
+}

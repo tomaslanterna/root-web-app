@@ -108,3 +108,12 @@ test("la puesta al día manda solo lo que le falta al backend", () => {
   assert.equal(c.catchUpDelta(Number.NaN, 10), 0);
   assert.equal(c.catchUpDelta(500, undefined), 500);
 });
+
+test("los pasos pendientes salen de un solo contador: un envío exitoso no se repite al cortar el conteo", () => {
+  // Antes useDanceSync mandaba max(pendingStepsRef, stepsRef). stepsRef era una copia de `steps` que se actualizaba
+  // recién en el render siguiente: en la puesta al día en caliente, el `stopDanceSession` del finally todavía veía los
+  // pasos ya enviados y los volvía a mandar (el backend suma deltas: quedaban contados dos veces).
+  const hook = fs.readFileSync(new URL("../hooks/useDanceSync.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(hook, /stepsRef\b/, "useDanceSync no tiene que leer una copia diferida de los pasos");
+  assert.match(hook, /const remaining = pendingStepsRef\.current;/);
+});

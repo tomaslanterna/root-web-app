@@ -6,6 +6,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.emnetwork.root.util.PluginNumbers;
 import org.json.JSONObject;
 
 /**
@@ -86,10 +87,11 @@ public class RootSessionPlugin extends Plugin {
     @PluginMethod
     public void armEvent(PluginCall call) {
         String eventId = call.getString("eventId");
-        Double lat = call.getDouble("lat");
-        Double lng = call.getDouble("lng");
-        Double startMs = call.getDouble("startMs");
-        Double endMs = call.getDouble("endMs");
+        // Con PluginNumbers: getDouble devuelve null para un Long, y las horas en ms llegan como Long.
+        Double lat = PluginNumbers.number(call, "lat");
+        Double lng = PluginNumbers.number(call, "lng");
+        Long startMs = PluginNumbers.epochMs(call, "startMs");
+        Long endMs = PluginNumbers.epochMs(call, "endMs");
         if (eventId == null || lat == null || lng == null || startMs == null || endMs == null || endMs <= startMs) {
             call.reject("Evento inválido");
             return;
@@ -99,8 +101,8 @@ public class RootSessionPlugin extends Plugin {
             armed.put("eventId", eventId);
             armed.put("lat", lat);
             armed.put("lng", lng);
-            Double radius = call.getDouble("radiusMeters");
-            armed.put("radiusMeters", radius == null ? 300 : radius);
+            Double radius = PluginNumbers.number(call, "radiusMeters");
+            armed.put("radiusMeters", radius == null || radius <= 0 ? 300 : radius);
             armed.put("startMs", startMs.longValue());
             armed.put("endMs", endMs.longValue());
             RootNativeLiveStatus.get(getContext()).armEvent(armed);

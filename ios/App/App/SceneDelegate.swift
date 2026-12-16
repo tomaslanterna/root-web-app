@@ -72,7 +72,11 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let urlString = urlString, !urlString.isEmpty, let url = URL(string: urlString) else {
             return nil
         }
-        if cachedThumbnailUrl == urlString, let cached = cachedThumbnailBase64 {
+        // El caché se lee y escribe en main: varias llamadas pueden estar bajando el flyer a la vez.
+        let cached = await MainActor.run { () -> String? in
+            self.cachedThumbnailUrl == urlString ? self.cachedThumbnailBase64 : nil
+        }
+        if let cached = cached {
             return cached
         }
         do {
@@ -101,8 +105,10 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
                 if let jpegData = resized.jpegData(compressionQuality: quality),
                    jpegData.count <= 2400 {
                     let b64 = jpegData.base64EncodedString()
-                    cachedThumbnailUrl = urlString
-                    cachedThumbnailBase64 = b64
+                    await MainActor.run {
+                        self.cachedThumbnailUrl = urlString
+                        self.cachedThumbnailBase64 = b64
+                    }
                     return b64
                 }
             }
@@ -138,10 +144,16 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
             eventStartEpochMs: current.eventStartEpochMs,
             thumbnailBase64: cachedThumbnailBase64
         )
+        // Solo actualiza la que ya existe (nunca la crea) y en la misma fila que la página y el nativo.
+        let attributes = RootLiveEventAttributes(
+            eventId: current.eventId,
+            eventTitle: "",
+            startHourLabel: "",
+            venueLabel: ""
+        )
+        let seq = RootLiveActivityStore.nextSeq()
         Task {
-            for activity in Activity<RootLiveEventAttributes>.activities where activity.attributes.eventId == current.eventId {
-                await activity.update(ActivityContent(state: contentState, staleDate: nil, relevanceScore: 100.0))
-            }
+            _ = await RootLiveActivityStore.shared.apply(seq: seq, attributes: attributes, state: contentState, allowStart: false)
         }
     }
 
@@ -383,6 +395,14 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         resolve: @escaping ([String: Any]) -> Void,
         reject: @escaping (String, Error?) -> Void
     ) {
+        // La página llama desde la cola del plugin y el nativo desde main: el estado (latestLiveActivityState, el
+        // ancla de pasos, el timer) se toca solo en main. Antes dos llamadas a la vez podían romper la memoria.
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.applyLiveActivity(options: options, resolve: resolve, reject: reject)
+            }
+            return
+        }
         guard #available(iOS 16.2, *) else {
             resolve(["supported": false, "reason": "iOS 16.2+ required"])
             return
@@ -414,11 +434,12 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         let nowEpochMs = Date().timeIntervalSince1970 * 1000.0
         let msUntilStart = eventStartEpochMs - nowEpochMs
 
+        // Número de orden de esta llamada, antes de cualquier espera (ver RootLiveActivityStore).
+        let seq = RootLiveActivityStore.nextSeq()
+
         if mode == "before_start" && msUntilStart > fiveHoursMs {
             Task {
-                for activity in Activity<RootLiveEventAttributes>.activities {
-                    await activity.end(nil, dismissalPolicy: .immediate)
-                }
+                await RootLiveActivityStore.shared.endAll(seq: seq)
             }
             resolve([
                 "supported": true,
@@ -450,15 +471,6 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
             stopBackgroundStepLoopForWidget()
         }
 
-        let contentState = RootLiveEventAttributes.ContentState(
-            mode: mode,
-            headerTitle: headerTitle,
-            stepsCount: safeSteps,
-            subtitle: subtitle,
-            footerLabel: footerLabel,
-            eventStartEpochMs: eventStartEpochMs
-        )
-
         Task {
             let thumbB64 = await self.fetchCompressedThumbnailBase64(from: bannerUrl)
             let contentStateWithThumb = RootLiveEventAttributes.ContentState(
@@ -471,20 +483,6 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
                 thumbnailBase64: thumbB64
             )
 
-            let existing = Activity<RootLiveEventAttributes>.activities.first(where: { $0.attributes.eventId == eventId })
-            if let existing = existing {
-                await existing.update(ActivityContent(state: contentStateWithThumb, staleDate: nil, relevanceScore: 100.0))
-                DispatchQueue.main.async {
-                    resolve(["supported": true, "updated": true, "activityId": existing.id, "hasThumbnail": thumbB64 != nil])
-                }
-                return
-            }
-
-            // Finalizar cualquier Live Activity vieja de otro evento
-            for old in Activity<RootLiveEventAttributes>.activities {
-                await old.end(nil, dismissalPolicy: .immediate)
-            }
-
             let attributes = RootLiveEventAttributes(
                 eventId: eventId,
                 eventTitle: eventTitle,
@@ -492,18 +490,23 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
                 venueLabel: venueLabel,
                 thumbnailBase64: thumbB64
             )
-
-            do {
-                let activity = try Activity.request(
-                    attributes: attributes,
-                    content: ActivityContent(state: contentStateWithThumb, staleDate: nil, relevanceScore: 100.0),
-                    pushType: nil
-                )
-                DispatchQueue.main.async {
-                    resolve(["supported": true, "started": true, "activityId": activity.id, "hasThumbnail": thumbB64 != nil])
-                }
-            } catch {
-                DispatchQueue.main.async {
+            // Reusa la del evento si ya existe, termina las sobrantes y solo si no hay ninguna la crea. En fila con
+            // las demás llamadas: la página y el nativo nunca crean dos.
+            let outcome = await RootLiveActivityStore.shared.apply(
+                seq: seq,
+                attributes: attributes,
+                state: contentStateWithThumb,
+                allowStart: true
+            )
+            DispatchQueue.main.async {
+                switch outcome {
+                case .started(let id):
+                    resolve(["supported": true, "started": true, "activityId": id, "hasThumbnail": thumbB64 != nil])
+                case .updated(let id):
+                    resolve(["supported": true, "updated": true, "activityId": id, "hasThumbnail": thumbB64 != nil])
+                case .superseded, .notRunning:
+                    resolve(["supported": true, "started": false, "reason": "superseded"])
+                case .failed(let error):
                     reject("Error iniciando Live Activity: \(error.localizedDescription)", error)
                 }
             }
@@ -511,6 +514,10 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func stopLiveActivity(_ call: CAPPluginCall) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.stopLiveActivity(call) }
+            return
+        }
         latestLiveActivityState = nil
         lockScreenSensorAnchor = nil
         stopBackgroundStepLoopForWidget()
@@ -518,12 +525,123 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve(["stopped": true])
             return
         }
+        let seq = RootLiveActivityStore.nextSeq()
         Task {
-            for activity in Activity<RootLiveEventAttributes>.activities {
-                await activity.end(nil, dismissalPolicy: .immediate)
-            }
+            await RootLiveActivityStore.shared.endAll(seq: seq)
             DispatchQueue.main.async {
                 call.resolve(["stopped": true])
+            }
+        }
+    }
+}
+
+/// Única puerta para crear, actualizar y terminar la Live Activity de pasos.
+///
+/// Antes cada llamada (la página con `syncLiveActivity`, el nativo al abrir con `applyLiveActivity` y el timer del
+/// podómetro) corría en su propio `Task`, bajaba el flyer y recién después miraba `Activity.activities`. Si dos
+/// llamadas miraban antes de que alguna llamara a `Activity.request` (pasa al abrir la app en la fiesta: el nativo y
+/// la página arrancan juntas, y la página vuelve a llamar con cada cambio de pasos), las dos pedían una actividad y en
+/// la pantalla de bloqueo quedaban dos banners de pasos.
+///
+/// Ahora las operaciones van en fila, de a una y en orden de llegada (`enqueue`): cada una espera a que termine la
+/// anterior, incluidas sus esperas (`await end/update`), así que nunca hay dos chequeos de `activities` a la vez.
+/// Además cada llamada recibe un número (`nextSeq`) en el momento en que se hace: si una vieja llega tarde (bajó el
+/// flyer más lento) y otra más nueva ya se aplicó, se descarta, para no volver atrás los pasos ni revivir una
+/// actividad que ya se terminó.
+@available(iOS 16.2, *)
+actor RootLiveActivityStore {
+    static let shared = RootLiveActivityStore()
+
+    enum Outcome {
+        case started(String)
+        case updated(String)
+        case superseded
+        case notRunning
+        case failed(Error)
+    }
+
+    private static let seqLock = NSLock()
+    private static var lastIssuedSeq: UInt64 = 0
+
+    /// Número de orden de una llamada. Se pide en el momento de la llamada, antes de cualquier espera.
+    nonisolated static func nextSeq() -> UInt64 {
+        seqLock.lock()
+        defer { seqLock.unlock() }
+        lastIssuedSeq += 1
+        return lastIssuedSeq
+    }
+
+    private var lastAppliedSeq: UInt64 = 0
+    private var tail: Task<Void, Never>?
+
+    /// Corre `operation` después de todas las anteriores (aunque esas se suspendan en un `await`).
+    private func enqueue<T: Sendable>(_ operation: @escaping @Sendable () async -> T) async -> T {
+        let previous = tail
+        let task = Task { () -> T in
+            await previous?.value
+            return await operation()
+        }
+        tail = Task { _ = await task.value }
+        return await task.value
+    }
+
+    /// Marca la llamada como aplicada si es la más nueva hasta ahora; false si ya se aplicó una posterior.
+    private func claim(_ seq: UInt64) -> Bool {
+        guard seq > lastAppliedSeq else { return false }
+        lastAppliedSeq = seq
+        return true
+    }
+
+    /// Actividades que siguen en pantalla (las terminadas pueden seguir un rato en `activities`).
+    private static func liveActivities() -> [Activity<RootLiveEventAttributes>] {
+        Activity<RootLiveEventAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .stale }
+    }
+
+    /// Deja una sola actividad, la del evento, con este contenido. Reusa la que haya (la más vieja) y termina las
+    /// sobrantes: duplicadas del mismo evento o de otro evento. Si no hay ninguna y `allowStart`, la crea.
+    func apply(
+        seq: UInt64,
+        attributes: RootLiveEventAttributes,
+        state: RootLiveEventAttributes.ContentState,
+        allowStart: Bool
+    ) async -> Outcome {
+        await enqueue { [self] in
+            let live = Self.liveActivities()
+            let mine = live.filter { $0.attributes.eventId == attributes.eventId }
+            let keep = mine.first
+            // Una actualización del timer sin actividad no hace nada ni gana el turno: si no, le ganaría a la llamada
+            // de la página que la está por crear (todavía bajando el flyer) y esa se descartaría.
+            if keep == nil && !allowStart { return .notRunning }
+            guard await self.claim(seq) else { return .superseded }
+            for activity in live where activity.id != keep?.id {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            if let keep = keep {
+                var newState = state
+                // El timer no siempre tiene el flyer a mano: se conserva el que ya muestra.
+                if newState.thumbnailBase64 == nil {
+                    newState.thumbnailBase64 = keep.content.state.thumbnailBase64
+                }
+                await keep.update(ActivityContent(state: newState, staleDate: nil, relevanceScore: 100.0))
+                return .updated(keep.id)
+            }
+            let content = ActivityContent(state: state, staleDate: nil, relevanceScore: 100.0)
+            guard allowStart else { return .notRunning }
+            do {
+                let activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
+                return .started(activity.id)
+            } catch {
+                return .failed(error)
+            }
+        }
+    }
+
+    /// Termina todas las actividades de pasos.
+    func endAll(seq: UInt64) async {
+        await enqueue { [self] in
+            guard await self.claim(seq) else { return }
+            for activity in Activity<RootLiveEventAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
             }
         }
     }
@@ -558,6 +676,7 @@ class RootBridgeViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(NativePedometerPlugin())
         bridge?.registerPluginInstance(RootSessionPlugin())
+        bridge?.registerPluginInstance(RootFinderPlugin())
         hideNativeScrollIndicators()
     }
 

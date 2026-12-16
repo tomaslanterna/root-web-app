@@ -82,16 +82,20 @@ export function LiveEventBanner({
     setImageError(false);
   }, [liveEvent?.id]);
 
+  // Sin fiesta se apaga la Live Activity, pero solo cuando live-status ya respondió: al abrir la app `liveEvent` es null
+  // hasta que llega la respuesta, y apagarla en ese instante borraba la que arrancó el nativo con los pasos del sensor
+  // (después la página creaba otra con su contador, que arranca de los pasos del backend: "se quedaba sin pasos").
+  const { liveStatusResolved } = context;
   useEffect(() => {
     if (!liveEvent) {
-      if (!forcedMode) void stopLiveActivity();
+      if (!forcedMode && liveStatusResolved) void stopLiveActivity();
       return;
     }
     const timer = setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => clearInterval(timer);
-  }, [liveEvent, forcedMode]);
+  }, [liveEvent, forcedMode, liveStatusResolved]);
 
   const eventStartForEffect = liveEvent ? parseEventRealDate(liveEvent.date) : null;
   const eventStartMsForEffect =

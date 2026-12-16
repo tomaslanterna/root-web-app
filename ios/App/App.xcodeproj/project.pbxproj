@@ -17,6 +17,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		9582B6852FE994000072D4E8 /* RootNativeSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6842FE994000072D4E8 /* RootNativeSession.swift */; };
+		9582B6872FE994000072D4E8 /* RootFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6862FE994000072D4E8 /* RootFinder.swift */; };
 		A10000010000000000000001 /* RootLiveEventAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000100000000000000001 /* RootLiveEventAttributes.swift */; };
 		A10000020000000000000001 /* RootLiveEventAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000100000000000000001 /* RootLiveEventAttributes.swift */; };
 		A10000030000000000000001 /* RootLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000001 /* RootLiveActivityWidget.swift */; };
@@ -62,6 +63,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		9582B6842FE994000072D4E8 /* RootNativeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootNativeSession.swift; sourceTree = "<group>"; };
+		9582B6862FE994000072D4E8 /* RootFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootFinder.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		A10000100000000000000001 /* RootLiveEventAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootLiveEventAttributes.swift; sourceTree = "<group>"; };
 		A10000110000000000000001 /* RootLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootLiveActivityWidget.swift; sourceTree = "<group>"; };
@@ -120,6 +122,7 @@
 				EC03FB6A3076D55900903B35 /* App.entitlements */,
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				9582B6842FE994000072D4E8 /* RootNativeSession.swift */,
+				9582B6862FE994000072D4E8 /* RootFinder.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -260,6 +263,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				9582B6852FE994000072D4E8 /* RootNativeSession.swift in Sources */,
+				9582B6872FE994000072D4E8 /* RootFinder.swift in Sources */,
 				A10000010000000000000001 /* RootLiveEventAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -419,7 +423,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 18;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = P95GFU79VQ;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -427,7 +431,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.emnetwork.root;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -443,7 +447,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 18;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = P95GFU79VQ;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -451,7 +455,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.emnetwork.root;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -464,7 +468,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 18;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = P95GFU79VQ;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = RootLiveActivity/Info.plist;
@@ -474,7 +478,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.emnetwork.root.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -488,7 +492,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 18;
+				CURRENT_PROJECT_VERSION = 20;
 				DEVELOPMENT_TEAM = P95GFU79VQ;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = RootLiveActivity/Info.plist;
@@ -498,7 +502,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.emnetwork.root.LiveActivity;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

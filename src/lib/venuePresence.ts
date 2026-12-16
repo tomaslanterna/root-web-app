@@ -45,6 +45,8 @@ const FIX_KEY = "root.dance.lastFix";
 const VENUE_KEY = "root.dance.venue";
 const DEPARTURE_KEY = "root.dance.departure";
 const ARRIVAL_KEY = "root.dance.arrival";
+/** De qué cuenta son la memoria del lugar, la salida y la llegada guardadas (no llevan el usuario adentro). */
+const OWNER_KEY = "root.dance.owner";
 
 export function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
@@ -158,3 +160,31 @@ const isArrival = (value: unknown): value is StoredArrival =>
 
 export const loadArrival = () => read(ARRIVAL_KEY, isArrival);
 export const saveArrival = (arrival: StoredArrival | null) => write(ARRIVAL_KEY, arrival);
+
+/**
+ * La memoria de la fiesta (`root.dance.venue`, `departure` y `arrival`) es de una sola cuenta. Si en el mismo teléfono
+ * entra otra, se borra antes de usarla: si no, la cuenta nueva heredaba los pasos de la anterior como base (y no
+ * sincronizaba nada hasta superarlos) o su salida ya marcada como puesta al día. Se llama con un usuario conocido; con
+ * `user` null un instante al abrir la app no se toca nada. La misma cuenta que vuelve a entrar conserva lo suyo.
+ * Devuelve true si borró la memoria de otra cuenta.
+ */
+export function claimDanceMemory(userId: string): boolean {
+  if (typeof window === "undefined" || !userId) return false;
+  let owner: string | null = null;
+  try {
+    owner = window.localStorage.getItem(OWNER_KEY);
+  } catch {
+    return false;
+  }
+  if (owner === userId) return false;
+  // Sin dueño guardado (versión anterior de la app) no se sabe de quién es: se borra igual, es solo memoria local.
+  write(VENUE_KEY, null);
+  write(DEPARTURE_KEY, null);
+  write(ARRIVAL_KEY, null);
+  try {
+    window.localStorage.setItem(OWNER_KEY, userId);
+  } catch {
+    // Sin espacio o modo privado: se vuelve a chequear la próxima vez.
+  }
+  return owner !== null;
+}

@@ -1,0 +1,128 @@
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import type { UwbReading } from "@/lib/crewFinder";
+
+/**
+ * Puente con `RootFinder` (ios/App/App/RootFinder.swift): Nearby Interaction (UWB) entre iPhone y brújula.
+ * En Android, la web o builds de iOS sin el plugin todo esto no hace nada y la pantalla usa solo GPS.
+ */
+
+export interface RootFinderCapabilities {
+  /** El iPhone tiene UWB (iPhone 11 o posterior). */
+  supported: boolean;
+  precise: boolean;
+  /** Da dirección sin cámara (en iPhone 14 o posteriores suele ser false). */
+  direction: boolean;
+  /** Puede usar la cámara (ARKit) para la dirección. */
+  cameraAssistance: boolean;
+  heading: boolean;
+}
+
+export type RootFinderState = "running" | "suspended" | "timeout" | "peerEnded" | "invalidated";
+
+export interface RootFinderStateEvent {
+  peerId: string;
+  state: RootFinderState;
+  cameraAssistance?: boolean;
+  /** Con "invalidated": permission (no lo permitieron), timeout, limit o error. */
+  reason?: "permission" | "timeout" | "limit" | "error";
+  message?: string;
+}
+
+export interface RootFinderUpdateEvent extends UwbReading {
+  peerId: string;
+}
+
+export interface RootFinderConvergenceEvent {
+  peerId: string;
+  converged: boolean;
+  reasons: string[];
+}
+
+export interface RootFinderHeadingEvent {
+  /** Grados desde el norte (verdadero si hay permiso de ubicación; si no, magnético). */
+  heading: number;
+  accuracy: number;
+}
+
+interface RootFinderPlugin {
+  getCapabilities(): Promise<RootFinderCapabilities>;
+  prepare(options: { peerId: string }): Promise<{ peerId: string; token: string }>;
+  start(options: { peerId: string; token: string; cameraAssistance?: boolean }): Promise<{ running: boolean; cameraAssistance?: boolean }>;
+  stop(options: { peerId: string }): Promise<void>;
+  stopAll(): Promise<void>;
+  startHeading(): Promise<{ started: boolean }>;
+  stopHeading(): Promise<void>;
+  addListener(event: "finderUpdate", fn: (e: RootFinderUpdateEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderState", fn: (e: RootFinderStateEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderConvergence", fn: (e: RootFinderConvergenceEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderHeading", fn: (e: RootFinderHeadingEvent) => void): Promise<PluginListenerHandle>;
+}
+
+export const RootFinder = registerPlugin<RootFinderPlugin>("RootFinder");
+
+export function rootFinderAvailable(): boolean {
+  return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("RootFinder");
+}
+
+const NO_UWB: RootFinderCapabilities = { supported: false, precise: false, direction: false, cameraAssistance: false, heading: false };
+
+export async function finderCapabilities(): Promise<RootFinderCapabilities> {
+  if (!rootFinderAvailable()) return NO_UWB;
+  try {
+    return await RootFinder.getCapabilities();
+  } catch {
+    return NO_UWB;
+  }
+}
+
+/**
+ * Brújula para la flecha de GPS. En iOS nativo, la del plugin; en el navegador, `deviceorientation`
+ * (`webkitCompassHeading` en Safari, `deviceorientationabsolute` en Android). Devuelve una función para cortar.
+ * En iOS Safari hace falta `requestCompassPermission()` desde un toque antes.
+ */
+export function watchHeading(onHeading: (heading: number) => void): () => void {
+  let disposed = false;
+  if (rootFinderAvailable()) {
+    let handle: PluginListenerHandle | undefined;
+    void RootFinder.addListener("finderHeading", (e) => {
+      if (Number.isFinite(e.heading)) onHeading(e.heading);
+    }).then((h) => {
+      if (disposed) void h.remove();
+      else handle = h;
+    });
+    void RootFinder.startHeading().catch(() => undefined);
+    return () => {
+      disposed = true;
+      void handle?.remove();
+      void RootFinder.stopHeading().catch(() => undefined);
+    };
+  }
+  if (typeof window === "undefined") return () => undefined;
+  const onOrientation = (event: DeviceOrientationEvent) => {
+    const webkit = (event as DeviceOrientationEvent & { webkitCompassHeading?: number }).webkitCompassHeading;
+    if (typeof webkit === "number" && Number.isFinite(webkit)) {
+      onHeading(webkit);
+      return;
+    }
+    if (event.absolute && typeof event.alpha === "number") onHeading((360 - event.alpha) % 360);
+  };
+  const absolute = "ondeviceorientationabsolute" in window;
+  const name = absolute ? "deviceorientationabsolute" : "deviceorientation";
+  window.addEventListener(name, onOrientation as EventListener);
+  return () => {
+    disposed = true;
+    window.removeEventListener(name, onOrientation as EventListener);
+  };
+}
+
+/** iOS Safari pide permiso para la brújula (tiene que ser desde un toque). En el resto devuelve true. */
+export async function requestCompassPermission(): Promise<boolean> {
+  if (rootFinderAvailable() || typeof window === "undefined") return true;
+  const ctor = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<"granted" | "denied"> } | undefined;
+  if (typeof ctor?.requestPermission !== "function") return true;
+  try {
+    return (await ctor.requestPermission()) === "granted";
+  } catch {
+    return false;
+  }
+}
