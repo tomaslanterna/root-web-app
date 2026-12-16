@@ -28,7 +28,7 @@ function apply(frame: MouthFrame, main: SVGPathElement, track: SVGPathElement, l
 }
 
 /**
- * Loader de la boca de root (diseño "Natural v2"). Mientras se tira es una barra que se llena; al cargar, la animación
+ * Loader de la boca de root (diseño "Natural v4"). Mientras se tira es una barra que se llena; al cargar, la animación
  * corre con requestAnimationFrame escribiendo los atributos del SVG, sin re-render de React por cuadro. Con
  * `prefers-reduced-motion` muestra la boca armada y quieta. Geometría y tiempos en `src/lib/rootMouth.ts`.
  */
