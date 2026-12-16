@@ -122,6 +122,11 @@ export interface MouthFrame {
   lipD: string;
   /** stroke-dasharray de la pera con pathLength=1: se dibuja desde el centro hacia los costados. */
   lipDash: string;
+  /**
+   * 0 mientras la pera no empezó a dibujarse. Hace falta porque un trazo de largo 0 con punta redonda igual pinta
+   * dos puntitos: mientras se tira solo tiene que verse la raya.
+   */
+  lipOpacity: number;
 }
 
 const REST: Beat = { k: 0, right: 1, left: 0.55 };
@@ -136,6 +141,7 @@ export function pullFrame(progress: number): MouthFrame {
     stroke: 26,
     lipD: lipPath(REST),
     lipDash: "0 0.5 0 1",
+    lipOpacity: 0,
   };
 }
 
@@ -151,6 +157,7 @@ export function refreshFrame(t: number): MouthFrame {
     stroke: n(26 + 28 * bend + 3 * b.k),
     lipD: lipPath(b),
     lipDash: `0 ${((1 - lip) / 2).toFixed(3)} ${lip.toFixed(3)} 1`,
+    lipOpacity: lip > 0 ? 1 : 0,
   };
 }
 

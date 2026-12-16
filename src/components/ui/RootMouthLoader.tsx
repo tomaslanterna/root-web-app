@@ -23,6 +23,7 @@ function apply(frame: MouthFrame, main: SVGPathElement, track: SVGPathElement, l
   track.setAttribute("stroke-opacity", String(frame.trackOpacity));
   lip.setAttribute("d", frame.lipD);
   lip.setAttribute("stroke-dasharray", frame.lipDash);
+  lip.setAttribute("stroke-opacity", String(frame.lipOpacity));
 }
 
 /**
@@ -80,7 +81,7 @@ export function RootMouthLoader({ progress, active, width = 60, className }: Roo
         strokeDashoffset={initial.fillOffset}
         strokeWidth={initial.stroke}
       />
-      <path ref={lipRef} d={initial.lipD} pathLength={1} strokeDasharray={initial.lipDash} strokeWidth={LIP_STROKE} />
+      <path ref={lipRef} d={initial.lipD} pathLength={1} strokeDasharray={initial.lipDash} strokeOpacity={initial.lipOpacity} strokeWidth={LIP_STROKE} />
     </svg>
   );
 }
