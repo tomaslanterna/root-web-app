@@ -15,6 +15,8 @@ interface TabDragOptions {
   padding: number;
   /** Se llama al tocar o al soltar la lupa sobre una pestaña distinta de la activa. */
   onSelect: (index: number) => void;
+  /** Se llama al tocar la pestaña que ya está activa (por ejemplo, para volver al tope de la pantalla). */
+  onReselect?: (index: number) => void;
   activeIndex: number;
 }
 
@@ -32,7 +34,7 @@ export interface TabDragState {
  * barra, una vez por cuadro (requestAnimationFrame). React solo se entera al agarrar, al soltar y cuando cambia la
  * pestaña que quedaría elegida.
  */
-export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOptions) {
+export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex }: TabDragOptions) {
   const [drag, setDrag] = useState<TabDragState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const frame = useRef(0);
@@ -164,7 +166,14 @@ export function useTabDrag({ count, padding, onSelect, activeIndex }: TabDragOpt
     if (!start.current || dragging.current) return;
     const { index } = measure(node, clientX);
     reset();
-    if (index === activeIndex) return; // la pestaña actual: el link hace lo de siempre
+    if (index === activeIndex) {
+      // La pestaña actual: se avisa al soltar el dedo, sin esperar el click, que en iOS a veces no llegaba.
+      if (onReselect) {
+        swallowNextClick();
+        onReselect(index);
+      }
+      return;
+    }
     swallowNextClick();
     onSelect(index);
   };
