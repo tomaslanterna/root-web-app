@@ -198,8 +198,7 @@
    const headerRef = useRef<HTMLElement>(null);
    const stickyBarRef = useRef<HTMLDivElement>(null);
    const featuredTitleRef = useRef<HTMLDivElement>(null);
-   const featuredPlusRef = useRef<HTMLDivElement>(null);
-   const collapseAnchorRef = useRef<HTMLDivElement>(null);
+    const collapseAnchorRef = useRef<HTMLDivElement>(null);
    const collapseSpacerRef = useRef<HTMLDivElement>(null);
    const submitBannerRef = useRef<HTMLDivElement>(null);
    const submitBannerInnerRef = useRef<HTMLDivElement>(null);
@@ -247,8 +246,6 @@
          title.style.height = `${titleRange * (1 - p)}px`;
          title.style.opacity = String(Math.max(0, 1 - p * 3));
        }
-       const plus = featuredPlusRef.current;
-       if (plus) plus.inert = p < 0.6;
        const banner = submitBannerRef.current;
        if (banner) {
          banner.style.height = bannerRange > 0 ? `${bannerRange * (1 - p)}px` : "";
@@ -1027,8 +1024,6 @@
                  events={featuredEvents}
                  isLoading={isLoadingFeatured}
                  titleRef={featuredTitleRef}
-                 plusRef={featuredPlusRef}
-                 onOpenOrganizers={openOrganizers}
                />
              )}
 
