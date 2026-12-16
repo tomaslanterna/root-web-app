@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { RootMark } from '@/components/ui/RootLogo';
+import { RootMouthLoader } from '@/components/ui/RootMouthLoader';
+import { MOUTH_MIN_MS } from '@/lib/rootMouth';
 
 interface PullToRefreshProps {
   onRefresh: () => Promise<void>;
@@ -123,7 +124,8 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
       setRefreshing(true);
       setPullY(60); // Mantener el loader visible
       try {
-        await onRefresh();
+        // La boca termina su gesto (transformación, pera y dos golpes) aunque la recarga sea instantánea.
+        await Promise.all([onRefresh(), new Promise((resolve) => setTimeout(resolve, MOUTH_MIN_MS))]);
       } finally {
         setRefreshing(false);
         setPullY(0);
@@ -212,7 +214,8 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
       onMouseLeave={handleTouchEnd}
       className="relative w-full h-full"
     >
-      {/* La marca baja con el gesto; no usa cápsula ni spinner circular. */}
+      {/* La boca de root baja con el gesto: mientras se tira es una barra que se llena; al soltar se vuelve la boca y
+          hace la "cara de asco" del buen beat mientras carga. No usa cápsula ni spinner circular. */}
       <div
         role="status"
         aria-live="polite"
@@ -228,7 +231,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
             transition: pullActive ? "none" : "transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s",
           }}
         >
-          <RootMark size={34} className="shadow-[0_0_14px_rgba(212,255,0,0.28)]" />
+          <RootMouthLoader progress={pullY / 60} active={refreshing} width={60} className="drop-shadow-[0_0_10px_rgba(212,255,0,0.3)]" />
         </div>
       </div>
 
