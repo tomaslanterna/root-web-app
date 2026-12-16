@@ -3,7 +3,6 @@
 import "./home.css";
 import * as React from "react";
 import Link from "next/link";
-import { Plus } from "lucide-react";
 import { eventPath } from "@/lib/eventPath";
 import { parseEventDate } from "@/lib/eventDays";
 import type { Event } from "@/types/events";
@@ -78,12 +77,9 @@ interface FeaturedRailProps {
   isLoading: boolean;
   /** Bloque del título: la página lo pliega con el scroll. */
   titleRef: React.Ref<HTMLDivElement>;
-  /** Botón "+" del final (aparece al colapsar). */
-  plusRef: React.Ref<HTMLDivElement>;
-  onOpenOrganizers: () => void;
 }
 
-export function FeaturedRail({ events, isLoading, titleRef, plusRef, onOpenOrganizers }: FeaturedRailProps) {
+export function FeaturedRail({ events, isLoading, titleRef }: FeaturedRailProps) {
   return (
     <section aria-labelledby="events-featured">
       <div ref={titleRef} className="overflow-hidden">
@@ -93,29 +89,12 @@ export function FeaturedRail({ events, isLoading, titleRef, plusRef, onOpenOrgan
       </div>
       <div className="-mx-5 md:-mx-6 flex items-center pt-3.5 pb-0">
         <div
-          className="min-w-0 flex-1 flex items-center overflow-x-auto hide-scrollbar snap-x snap-mandatory scroll-pl-5 md:scroll-pl-6 pl-5 md:pl-6"
-          style={{ gap: lerp(12, 10), paddingRight: lerp(20, 10) }}
+          className="min-w-0 flex-1 flex items-center overflow-x-auto hide-scrollbar snap-x snap-mandatory scroll-pl-5 md:scroll-pl-6 pl-5 md:pl-6 pr-5 md:pr-6"
+          style={{ gap: lerp(12, 10) }}
         >
           {isLoading && events.length === 0
             ? [0, 1, 2].map((i) => <FeaturedSkeleton key={i} />)
             : events.map((event, index) => <FeaturedCard key={event.id} event={event} priority={index < 2} />)}
-        </div>
-        {/* Separador y "+": solo en la fila de miniaturas. */}
-        <div
-          ref={plusRef}
-          className="shrink-0 flex items-center overflow-hidden"
-          style={{ width: `calc(${1 + 10 + FEATURED_CARD.thumb + 20}px * var(--p, 0))`, opacity: "var(--p, 0)" }}
-        >
-          <span aria-hidden="true" className="shrink-0 w-px h-8 bg-white/[0.12] mr-2.5" />
-          <button
-            type="button"
-            onClick={onOpenOrganizers}
-            aria-label="Publicar un evento"
-            aria-haspopup="dialog"
-            className="shrink-0 size-[52px] mr-5 md:mr-6 rounded-[13px] border border-accent bg-[rgba(212,255,0,0.06)] text-accent flex items-center justify-center hover:bg-[rgba(212,255,0,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <Plus className="size-6" strokeWidth={2} aria-hidden="true" />
-          </button>
         </div>
       </div>
     </section>
