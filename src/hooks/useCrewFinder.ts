@@ -87,6 +87,11 @@ function readConsent(): boolean {
   }
 }
 
+/** Si en este teléfono ya se aceptó compartir la ubicación con la crew (para entrar directo desde la home). */
+export function hasFinderConsent(): boolean {
+  return readConsent();
+}
+
 function writeConsent(value: boolean) {
   try {
     if (value) localStorage.setItem(CONSENT_KEY, "1");

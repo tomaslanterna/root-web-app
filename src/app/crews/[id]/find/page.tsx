@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { BellRing, ChevronLeft, Compass, Crosshair, Smartphone } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
@@ -14,7 +14,7 @@ import { FinderSteps, type FinderStep } from "@/components/match/finder/FinderSt
 import { AutoShareSwitch } from "@/components/match/finder/AutoShareSwitch";
 import { FinderCameraSheet } from "@/components/match/finder/FinderCameraSheet";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
-import { useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
+import { hasFinderConsent, useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
 import {
   bearingDegrees,
   convergenceHint,
@@ -63,6 +63,25 @@ function heatFor(distance: number | null) {
   return Math.max(0, Math.min(1, 1 - Math.log1p(distance) / Math.log1p(60)));
 }
 
+/**
+ * Desde "Encontrar a mi crew" de la home llega con `?start=1`: si en este teléfono ya se aceptó compartir, arranca sola
+ * (pide ubicación y brújula si faltan). Si nunca se aceptó, queda la pantalla que lo explica, con un solo botón.
+ */
+function useAutoStart(finder: CrewFinderView) {
+  const done = useRef(false);
+  const ready = !finder.loading && !!finder.state;
+  const { active, start } = finder;
+  useEffect(() => {
+    if (done.current || !ready) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("start") !== "1") return;
+    done.current = true;
+    url.searchParams.delete("start");
+    window.history.replaceState(null, "", url.pathname + url.search);
+    if (!active && hasFinderConsent()) void start();
+  }, [ready, active, start]);
+}
+
 export default function CrewFinderPage() {
   const { id } = useParams<{ id: string }>();
   const crewId = String(id);
@@ -71,6 +90,7 @@ export default function CrewFinderPage() {
   const finder = useCrewFinder(crewId, targetId);
   const members = useMemo(() => finder.state?.members ?? [], [finder.state]);
   const target = targetId ? members.find((m) => m.userId === targetId) ?? null : null;
+  useAutoStart(finder);
 
   if (finder.loading) {
     return (
