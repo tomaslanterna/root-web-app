@@ -12,7 +12,7 @@ import { useAppPermissions } from "@/hooks/useAppPermissions";
 import { permissionsLabel } from "@/lib/permissionsPrompt";
 import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
 import { useFindMyCrew } from "@/hooks/useFindMyCrew";
-import { GlassSheet } from "@/components/ui/GlassSheet";
+import { FindCrewSheet } from "@/components/match/finder/FindCrewSheet";
 
 function formatStartHour(rawDate: string | Date): string {
   const parsed = parseEventRealDate(rawDate);
@@ -379,25 +379,12 @@ function FindMyCrewButton({ eventId }: { eventId: string }) {
         )}
         {finder.failed ? "No pudimos cargar tus crews. Reintentar" : "Encontrar a mi crew"}
       </button>
-      <GlassSheet open={!!finder.choices} onClose={finder.close} title="¿A qué crew buscás?">
-        <ul className="m-0 flex list-none flex-col gap-2 p-0 pb-2">
-          {(finder.choices ?? []).map((crew) => (
-            <li key={crew.id}>
-              <button
-                type="button"
-                onClick={() => finder.choose(crew.id)}
-                className="flex w-full items-center justify-between gap-3 rounded-card border border-line bg-surface-2 px-4 py-3.5 text-left active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-[15px] font-semibold text-ink">{crew.name}</span>
-                  {crew.forEvent && <span className="block text-xs text-accent">En esta fiesta</span>}
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-ink-3" aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      </GlassSheet>
+      <FindCrewSheet
+        open={!!finder.choices}
+        onClose={finder.close}
+        choices={finder.choices ?? []}
+        onChoose={finder.choose}
+      />
     </>
   );
 }
