@@ -113,8 +113,13 @@ const nextConfig: NextConfig = {
   // Reventa de entradas apagada para el lanzamiento (ver src/lib/features.ts): la pantalla sigue en el código
   // pero no se puede abrir. Se prende con NEXT_PUBLIC_TRANSFERS_ENABLED=true y redeploy.
   async redirects() {
-    if (process.env.NEXT_PUBLIC_TRANSFERS_ENABLED === "true") return [];
+    // "/" va a "/events" con un 307 antes de mandar HTML. Con cacheComponents, el redirect() de src/app/page.tsx
+    // se prerenderiza como una página con meta refresh: la app abría "/", mostraba el splash un instante y lo
+    // perdía en la recarga hacia /events.
+    const home = { source: "/", destination: "/events", permanent: false };
+    if (process.env.NEXT_PUBLIC_TRANSFERS_ENABLED === "true") return [home];
     return [
+      home,
       { source: "/transfers", destination: "/events", permanent: false },
       { source: "/transfers/:path*", destination: "/events", permanent: false },
     ];

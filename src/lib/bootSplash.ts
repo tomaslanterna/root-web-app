@@ -14,14 +14,26 @@ export const BOOTED_ATTRIBUTE = "data-booted";
  */
 export const BOOTED_INLINE_SCRIPT = `try{if(sessionStorage.getItem(${JSON.stringify(BOOTED_KEY)}))document.documentElement.setAttribute(${JSON.stringify(BOOTED_ATTRIBUTE)},"")}catch(e){}`;
 
-/** ¿Esta carga es de una sesión que ya pasó por el splash? Si no, la marca para las próximas. */
-export function consumeBootMark(storage: Pick<Storage, "getItem" | "setItem"> | undefined): boolean {
+/** ¿Esta carga es de una sesión que ya pasó por el splash? */
+export function hasBootMark(storage: Pick<Storage, "getItem"> | undefined): boolean {
   if (!storage) return false;
   try {
-    if (storage.getItem(BOOTED_KEY)) return true;
-    storage.setItem(BOOTED_KEY, "1");
+    return Boolean(storage.getItem(BOOTED_KEY));
   } catch {
     // sin sessionStorage (modo privado viejo): siempre splash, como antes
+    return false;
   }
-  return false;
+}
+
+/**
+ * Marca la sesión como arrancada. Se llama cuando el splash ya se vio entero (al irse), no al montarlo: si la
+ * primera carga se reemplaza enseguida por otra (una redirección, un reintento), esa segunda carga lo sigue
+ * mostrando. Antes se marcaba al montar y la redirección de "/" a "/events" lo cortaba a los pocos milisegundos.
+ */
+export function setBootMark(storage: Pick<Storage, "setItem"> | undefined): void {
+  try {
+    storage?.setItem(BOOTED_KEY, "1");
+  } catch {
+    // sin sessionStorage: siempre splash
+  }
 }

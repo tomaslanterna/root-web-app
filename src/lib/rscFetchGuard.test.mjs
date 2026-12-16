@@ -150,14 +150,19 @@ test("la anotación solo vale para la recarga que viene enseguida", () => {
 });
 
 test("splash: la primera carga de la sesión lo muestra y la marca; las siguientes no", () => {
-  const { consumeBootMark, BOOTED_INLINE_SCRIPT, BOOTED_KEY } = load("./bootSplash.ts");
+  const { hasBootMark, setBootMark, BOOTED_INLINE_SCRIPT, BOOTED_KEY } = load("./bootSplash.ts");
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v) };
-  assert.equal(consumeBootMark(storage), false);
-  assert.equal(consumeBootMark(storage), true);
-  assert.equal(consumeBootMark(undefined), false);
-  const broken = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => {} };
-  assert.equal(consumeBootMark(broken), false);
+  // Mirar no marca: una recarga antes de que el splash termine lo vuelve a mostrar.
+  assert.equal(hasBootMark(storage), false);
+  assert.equal(hasBootMark(storage), false);
+  setBootMark(storage);
+  assert.equal(hasBootMark(storage), true);
+  assert.equal(hasBootMark(undefined), false);
+  setBootMark(undefined);
+  const broken = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("SecurityError"); } };
+  assert.equal(hasBootMark(broken), false);
+  setBootMark(broken);
 
   // El script en línea marca <html> solo si la sesión ya arrancó, y nunca rompe la página.
   const run = (sessionStorage) => {

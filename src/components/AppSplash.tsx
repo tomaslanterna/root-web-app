@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { RootBootAnimation } from "@/components/brand/RootBootAnimation";
-import { consumeBootMark } from "@/lib/bootSplash";
+import { hasBootMark, setBootMark } from "@/lib/bootSplash";
 
 /** La animación arma el logo en menos de 1 s; dejamos ver la cara bailar un rato antes de irnos. */
 const MIN_VISIBLE_MS = 3000;
@@ -33,7 +33,8 @@ export function AppSplash() {
 
   useEffect(() => {
     // Ya arrancó en esta sesión: el CSS lo ocultó antes de pintar (html[data-booted]); acá se saca del árbol.
-    if (consumeBootMark(typeof sessionStorage === "undefined" ? undefined : sessionStorage)) {
+    const storage = typeof sessionStorage === "undefined" ? undefined : sessionStorage;
+    if (hasBootMark(storage)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage solo existe en el cliente
       setPhase("gone");
       return;
@@ -46,6 +47,7 @@ export function AppSplash() {
       if (hideTimer) return;
       const wait = Math.max(0, MIN_VISIBLE_MS - (performance.now() - startedAt));
       hideTimer = setTimeout(() => {
+        setBootMark(storage);
         setPhase("leaving");
         removeTimer = setTimeout(() => setPhase("gone"), FADE_MS);
       }, wait);
