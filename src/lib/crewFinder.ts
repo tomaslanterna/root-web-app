@@ -328,6 +328,11 @@ export interface UwbDiagnostics {
   systemSuspended?: boolean;
   /** Cuánto hace que se espera a que iOS la retome sola (solo mientras se espera). */
   waitingForIosMs?: number;
+  /**
+   * Cuántas sesiones UWB tiene armadas root en este teléfono (una por amigo con la pantalla abierta). iOS puede suspender
+   * sesiones si hay varias a la vez: con una sola, no es eso.
+   */
+  appSessions?: number;
 }
 
 /**
