@@ -229,3 +229,13 @@ test("finderReading: sin flecha de GPS si la distancia no llega al doble del err
   assert.ok(r2.angle !== null);
   assert.ok(!f.gpsWithoutDirection(r2));
 });
+
+test("uwbBlocker: iOS pausa la sesión apenas arranca", () => {
+  const base = {
+    plugin: true, supported: true, direction: false, cameraAssistance: true, permissionDenied: false, friendLive: true,
+    myTokenSent: true, friendToken: true, started: true, nativeState: "suspended", lastReadingMs: null, hasDirection: false,
+    convergence: null, error: null,
+  };
+  assert.match(f.uwbBlocker({ ...base, systemSuspended: true }), /Servicios del sistema/);
+  assert.match(f.uwbBlocker(base), /sin señal/);
+});

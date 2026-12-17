@@ -301,6 +301,8 @@ export interface UwbDiagnostics {
   resets?: number;
   /** Últimos eventos del plugin nativo, del más viejo al más nuevo ("suspended hace 4 s"). */
   history?: string[];
+  /** iOS suspende la sesión apenas arranca: UWB está apagado en este iPhone (ajuste del sistema), no es la señal. */
+  systemSuspended?: boolean;
 }
 
 /**
@@ -327,6 +329,9 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
   }
   if (!d.friendToken) return "Esperando la conexión del otro teléfono (tiene que tener esta pantalla abierta y una versión con UWB).";
   if (!d.started) return "Conectando…";
+  if (d.systemSuspended) {
+    return "iOS está pausando UWB en este iPhone. Revisá Ajustes → Privacidad y seguridad → Localización → Servicios del sistema → \"Redes y conexiones inalámbricas\": tiene que estar activado. Tampoco puede estar en modo avión.";
+  }
   if (d.error) return `Se cortó: ${describeUwbError(d.error)}`;
   if (d.lastReadingMs === null || d.lastReadingMs > 3000) {
     return "Conectados, pero sin señal: UWB llega a unos 10 m y las paredes y la gente lo tapan. Levanten los dos el teléfono por encima de las cabezas.";
