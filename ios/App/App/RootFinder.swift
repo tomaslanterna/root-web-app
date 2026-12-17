@@ -3,6 +3,7 @@ import UIKit
 import Capacitor
 import CoreLocation
 import AVFoundation
+import CoreBluetooth
 import NearbyInteraction
 import simd
 
@@ -18,9 +19,12 @@ import simd
 /// - Brújula (`CLLocationManager` heading) para orientar la flecha de GPS cuando el amigo está lejos. No pide permisos
 ///   de ubicación: el rumbo magnético no los necesita.
 ///
-/// Eventos para la página: `finderUpdate`, `finderState`, `finderConvergence`, `finderHeading`.
+/// - Bluetooth: con el Bluetooth apagado iOS suspende toda sesión UWB apenas arranca, sin avisar por qué (iPhone 15 con
+///   iOS 27.2.1, dic 2026). La página lo consulta para pedir que lo prendan (`checkBluetooth` / `requestBluetooth`).
+///
+/// Eventos para la página: `finderUpdate`, `finderState`, `finderConvergence`, `finderHeading`, `finderBluetooth`.
 @objc(RootFinderPlugin)
-public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, CLLocationManagerDelegate {
+public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, CLLocationManagerDelegate, CBCentralManagerDelegate {
     public let identifier = "RootFinderPlugin"
     public let jsName = "RootFinder"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -33,6 +37,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         CAPPluginMethod(name: "stopHeading", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "checkCameraPermission", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestCameraPermission", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "checkBluetooth", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestBluetooth", returnType: CAPPluginReturnPromise),
     ]
 
     /// Una sesión por amigo (peerId = id de usuario del backend).
@@ -106,6 +112,91 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         AVCaptureDevice.requestAccess(for: .video) { _ in
             DispatchQueue.main.async { call.resolve(["camera": self.cameraState()]) }
         }
+    }
+
+    // MARK: - Bluetooth (UWB no anda con el Bluetooth apagado)
+
+    /// Se crea solo con el permiso de Bluetooth ya dado (o al tocar el botón): crearlo antes muestra el diálogo.
+    private var bluetoothManager: CBCentralManager?
+    private var bluetoothWaiters: [Int: (String) -> Void] = [:]
+    private var nextBluetoothWaiter = 0
+
+    /// "prompt" o "denied" si root todavía no puede leer el estado del Bluetooth; nil si ya tiene el permiso.
+    private func bluetoothAuthorization() -> String? {
+        switch CBCentralManager.authorization {
+        case .allowedAlways: return nil
+        case .notDetermined: return "prompt"
+        default: return "denied"
+        }
+    }
+
+    /// "on", "off" o "denied" (sin permiso no se sabe si está prendido); nil mientras iOS todavía no lo informa.
+    private func bluetoothValue(_ state: CBManagerState) -> String? {
+        switch state {
+        case .poweredOn: return "on"
+        case .poweredOff: return "off"
+        case .unauthorized: return "denied"
+        case .unsupported: return "unknown"
+        default: return nil
+        }
+    }
+
+    /// Espera el primer estado conocido del Bluetooth (como mucho `timeout`; después responde "unknown").
+    private func waitForBluetooth(timeout: TimeInterval, _ done: @escaping (String) -> Void) {
+        if let manager = bluetoothManager, let value = bluetoothValue(manager.state) {
+            done(value)
+            return
+        }
+        nextBluetoothWaiter += 1
+        let id = nextBluetoothWaiter
+        bluetoothWaiters[id] = done
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+            guard let self, let pending = self.bluetoothWaiters.removeValue(forKey: id) else { return }
+            pending("unknown")
+        }
+    }
+
+    private func makeBluetoothManager(showPowerAlert: Bool) {
+        bluetoothManager?.delegate = nil
+        bluetoothManager = CBCentralManager(
+            delegate: self,
+            queue: DispatchQueue.main,
+            options: [CBCentralManagerOptionShowPowerAlertKey: showPowerAlert]
+        )
+    }
+
+    /// Solo consulta: nunca muestra el diálogo del permiso ni el aviso de "Activá Bluetooth".
+    @objc func checkBluetooth(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let auth = self.bluetoothAuthorization() {
+                call.resolve(["bluetooth": auth])
+                return
+            }
+            if self.bluetoothManager == nil { self.makeBluetoothManager(showPowerAlert: false) }
+            self.waitForBluetooth(timeout: 2) { call.resolve(["bluetooth": $0]) }
+        }
+    }
+
+    /// Al tocar el botón de la hoja: si root todavía no tiene el permiso de Bluetooth muestra ese diálogo, y si el
+    /// Bluetooth está apagado iOS muestra su aviso "Activá Bluetooth…", con un botón a Ajustes.
+    @objc func requestBluetooth(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if self.bluetoothAuthorization() == "denied" {
+                call.resolve(["bluetooth": "denied"])
+                return
+            }
+            // Un administrador nuevo: iOS muestra el aviso de encenderlo al crearlo, no después.
+            self.makeBluetoothManager(showPowerAlert: true)
+            self.waitForBluetooth(timeout: 60) { call.resolve(["bluetooth": $0]) }
+        }
+    }
+
+    public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        guard central === bluetoothManager, let value = bluetoothValue(central.state) else { return }
+        let waiters = bluetoothWaiters
+        bluetoothWaiters.removeAll()
+        for (_, done) in waiters { done(value) }
+        notifyListeners("finderBluetooth", data: ["bluetooth": value])
     }
 
     // MARK: - Sesiones UWB
@@ -213,6 +304,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         DispatchQueue.main.async {
             for id in Array(self.peers.keys) { self.discard(id) }
             self.headingManager.stopUpdatingHeading()
+            self.bluetoothManager?.delegate = nil
+            self.bluetoothManager = nil
             call.resolve()
         }
     }

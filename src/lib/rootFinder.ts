@@ -53,6 +53,17 @@ export interface RootFinderHeadingEvent {
   accuracy: number;
 }
 
+/**
+ * Bluetooth del teléfono: con el Bluetooth apagado iOS suspende toda sesión UWB apenas arranca (iPhone 15, dic 2026).
+ * "prompt": root todavía no tiene el permiso de Bluetooth y no puede saber si está prendido; "denied": lo negaron (UWB
+ * igual anda, pero no se sabe si está prendido); "unknown": build sin el método o iOS no respondió.
+ */
+export type FinderBluetooth = "on" | "off" | "prompt" | "denied" | "unknown";
+
+export interface RootFinderBluetoothEvent {
+  bluetooth: FinderBluetooth;
+}
+
 interface RootFinderPlugin {
   getCapabilities(): Promise<RootFinderCapabilities>;
   prepare(options: { peerId: string }): Promise<{ peerId: string; token: string }>;
@@ -63,10 +74,13 @@ interface RootFinderPlugin {
   stopHeading(): Promise<void>;
   checkCameraPermission(): Promise<{ camera: CameraPermission }>;
   requestCameraPermission(): Promise<{ camera: CameraPermission }>;
+  checkBluetooth(): Promise<{ bluetooth: FinderBluetooth }>;
+  requestBluetooth(): Promise<{ bluetooth: FinderBluetooth }>;
   addListener(event: "finderUpdate", fn: (e: RootFinderUpdateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderState", fn: (e: RootFinderStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderConvergence", fn: (e: RootFinderConvergenceEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderHeading", fn: (e: RootFinderHeadingEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderBluetooth", fn: (e: RootFinderBluetoothEvent) => void): Promise<PluginListenerHandle>;
 }
 
 export const RootFinder = registerPlugin<RootFinderPlugin>("RootFinder");
@@ -99,6 +113,30 @@ export async function requestFinderCamera(): Promise<CameraPermission> {
   if (!rootFinderAvailable()) return "unknown";
   try {
     return toCameraPermission((await RootFinder.requestCameraPermission()).camera);
+  } catch {
+    return "unknown";
+  }
+}
+
+export function toFinderBluetooth(value: unknown): FinderBluetooth {
+  return value === "on" || value === "off" || value === "prompt" || value === "denied" ? value : "unknown";
+}
+
+/** Solo consulta: nunca muestra el diálogo del permiso ni el aviso de encenderlo. */
+export async function checkFinderBluetooth(): Promise<FinderBluetooth> {
+  if (!rootFinderAvailable()) return "unknown";
+  try {
+    return toFinderBluetooth((await RootFinder.checkBluetooth()).bluetooth);
+  } catch {
+    return "unknown";
+  }
+}
+
+/** Muestra el diálogo del permiso de Bluetooth si falta y, si está apagado, el aviso de iOS para prenderlo. */
+export async function requestFinderBluetooth(): Promise<FinderBluetooth> {
+  if (!rootFinderAvailable()) return "unknown";
+  try {
+    return toFinderBluetooth((await RootFinder.requestBluetooth()).bluetooth);
   } catch {
     return "unknown";
   }

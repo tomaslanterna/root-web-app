@@ -541,6 +541,18 @@ function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiag
   const rows: [string, string][] = [
     ["Este iPhone", d.supported ? `UWB sí · dirección ${d.direction ? "sí" : d.cameraAssistance ? "con cámara" : "no"}` : "sin UWB"],
     ["Permiso cercanos", d.permissionDenied ? "negado" : "ok"],
+    [
+      "Bluetooth",
+      d.bluetooth === "on"
+        ? "prendido"
+        : d.bluetooth === "off"
+          ? "apagado"
+          : d.bluetooth === "prompt"
+            ? "sin permiso para saberlo"
+            : d.bluetooth === "denied"
+              ? "permiso negado (no se sabe)"
+              : "? (build sin el dato)",
+    ],
     ["Amigo con la pantalla abierta", d.friendLive ? "sí" : "no"],
     ["Mi token enviado", d.myTokenSent ? "sí" : "no"],
     ["Token del amigo", d.friendToken ? "sí" : "no"],
@@ -550,7 +562,8 @@ function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiag
   ];
   if (d.cameraAssistance && !d.direction) {
     const permission = d.cameraPermission === "granted" ? "permiso ok" : d.cameraPermission === "denied" ? "sin permiso" : d.cameraPermission === "prompt" ? "sin preguntar" : "permiso ?";
-    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "activa"} · ${permission}`]);
+    // Sin fallas la cámara no arranca con la sesión: se suma recién cuando UWB ya midió la distancia ("+ cámara" en Eventos).
+    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "se suma con la distancia"} · ${permission}`]);
   }
   if (typeof d.appSessions === "number") rows.push(["Sesiones UWB de root", `${d.appSessions} en este teléfono`]);
   if (d.history?.length) rows.push(["Eventos", d.history.join(" → ")]);
