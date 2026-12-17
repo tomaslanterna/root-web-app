@@ -23,6 +23,7 @@ import {
   Trash2,
   CalendarPlus,
   FlaskConical,
+  TrendingUp,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useMutation } from '@/hooks/useMutation';
@@ -44,6 +45,7 @@ import { useTestEventsAccess } from '@/hooks/useTestEvents';
 import { followRequestBadge } from '@/lib/followRequestCount';
 import { NotificationPreferencesSection } from '@/components/settings/NotificationPreferencesSection';
 import { SUPPORT_EMAIL } from '@/lib/support';
+import { canUseRrppTools } from '@/lib/rrppPermissions';
 
 /** Palabra que hay que escribir para confirmar la eliminación de la cuenta. */
 const DELETE_CONFIRMATION_WORD = 'ELIMINAR';
@@ -290,6 +292,25 @@ export default function SettingsPage() {
             </div>
             <ChevronRight className="size-5 text-ink-3" />
           </Link>
+
+          {/* Panel RRPP: link propio, imágenes con QR y cuánta gente trajo (solo RRPP y ADMIN). */}
+          {canUseRrppTools(user) && (
+            <Link
+              href="/rrpp"
+              className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+                  <TrendingUp className="size-5" />
+                </div>
+                <div>
+                  <span className="font-bold text-ink block text-[15px]">Panel RRPP</span>
+                  <span className="text-xs text-ink-2">Tu link, imágenes para compartir y cuánta gente trajiste</span>
+                </div>
+              </div>
+              <ChevronRight className="size-5 text-ink-3" />
+            </Link>
+          )}
 
           {/* Mandanos tu evento: los envíos y su estado. */}
           <Link

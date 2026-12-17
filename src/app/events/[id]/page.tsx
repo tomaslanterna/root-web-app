@@ -43,6 +43,11 @@ import { useCanonicalEventUrl } from "@/hooks/useEventId";
 import { useFlyerRatio } from "@/hooks/useFlyerRatio";
 import { appUrl, shareLink } from "@/lib/share";
 import { eventPath } from "@/lib/eventPath";
+import { canUseRrppTools } from "@/lib/rrppPermissions";
+import { rrppLink } from "@/lib/rrppReferral";
+import { shareCaption } from "@/lib/rrppShareCard";
+import { createEventShareCard } from "@/services/rrppShare";
+import { RrppShareSheet } from "@/components/rrpp/RrppShareSheet";
 
 const fallbackBanner =
   "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?q=80&w=1200&auto=format&fit=crop";
@@ -52,6 +57,9 @@ const openedEvents = new Map<string, Event>();
 
 export default function EventDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { user } = useAuth();
+  // RRPP y ADMIN comparten con su link (?rp=) y la imagen con QR; el resto, el link de siempre.
+  const rrppAlias = canUseRrppTools(user) ? user?.username ?? null : null;
+  const [showRrppShare, setShowRrppShare] = useState(false);
   const searchParams = useSearchParams();
   const origin = searchParams.get("origin");
   // Volver de verdad en el historial (si no, desde el buscador quedaba un bucle evento ↔ buscador);
@@ -131,6 +139,10 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   useCanonicalEventUrl(eventId, event);
 
   const handleShare = () => {
+    if (rrppAlias && event) {
+      setShowRrppShare(true);
+      return;
+    }
     void shareLink({
       title: event?.title || "Evento en root",
       text: event?.title ? `Mirá este evento: ${event.title}` : undefined,
@@ -692,6 +704,24 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         onClose={() => setIsAttendeesOpen(false)}
         totalGoingCount={event.goingCount}
       />
+
+      {rrppAlias && (
+        <RrppShareSheet
+          open={showRrppShare}
+          onClose={() => setShowRrppShare(false)}
+          title="Compartir evento"
+          link={rrppLink(eventPath(event), rrppAlias, window.location.origin)}
+          caption={shareCaption("event", event.title, rrppLink(eventPath(event), rrppAlias, window.location.origin))}
+          createImage={(format) =>
+            createEventShareCard(
+              { title: event.title, date: event.date, location: event.location, imageUrl: event.cinematicBannerUrl?.trim() || null },
+              rrppAlias,
+              rrppLink(eventPath(event), rrppAlias, window.location.origin),
+              format,
+            )
+          }
+        />
+      )}
     </div>
   );
 }
