@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { BellRing, ChevronLeft, Compass, Crosshair, Smartphone } from "lucide-react";
+import { ArrowUp, BellRing, ChevronLeft, Compass, Crosshair, Smartphone } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Avatar } from "@/components/ui/Avatar";
@@ -25,6 +25,7 @@ import {
   screenAngle,
   withinGpsError,
   type FinderReading,
+  type UwbDiagnostics,
 } from "@/lib/crewFinder";
 import { cn } from "@/lib/utils";
 import type { CrewFinderMember } from "@/types/crewFinder";
@@ -135,6 +136,11 @@ export default function CrewFinderPage() {
           <CrewView finder={finder} members={members} onSelect={setTargetId} />
         )}
 
+        {/* iPhone 14+: la cámara se pide apenas se comparte, así en la fiesta la flecha ya anda (Mathi, dic 2026). */}
+        {finder.active && !target && finder.cameraNeeded && finder.cameraPermission === "prompt" && (
+          <FinderCameraSheet permission="prompt" onRequest={finder.requestCamera} />
+        )}
+
         {finder.active && !target && (
           <AutoShareSwitch
             className="mt-6"
@@ -207,10 +213,15 @@ function CrewView({
 }) {
   const sharing = members.filter((m) => m.location);
   const others = members.filter((m) => !m.location);
+  // Te mandó su token UWB sin que vos busques a nadie: tiene abierta la flecha hacia vos.
+  const searchingYou = finder.capabilities?.supported ? members.filter((m) => m.live && m.uwbToken) : [];
   return (
     <section className="mt-2 flex flex-col gap-6">
       {finder.locationPermission === "denied" && <LocationDenied />}
-      <FinderRadar me={finder.myFix} heading={finder.heading} members={sharing} onSelect={onSelect} />
+      {searchingYou.map((member) => (
+        <SearchingYouCard key={member.userId} finder={finder} member={member} onSelect={onSelect} />
+      ))}
+      <FinderRadar me={finder.myFix} heading={finder.heading} members={sharing} onSelect={onSelect} readingFor={finder.readingFor} />
       {finder.heading === null && finder.myFix && (
         <p className="m-0 -mt-3 flex items-center justify-center gap-1.5 text-[12px] text-ink-3">
           <Compass className="size-3.5" aria-hidden="true" /> Sin brújula: el norte queda arriba.
@@ -226,6 +237,38 @@ function CrewView({
       </ul>
       {members.length === 0 && <p className="m-0 text-center text-sm text-ink-2">Todavía no hay nadie más en la crew.</p>}
     </section>
+  );
+}
+
+/**
+ * Para el que es buscado: UWB necesita los dos teléfonos con root abierto y sin gente en el medio, así que también le
+ * decimos a él qué hacer (Mathi, dic 2026: "que les aparezca a los 2").
+ */
+function SearchingYouCard({
+  finder,
+  member,
+  onSelect,
+}: {
+  finder: CrewFinderView;
+  member: CrewFinderMember;
+  onSelect: (userId: string) => void;
+}) {
+  const reading = finder.readingFor(member);
+  const exact = reading.mode === "uwb" && reading.distance !== null;
+  return (
+    <div role="status" className="flex flex-col items-center gap-3 rounded-card border border-accent/40 bg-accent/10 p-4 text-center">
+      <div className="flex items-center gap-2.5">
+        <Avatar src={member.avatarUrl ?? undefined} fallback={initial(member)} name={displayName(member)} size="sm" />
+        <p className="m-0 font-display text-[19px] font-bold leading-tight text-accent">{displayName(member)} te está buscando</p>
+      </div>
+      <p className="m-0 flex items-center gap-2 text-[15px] font-semibold leading-snug text-ink">
+        <ArrowUp className="size-5 shrink-0 text-accent motion-safe:animate-[finder-lift_1.6s_ease-in-out_infinite]" aria-hidden="true" />
+        {exact ? `Está a ${formatDistance(reading.distance!)}. Levantá el teléfono por encima de la gente.` : "Dejá root abierto y levantá el teléfono por encima de la gente."}
+      </p>
+      <Button type="button" size="sm" onClick={() => onSelect(member.userId)}>
+        Buscarlo yo también
+      </Button>
+    </div>
   );
 }
 
@@ -317,6 +360,7 @@ function PingButton({ finder, member }: { finder: CrewFinderView; member: CrewFi
 
 function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFinderMember }) {
   const reading = finder.readingFor(member);
+  const [debugTaps, setDebugTaps] = useState(0);
   const uwb = finder.uwbStatus(member.userId);
   const hint = reading.mode === "uwb" ? convergenceHint(finder.convergence(member.userId) ?? []) : null;
   const closeByGps = withinGpsError(reading);
@@ -337,11 +381,23 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
   const moveToConverge =
     reading.mode === "uwb" && reading.angle === null && diagnostics.cameraAssistance && !diagnostics.direction && !finder.cameraNeeded && !diagnostics.cameraDisabled;
 
+  // Cerca y todavía sin UWB: lo que más ayuda es levantar los dos teléfonos (la gente tapa la señal).
+  const liftUp =
+    !moveToConverge &&
+    reading.mode !== "uwb" &&
+    member.live &&
+    diagnostics.plugin &&
+    diagnostics.supported &&
+    !diagnostics.permissionDenied &&
+    (closeByGps || (reading.distance !== null && reading.distance <= EXACT_RANGE_METERS));
+
   let help: string | null = null;
   if (!member.live) help = `${displayName(member)} no tiene root abierto. Avisale para que abra esta pantalla.`;
   else if (closeByGps && reading.mode !== "uwb" && diagnostics.supported)
     help = `Están a menos de ${Math.round(reading.uncertainty ?? 0)} m y el GPS ya no sirve. ${blocker ?? "Conectando la flecha exacta…"}`;
   else if (uwb === "denied") help = "Para la flecha exacta, permití \"Interacción con dispositivos cercanos\" para root en Ajustes.";
+  // Cerca pero sin UWB todavía: se dice en qué paso se trabó (antes solo salía dentro del error del GPS).
+  else if (reading.mode === "gps" && diagnostics.supported && blocker && (reading.distance ?? Infinity) <= 30) help = blocker;
   else if (northUp) help = "Sin brújula: la flecha marca el rumbo respecto del norte (la N). Girá hasta que la N apunte al norte.";
   else if (closeByGps) help = "Están tan cerca que el GPS no los distingue. Acérquense con root abierto: con iPhone la flecha pasa a ser exacta.";
   else if (reading.mode === "gps" && uwb === "waiting") help = "Cuando estén a unos 30 m, la flecha pasa a UWB y se vuelve exacta.";
@@ -350,13 +406,30 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
     <section className="mt-4 flex flex-col items-center gap-5 text-center">
       <div className="flex items-center gap-3">
         <Avatar src={member.avatarUrl ?? undefined} fallback={initial(member)} name={displayName(member)} size="md" />
-        <span className={cn("rounded-full px-2.5 py-1 text-[12px] font-semibold", reading.mode === "uwb" ? "bg-accent text-on-accent" : "bg-surface-2 text-ink-2")}>
+        <button
+          type="button"
+          onClick={() => setDebugTaps((n) => n + 1)}
+          className={cn("rounded-full px-2.5 py-1 text-[12px] font-semibold", reading.mode === "uwb" ? "bg-accent text-on-accent" : "bg-surface-2 text-ink-2")}
+        >
           {mode}
-        </span>
+        </button>
       </div>
 
       {/* UWB conectado sin dirección todavía (iPhone 14+: la cámara tiene que converger): hasta que aparezca la flecha. */}
-      {moveToConverge ? (
+      {liftUp ? (
+        <div className="flex min-h-[240px] flex-col items-center justify-center gap-5 px-6" role="status">
+          <Smartphone
+            className="size-16 text-accent motion-safe:animate-[finder-lift_1.6s_ease-in-out_infinite]"
+            aria-hidden="true"
+          />
+          <p className="m-0 text-balance font-display text-[30px] font-bold uppercase leading-[1.05] text-accent">
+            Levantá el teléfono por encima de la gente
+          </p>
+          <p className="m-0 max-w-xs text-[15px] leading-snug text-ink">
+            {displayName(member)} también tiene que tener root abierto y levantarlo. Así se conectan y aparece la flecha.
+          </p>
+        </div>
+      ) : moveToConverge ? (
         <div className="flex min-h-[240px] flex-col items-center justify-center gap-5 px-6" role="status">
           <Smartphone
             className="size-16 text-accent motion-safe:animate-[finder-sway_1.8s_ease-in-out_infinite]"
@@ -364,6 +437,9 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
           />
           <p className="m-0 text-balance font-display text-[30px] font-bold uppercase leading-[1.05] text-accent">
             {hint && !/de lado a lado/.test(hint) ? hint : "Mové tu teléfono lentamente de lado a lado"}
+          </p>
+          <p className="m-0 max-w-xs text-[15px] leading-snug text-ink">
+            Si hay gente en el medio, probá también levantándolo por encima de las cabezas (los dos).
           </p>
         </div>
       ) : (
@@ -389,10 +465,47 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
 
       {!moveToConverge && (hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
       {!member.live && <PingButton finder={finder} member={member} />}
+      {debugTaps >= 5 && <UwbDiagnosticsPanel diagnostics={diagnostics} blocker={blocker} />}
       {finder.cameraNeeded && member.live && (finder.cameraPermission === "prompt" || finder.cameraPermission === "denied") && (
         <FinderCameraSheet permission={finder.cameraPermission} friendName={displayName(member)} onRequest={finder.requestCamera} />
       )}
     </section>
+  );
+}
+
+/**
+ * Para las pruebas: en qué paso está la conexión UWB con este amigo. Oculto: aparece tocando 5 veces la etiqueta de
+ * arriba ("GPS ±…" / "UWB…"); Mathi pidió sacarlo de la vista (dic 2026), pero sin él no se puede saber por qué no conecta.
+ */
+function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiagnostics; blocker: string | null }) {
+  const rows: [string, string][] = [
+    ["Este iPhone", d.supported ? `UWB sí · dirección ${d.direction ? "sí" : d.cameraAssistance ? "con cámara" : "no"}` : "sin UWB"],
+    ["Permiso cercanos", d.permissionDenied ? "negado" : "ok"],
+    ["Amigo con la pantalla abierta", d.friendLive ? "sí" : "no"],
+    ["Mi token enviado", d.myTokenSent ? "sí" : "no"],
+    ["Token del amigo", d.friendToken ? "sí" : "no"],
+    ["Sesión", d.started ? d.nativeState ?? "corriendo" : "sin arrancar"],
+    ["Última lectura", d.lastReadingMs === null ? "nunca" : `hace ${(d.lastReadingMs / 1000).toFixed(1)} s`],
+    ["Dirección", d.hasDirection ? "sí" : d.convergence?.length ? `no (${d.convergence.join(", ")})` : "no"],
+  ];
+  if (d.cameraAssistance && !d.direction) {
+    const permission = d.cameraPermission === "granted" ? "permiso ok" : d.cameraPermission === "denied" ? "sin permiso" : d.cameraPermission === "prompt" ? "sin preguntar" : "permiso ?";
+    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "activa"} · ${permission}`]);
+  }
+  if (d.error) rows.push(["Error", d.error]);
+  return (
+    <details open className="w-full max-w-sm rounded-card border border-line bg-surface p-3 text-left text-[12px] text-ink-2">
+      <summary className="cursor-pointer select-none font-semibold text-ink">Diagnóstico UWB</summary>
+      {blocker && <p className="mb-0 mt-2 text-ink">{blocker}</p>}
+      <dl className="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-ink-3">{label}</dt>
+            <dd className="m-0 num-mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 

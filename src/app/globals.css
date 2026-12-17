@@ -11,6 +11,11 @@
   50% { transform: translateX(18px) rotate(8deg); }
 }
 
+@keyframes finder-lift {
+  0%, 100% { transform: translateY(14px); }
+  50% { transform: translateY(-14px); }
+}
+
 @keyframes finder-sweep {
   to { transform: rotate(360deg); }
 }

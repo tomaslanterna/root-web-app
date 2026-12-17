@@ -16,6 +16,32 @@ export interface LatLng {
 
 export interface FinderFix extends LatLng {
   accuracy: number;
+  /** Cuándo se tomó (ms epoch). Sin él no se suma error por antigüedad. */
+  at?: number;
+}
+
+/** Precisión mínima que se le cree a una lectura de GPS: con gente y edificios iOS informa de menos. */
+export const GPS_MIN_ACCURACY_M = 5;
+/** `accuracy` de iOS/Android es un radio de ~68 %: se agranda para que "< N m" casi nunca mienta. */
+export const GPS_ACCURACY_FACTOR = 1.25;
+/** Una lectura vieja suma lo que la persona pudo caminar desde entonces (a paso de fiesta), con tope. */
+export const GPS_STALE_SPEED_MPS = 1;
+export const GPS_STALE_MAX_M = 60;
+
+function fixError(fix: FinderFix, nowMs: number): number {
+  const base = Math.max(fix.accuracy, GPS_MIN_ACCURACY_M) * GPS_ACCURACY_FACTOR;
+  if (typeof fix.at !== "number" || !Number.isFinite(fix.at)) return base;
+  const ageS = Math.max(0, (nowMs - fix.at) / 1000);
+  return base + Math.min(ageS * GPS_STALE_SPEED_MPS, GPS_STALE_MAX_M);
+}
+
+/**
+ * Error posible de la distancia entre dos lecturas de GPS: precisión de cada una (agrandada) más lo que cada uno pudo
+ * moverse desde su lectura. Si la distancia es menor, se dice "a menos de N m" en vez de un número que mentiría (caso
+ * de la feria del Parque Rodó, dic 2026: a 1–2 m el radar decía 40 m).
+ */
+export function gpsUncertainty(me: FinderFix, friend: FinderFix, nowMs: number): number {
+  return fixError(me, nowMs) + fixError(friend, nowMs);
 }
 
 /** Lectura UWB de un amigo, como la manda el plugin nativo `RootFinder` (`finderUpdate`). */
@@ -140,7 +166,7 @@ export interface FinderReading {
   distance: number | null;
   /** Grados para rotar la flecha (0 = arriba). null si no hay dirección. */
   angle: number | null;
-  /** Error estimado de la distancia en metros (GPS: suma de las dos precisiones). */
+  /** Error estimado de la distancia en metros (GPS: `gpsUncertainty`). */
   uncertainty: number | null;
 }
 
@@ -171,7 +197,7 @@ export function finderReading(input: {
       mode: "gps",
       distance: distanceMeters(me, friend),
       angle: heading === null ? null : screenAngle(bearingDegrees(me, friend), heading),
-      uncertainty: me.accuracy + friend.accuracy,
+      uncertainty: gpsUncertainty(me, friend, nowMs),
     };
   }
   return { mode: "none", distance: null, angle: null, uncertainty: null };
@@ -281,7 +307,7 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
   if (!d.started) return "Conectando…";
   if (d.error) return `Se cortó: ${describeUwbError(d.error)}`;
   if (d.lastReadingMs === null || d.lastReadingMs > 3000) {
-    return "Conectados, pero sin señal: UWB necesita estar a menos de unos 10 m y sin paredes en el medio.";
+    return "Conectados, pero sin señal: UWB llega a unos 10 m y las paredes y la gente lo tapan. Levanten los dos el teléfono por encima de las cabezas.";
   }
   if (!d.hasDirection) {
     if (d.cameraAssistance && !d.direction && (d.cameraPermission === "denied" || d.cameraPermission === "prompt")) {

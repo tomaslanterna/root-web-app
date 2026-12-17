@@ -3,7 +3,7 @@
 import { useRef, type CSSProperties } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { useSmoothHeading } from "@/hooks/useSmoothHeading";
-import { bearingDegrees, distanceMeters, formatDistance, radarPoint, type FinderFix } from "@/lib/crewFinder";
+import { bearingDegrees, distanceMeters, formatDistance, gpsUncertainty, radarPoint, type FinderFix, type FinderReading } from "@/lib/crewFinder";
 import { cn } from "@/lib/utils";
 import type { CrewFinderMember } from "@/types/crewFinder";
 
@@ -30,6 +30,25 @@ interface FinderRadarProps {
   sweep?: boolean;
   /** Texto cuando todavía no hay ubicación propia (null: nada). */
   waitingLabel?: string | null;
+  /** Lectura de cada amigo (UWB exacto si hay, si no GPS con su error). Sin ella se calcula con el GPS. */
+  readingFor?: (member: CrewFinderMember) => FinderReading;
+}
+
+/** Dónde va cada amigo y qué distancia se escribe: UWB manda; con GPS, "< N m" si está dentro del error. */
+function placeMember(me: FinderFix, member: CrewFinderMember, readingFor?: (member: CrewFinderMember) => FinderReading) {
+  const loc = member.location!;
+  const bearing = bearingDegrees(me, loc);
+  const reading = readingFor?.(member);
+  if (reading?.mode === "uwb" && reading.distance !== null) {
+    return { distance: reading.distance, bearing, label: formatDistance(reading.distance) };
+  }
+  const distance = distanceMeters(me, loc);
+  const uncertainty =
+    reading?.mode === "gps" && reading.uncertainty !== null
+      ? reading.uncertainty
+      : gpsUncertainty(me, { ...loc, at: Date.parse(loc.at) }, Date.now());
+  // Si la distancia es menor que el error de las dos lecturas, decir el número sería mentir.
+  return { distance, bearing, label: distance <= uncertainty ? `< ${formatDistance(uncertainty)}` : formatDistance(distance) };
 }
 
 /**
@@ -38,7 +57,7 @@ interface FinderRadarProps {
  * sin brújula, el norte queda arriba. Los puntos se ubican por rumbo (norte arriba) dentro de una capa que gira toda
  * junta: al rotar el teléfono se mueven en arco con el radar, no en línea recta.
  */
-export function FinderRadar({ me, heading, members, onSelect, sweep = false, waitingLabel = "Buscando tu ubicación…" }: FinderRadarProps) {
+export function FinderRadar({ me, heading, members, onSelect, sweep = false, waitingLabel = "Buscando tu ubicación…", readingFor }: FinderRadarProps) {
   const located = me ? members.filter((m) => m.location) : [];
   const rootRef = useRef<HTMLDivElement>(null);
   useSmoothHeading(rootRef, sweep ? null : heading);
@@ -86,8 +105,8 @@ export function FinderRadar({ me, heading, members, onSelect, sweep = false, wai
       {located.length > 0 && (
         <svg aria-hidden="true" viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 size-full">
           {located.map((member) => {
-            const loc = member.location!;
-            const point = radarPoint(distanceMeters(me!, loc), bearingDegrees(me!, loc));
+            const place = placeMember(me!, member, readingFor);
+            const point = radarPoint(place.distance, place.bearing);
             return (
               <line
                 key={member.userId}
@@ -111,12 +130,8 @@ export function FinderRadar({ me, heading, members, onSelect, sweep = false, wai
         </span>
       </span>
       {located.map((member) => {
-        const loc = member.location!;
-        const distance = distanceMeters(me!, loc);
-        // Si la distancia es menor que el error de las dos lecturas, decir el número sería mentir.
-        const uncertainty = me!.accuracy + loc.accuracy;
-        const label = distance <= uncertainty ? `< ${formatDistance(uncertainty)}` : formatDistance(distance);
-        const point = radarPoint(distance, bearingDegrees(me!, loc));
+        const { distance, bearing, label } = placeMember(me!, member, readingFor);
+        const point = radarPoint(distance, bearing);
         return (
           <button
             key={member.userId}

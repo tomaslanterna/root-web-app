@@ -9,14 +9,15 @@ import type { CameraPermission } from "@/lib/rootFinder";
 interface FinderCameraSheetProps {
   /** "prompt": el sistema todavía no preguntó; "denied": se activa en Ajustes. */
   permission: Extract<CameraPermission, "prompt" | "denied">;
-  friendName: string;
+  /** Sin nombre (al abrir la pantalla, antes de elegir a quién buscar) habla de la crew. */
+  friendName?: string;
   onRequest: () => Promise<void>;
 }
 
 /**
  * En iPhone 14 y posteriores la flecha hacia otro iPhone usa la cámara (ARKit) además de UWB. Sin el permiso, iOS corta
- * la sesión y solo queda la distancia. Sale la primera vez que hace falta, buscando a un amigo; se muestra una vez por
- * visita a la pantalla.
+ * la sesión y solo queda la distancia. Se pide apenas se empieza a compartir (no recién al buscar a alguien: en la fiesta
+ * nadie se pone a dar permisos) y, si se negó, otra vez al buscar a un amigo. Una vez por visita a la pantalla.
  *
  * Antes del diálogo del sistema ("prompt") no hay "Ahora no": Apple (5.1.1) rechaza las pantallas previas que dejan
  * saltear el pedido, y el diálogo ya permite negarlo. Con el permiso negado sí se puede cerrar.
@@ -42,7 +43,7 @@ export function FinderCameraSheet({ permission, friendName, onRequest }: FinderC
       dismissible={denied}
       onClose={() => setClosed(true)}
       title="Activá la cámara para la flecha"
-      subtitle={`Para guiarte hasta ${friendName}`}
+      subtitle={friendName ? `Para guiarte hasta ${friendName}` : "Para que la flecha te guíe hasta tu crew"}
       initialHeight={430}
       minHeight={380}
       bodyClassName="flex flex-col gap-4"
