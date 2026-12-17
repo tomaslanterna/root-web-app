@@ -9,6 +9,8 @@ import { useSheetDragToClose } from "@/hooks/useSheetDragToClose";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { cn } from "@/lib/utils";
 import { getOverlayRoot } from "@/components/ui/Modal";
+import { useAuth } from "@/context/AuthContext";
+import { canCreateCommunity } from "@/lib/communityPermissions";
 
 interface QuickActionMenuProps {
   isOpen: boolean;
@@ -23,22 +25,27 @@ interface QuickAction {
   /** Pide identidad verificada (subir afters y mandar eventos). */
   needsKyc?: boolean;
   isNew?: boolean;
+  /** Solo RRPP y ADMIN (crear una comunidad). Al resto no se le muestra. */
+  communityCreatorsOnly?: boolean;
 }
 
 const ACTIONS: QuickAction[] = [
   { title: "Nueva publicación", description: "Fotos, tracks o sets para la comunidad", icon: Image, href: "/create/post" },
   { title: "Subir un after", description: "Para seguir después de una fiesta", icon: Moon, href: "/afters/new", needsKyc: true, isNew: true },
   { title: "Mandanos tu evento", description: "Lo revisamos y lo sumamos a root", icon: CalendarPlus, href: "/events/submit", needsKyc: true, isNew: true },
-  { title: "Nueva comunidad RRPP", description: "Tu grupo de listas, accesos y beneficios", icon: Users, href: "/communities" },
+  { title: "Nueva comunidad RRPP", description: "Tu grupo de listas, accesos y beneficios", icon: Users, href: "/communities", communityCreatorsOnly: true },
 ];
 
 /** Menú "+": ¿Qué querés subir? Hoja inferior en mobile y diálogo centrado desde sm. */
 export function QuickActionMenu({ isOpen, onClose }: QuickActionMenuProps) {
   const router = useRouter();
   const requireKyc = useRequireKyc();
+  const { user } = useAuth();
   useNativeBackHandler(isOpen, onClose);
   const sheet = useSheetDragToClose(onClose);
   if (!isOpen) return null;
+  const canCreate = canCreateCommunity(user);
+  const actions = ACTIONS.filter((action) => !action.communityCreatorsOnly || canCreate);
   // Fuera del árbol de la página (que tiene transform): así queda arriba de la barra inferior.
   const overlayRoot = getOverlayRoot();
   if (!overlayRoot) return null;
@@ -66,7 +73,7 @@ export function QuickActionMenu({ isOpen, onClose }: QuickActionMenuProps) {
         </div>
 
         <ul className="m-0 p-0 list-none flex flex-col gap-2.5">
-          {ACTIONS.map((action) => {
+          {actions.map((action) => {
             const Icon = action.icon;
             return (
               <li key={action.title}>
