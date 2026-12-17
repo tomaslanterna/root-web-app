@@ -56,6 +56,9 @@ export default function CommunityDetailPage({ params }: CommunityDetailPageProps
     setMuted,
     isMuting,
     muteError,
+    saveCover,
+    isSavingCover,
+    coverError,
   } = useCommunityDetail(id);
 
   const contact = useCommunityContact();
@@ -230,6 +233,9 @@ export default function CommunityDetailPage({ params }: CommunityDetailPageProps
             .then((chat) => router.push(`/chat/${chat.id}`))
             .catch(() => undefined);
         }}
+        onSaveCover={saveCover}
+        isSavingCover={isSavingCover}
+        coverError={coverError}
       />
     </div>
   );

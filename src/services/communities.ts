@@ -104,6 +104,18 @@ export async function uploadCommunityAnnouncementImage(
 }
 
 const communityPath = (id: string) => `/v1/communities/${encodeURIComponent(id)}`;
+
+/** Portada de la comunidad: la imagen ya viene recortada a 5:2 en JPEG (`cropCommunityCoverToJpeg`). */
+export async function uploadCommunityCover(id: string, image: File): Promise<Community> {
+  const formData = new FormData();
+  formData.append("image", image);
+  const { data } = await api.put<Community>(`${communityPath(id)}/cover`, formData, { timeout: 60000 });
+  return data;
+}
+export async function removeCommunityCover(id: string): Promise<Community> {
+  const { data } = await api.delete<Community>(`${communityPath(id)}/cover`);
+  return data;
+}
 export async function setCommunityMuted(id: string, muted: boolean): Promise<void> {
   await api.put(`${communityPath(id)}/membership/preferences`, { muted });
 }

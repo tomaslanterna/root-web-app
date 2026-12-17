@@ -57,6 +57,9 @@ export default function CommunitiesPage() {
   const creator = useCreateCommunity((community) => {
     setShowCreate(false);
     setForm(emptyCommunity);
+    // Quien la crea queda como miembro, y "Descubrir" muestra solo las comunidades donde no estás: al volver, la
+    // nueva tiene que verse en "Mis comunidades".
+    setScope("mine");
     router.push(`/communities/${community.slug || community.id}?origin=%2Fcommunities`);
   });
 

@@ -26,6 +26,8 @@ import {
   updateCommunityPromotedEvents,
   getPlatformEventsCatalog,
   createCommunity,
+  uploadCommunityCover,
+  removeCommunityCover,
 } from "@/services/communities";
 import type {
   Community,
@@ -148,6 +150,11 @@ export function useCommunityDetail(identifier: string) {
     onSuccess: (_, muted) => setCommunity((current) => current ? { ...current, muted } : current),
   });
   const readMutation = useMutation((postId: string) => markCommunityRead(identifier, postId));
+  // Portada: la imagen llega ya recortada (5:2, JPEG). Con null se quita y vuelve la de por defecto.
+  const coverMutation = useMutation<Community, File | null>(
+    (image) => (image ? uploadCommunityCover(identifier, image) : removeCommunityCover(identifier)),
+    { onSuccess: setCommunity },
+  );
 
   return {
     community,
@@ -162,6 +169,9 @@ export function useCommunityDetail(identifier: string) {
     muteError: muteMutation.error,
     markRead: readMutation.mutate,
     readError: readMutation.error,
+    saveCover: coverMutation.mutate,
+    isSavingCover: coverMutation.isLoading,
+    coverError: coverMutation.error,
   };
 }
 

@@ -38,3 +38,8 @@ test("el menú + muestra \"Nueva comunidad RRPP\" solo a RRPP y ADMIN", () => {
   assert.match(menu, /ACTIONS\.filter\(\(action\) => !action\.communityCreatorsOnly \|\| canCreate\)/);
   assert.match(menu, /\{actions\.map\(/);
 });
+
+test("después de crear una comunidad, al volver se ve en Mis comunidades (Descubrir excluye las tuyas)", () => {
+  const created = source.slice(source.indexOf("useCreateCommunity((community) =>"), source.indexOf("router.push(`/communities/${community.slug"));
+  assert.match(created, /setScope\("mine"\)/);
+});

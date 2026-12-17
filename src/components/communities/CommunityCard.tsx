@@ -17,7 +17,7 @@ export function CommunityCard({ community }: CommunityCardProps) {
 
   return (
     <Link href={detailUrl} className="group flex min-h-[238px] flex-col overflow-hidden rounded-[22px] border border-line bg-surface text-ink transition-[border-color,transform] hover:-translate-y-0.5 hover:border-line-strong focus-visible:outline-2 focus-visible:outline-accent">
-      <div className="relative h-[142px] bg-surface-2">
+      <div className="relative aspect-[5/2] bg-surface-2">
         <CommunityCover
           coverImageUrl={community.coverImageUrl}
           category={community.category}
