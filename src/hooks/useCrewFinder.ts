@@ -10,7 +10,7 @@ import { PERMISSIONS_CHANGED } from "@/lib/nativePermissions";
 import { haptic } from "@/lib/haptics";
 import { useAuth } from "@/context/AuthContext";
 import { AUTO_SHARE_CHANGED } from "@/hooks/useCrewFinderAutoShare";
-import { rememberAutoShare } from "@/lib/crewFinderAutoShare";
+import { rememberAutoShare, rememberAutoShareAll } from "@/lib/crewFinderAutoShare";
 import {
   TREND_SAMPLES,
   distanceTrend,
@@ -225,6 +225,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const { mutate: autoShareMutate, isLoading: isSavingAutoShare } = useMutation((enabled: boolean) =>
     crewFinderApi.setAutoShare(crewId, enabled),
   );
+  const { mutate: globalAutoShareMutate } = useMutation(crewFinderApi.setGlobalAutoShare);
 
   // Estado inicial sin compartir: quién de la crew está compartiendo.
   useEffect(() => {
@@ -256,6 +257,20 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     return () => clearInterval(timer);
   }, []);
 
+  /**
+   * Un solo sí (Mathi, dic 2026): aceptar acá también deja que todas tus crews te encuentren en las fiestas, sin
+   * volver a preguntar. Con un backend sin el endpoint (405/404) queda como antes, solo esta crew en esta visita.
+   */
+  const enableEverywhere = useCallback(async () => {
+    try {
+      const enabled = await globalAutoShareMutate(true);
+      rememberAutoShareAll(localStore(), userId, enabled);
+      window.dispatchEvent(new Event(AUTO_SHARE_CHANGED));
+    } catch {
+      // backend viejo o sin red: no molesta
+    }
+  }, [globalAutoShareMutate, userId]);
+
   const start = useCallback(async () => {
     // Un toque: el permiso de brújula de Safari y el de ubicación ("Cuando se usa la app", nunca "Siempre").
     void requestCompassPermission();
@@ -263,7 +278,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     if (permission !== "unknown") setLocationPermission(permission);
     writeConsent(true);
     setActive(true);
-  }, []);
+    if (permission !== "denied") void enableEverywhere();
+  }, [enableEverywhere]);
 
   const setAutoShare = useCallback(
     async (enabled: boolean) => {
@@ -275,8 +291,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       setState(next);
       rememberAutoShare(localStore(), userId, crewId, enabled);
       window.dispatchEvent(new Event(AUTO_SHARE_CHANGED));
+      // Prenderlo es el mismo sí para todas las crews; apagarlo saca solo esta.
+      if (enabled) void enableEverywhere();
     },
-    [autoShareMutate, crewId, userId],
+    [autoShareMutate, crewId, enableEverywhere, userId],
   );
 
   const stopSharing = useCallback(async () => {

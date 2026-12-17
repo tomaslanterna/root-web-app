@@ -32,6 +32,15 @@ export const crewFinderApi = {
   },
 
   /**
+   * Un solo sí: "compartir en las fiestas" en todas tus crews, también las nuevas (una crew apagada a mano queda
+   * afuera). Apagarlo deja de compartir en todas en el acto.
+   */
+  setGlobalAutoShare: async (enabled: boolean): Promise<boolean> => {
+    const { data } = await api.put<{ enabled: boolean }>(`/v1/finder/auto-share`, { enabled });
+    return !!data?.enabled;
+  },
+
+  /**
    * Manda tu ubicación a las crews donde activaste "compartir en las fiestas". El backend la guarda solo si tenés una
    * fiesta con "voy" entre 2 h antes del inicio y 1 h después del fin; devuelve en cuántas crews la guardó.
    */

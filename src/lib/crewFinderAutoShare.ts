@@ -8,6 +8,8 @@
  */
 
 export const AUTO_SHARE_KEY = "root.crewFinder.autoShare";
+/** Cuentas que, en este teléfono, dieron el sí para todas sus crews (`PUT /v1/finder/auto-share`). */
+export const AUTO_SHARE_ALL_KEY = "root.crewFinder.autoShareAll";
 /** Con una fiesta en la ventana (el backend la guardó en alguna crew): cada 2 min con la app abierta. */
 export const AUTO_SHARE_ACTIVE_MS = 2 * 60_000;
 /** Sin fiesta en la ventana: se vuelve a probar a los 10 min (o al volver a abrir la app). */
@@ -65,6 +67,39 @@ export function rememberAutoShare(
     // modo privado
   }
   return store[userId] ?? [];
+}
+
+function readAllStore(storage: StorageLike | null): string[] {
+  if (!storage) return [];
+  try {
+    const parsed = JSON.parse(storage.getItem(AUTO_SHARE_ALL_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed.filter((u): u is string => typeof u === "string").slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Si userId dio el sí para todas sus crews en este teléfono. */
+export function autoShareAll(storage: StorageLike | null, userId: string | null | undefined): boolean {
+  return !!userId && readAllStore(storage).includes(userId);
+}
+
+/** Anota (o saca) el sí para todas las crews de userId. */
+export function rememberAutoShareAll(storage: StorageLike | null, userId: string | null | undefined, enabled: boolean): void {
+  if (!userId || !storage) return;
+  const users = new Set(readAllStore(storage));
+  if (enabled) users.add(userId);
+  else users.delete(userId);
+  try {
+    storage.setItem(AUTO_SHARE_ALL_KEY, JSON.stringify(Array.from(users)));
+  } catch {
+    // modo privado
+  }
+}
+
+/** Si este teléfono tiene que mandar la ubicación en las fiestas: sí para todas, o alguna crew activada. */
+export function shouldAutoShare(storage: StorageLike | null, userId: string | null | undefined): boolean {
+  return autoShareAll(storage, userId) || autoShareCrews(storage, userId).length > 0;
 }
 
 /** Cuándo volver a mandar: más seguido si hay fiesta, poco si no; tras un error, como sin fiesta. */

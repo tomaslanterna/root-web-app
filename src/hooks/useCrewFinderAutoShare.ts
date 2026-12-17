@@ -9,8 +9,8 @@ import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
 import { PERMISSIONS_CHANGED, isPermissionsPromptPending } from "@/lib/nativePermissions";
 import {
   AUTO_SHARE_MAX_ACCURACY_M,
-  autoShareCrews,
   nextAutoShareDelay,
+  shouldAutoShare,
   shouldSendOnResume,
 } from "@/lib/crewFinderAutoShare";
 
@@ -34,7 +34,8 @@ async function locationGranted(): Promise<boolean> {
 }
 
 /**
- * "Compartir en las fiestas": con la app abierta manda tu ubicación a las crews donde lo activaste. El backend la
+ * "Compartir en las fiestas": con la app abierta manda tu ubicación a tus crews (todas, si diste el sí para todas, o
+ * las que activaste). El backend la
  * guarda solo durante una fiesta con "voy" (2 h antes del inicio a 1 h después del fin). Ver `src/lib/crewFinderAutoShare.ts`.
  *
  * Al abrir, al volver a primer plano y cada 2 min con la app abierta si hay fiesta (cada 10 min si no). Una lectura
@@ -59,7 +60,7 @@ export function useCrewFinderAutoShare() {
 
     const send = async () => {
       if (disposed || inFlight || isDocumentHidden()) return;
-      if (autoShareCrews(storage(), userId).length === 0) return;
+      if (!shouldAutoShare(storage(), userId)) return;
       // Mientras la hoja de permisos del primer inicio está abierta, nada de GPS.
       if (!(await locationGranted()) || (await isPermissionsPromptPending())) return;
       inFlight = true;
