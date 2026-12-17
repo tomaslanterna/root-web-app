@@ -108,3 +108,19 @@ test("useBackNavigation se llama antes de los return de carga y error (mismo ord
   assert.ok(hook > 0);
   assert.ok(hook < page.indexOf("return <CommunityDetailSkeleton"));
 });
+
+test("cambiar la portada: solo quien gestiona la comunidad, con el mismo 5:2 en la info y en la tarjeta", () => {
+  const read = (path) => fs.readFileSync(new URL(path, import.meta.url), "utf8");
+  const info = read("../../components/communities/CommunityInfoPanel.tsx");
+  const card = read("../../components/communities/CommunityCard.tsx");
+  const editor = read("../../components/communities/CommunityCoverEditor.tsx");
+  const service = read("../../services/communities.ts");
+  assert.match(info, /isRRPP && onSaveCover \? \(\s*<CommunityCoverEditor/);
+  assert.match(info, /aspect-\[5\/2\]/);
+  assert.match(card, /aspect-\[5\/2\]/);
+  assert.match(editor, /cropCommunityCoverToJpeg/);
+  assert.match(editor, /Guardar portada/);
+  assert.match(service, /api\.put<Community>\(`\$\{communityPath\(id\)\}\/cover`/);
+  assert.match(service, /api\.delete<Community>\(`\$\{communityPath\(id\)\}\/cover`\)/);
+  assert.match(page, /onSaveCover=\{saveCover\}/);
+});

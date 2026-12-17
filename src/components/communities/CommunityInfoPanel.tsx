@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { CommunityCover } from "./CommunityCover";
+import { CommunityCoverEditor } from "./CommunityCoverEditor";
 import { CommunityLockedContent } from "./CommunityLockedContent";
 import { CommunityModeration } from "./CommunityModeration";
 import { MembersList } from "./MembersList";
@@ -42,6 +43,10 @@ interface CommunityInfoPanelProps {
   onChangeMembership: () => void;
   onToggleMuted: () => void;
   onContact: () => void;
+  /** Cambiar (o con null quitar) la portada. Solo para quien gestiona la comunidad (`isRRPP`). */
+  onSaveCover?: (image: File | null) => Promise<unknown>;
+  isSavingCover?: boolean;
+  coverError?: unknown;
 }
 
 export function CommunityInfoPanel({
@@ -62,8 +67,36 @@ export function CommunityInfoPanel({
   onChangeMembership,
   onToggleMuted,
   onContact,
+  onSaveCover,
+  isSavingCover = false,
+  coverError,
 }: CommunityInfoPanelProps) {
   const [showModeration, setShowModeration] = useState(false);
+  // Portada 5:2, igual que en la tarjeta del listado (estándar en src/lib/communityCover.ts).
+  const coverImage = (
+    <CommunityCover
+      coverImageUrl={community.coverImageUrl}
+      category={community.category}
+      sizes="(min-width: 768px) 432px, 100vw"
+      className="opacity-75"
+    />
+  );
+  const coverOverlay = (
+    <>
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0D10] via-black/15 to-transparent" />
+      <div className="pointer-events-none absolute inset-x-4 bottom-4">
+        <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#D4FF00]">
+          {community.category}
+        </p>
+        <h2
+          id="community-overview-heading"
+          className="mt-1 line-clamp-2 text-2xl font-black uppercase leading-none tracking-tight text-white"
+        >
+          {community.name}
+        </h2>
+      </div>
+    </>
+  );
 
   return (
     <Modal
@@ -101,26 +134,22 @@ export function CommunityInfoPanel({
     >
       <div className="space-y-8 pb-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-reduce:transform-none motion-reduce:transition-none">
         <section aria-labelledby="community-overview-heading" className="space-y-5">
-          <div className="relative h-44 overflow-hidden rounded-[1.75rem] bg-[#111318]">
-            <CommunityCover
-              coverImageUrl={community.coverImageUrl}
-              category={community.category}
-              sizes="(min-width: 768px) 432px, 100vw"
-              className="opacity-75"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0B0D10] via-black/15 to-transparent" />
-            <div className="absolute inset-x-4 bottom-4">
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#D4FF00]">
-                {community.category}
-              </p>
-              <h2
-                id="community-overview-heading"
-                className="mt-1 line-clamp-2 text-2xl font-black uppercase leading-none tracking-tight text-white"
-              >
-                {community.name}
-              </h2>
+          {isRRPP && onSaveCover ? (
+            <CommunityCoverEditor
+              cover={coverImage}
+              hasCustomCover={Boolean(community.coverImageUrl?.trim())}
+              isSaving={isSavingCover}
+              error={coverError}
+              onSave={onSaveCover}
+            >
+              {coverOverlay}
+            </CommunityCoverEditor>
+          ) : (
+            <div className="relative aspect-[5/2] overflow-hidden rounded-[1.75rem] bg-[#111318]">
+              {coverImage}
+              {coverOverlay}
             </div>
-          </div>
+          )}
 
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-neutral-300">
             <span className="inline-flex items-center gap-1.5">
