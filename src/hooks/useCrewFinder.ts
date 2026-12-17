@@ -160,6 +160,10 @@ export interface CrewFinderView {
   cameraPermission: CameraPermission | null;
   /** Pide el permiso (diálogo del sistema) o abre Ajustes si se negó. */
   requestCamera: () => Promise<void>;
+  /** iOS negó "Dispositivos cercanos" (UWB): solo se activa en Ajustes. */
+  uwbDenied: boolean;
+  /** Vuelve a arrancar el GPS después de dar el permiso de ubicación desde la hoja de permisos. */
+  retryLocation: () => void;
 }
 
 export function useCrewFinder(crewId: string, targetId: string | null): CrewFinderView {
@@ -179,6 +183,12 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const [nativeStates, setNativeStates] = useState<Record<string, string>>({});
   const [convergences, setConvergences] = useState<Record<string, string[] | null>>({});
   const [uwbDenied, setUwbDenied] = useState(false);
+  // Sube cuando se da el permiso de ubicación desde la hoja: el GPS se vuelve a armar.
+  const [locationEpoch, setLocationEpoch] = useState(0);
+  const retryLocation = useCallback(() => {
+    setLocationPermission("unknown");
+    setLocationEpoch((n) => n + 1);
+  }, []);
   const [pings, setPings] = useState<Record<string, number>>({});
   const [preparedPeers, setPreparedPeers] = useState<Record<string, boolean>>({});
   const [startedPeers, setStartedPeers] = useState<Record<string, boolean>>({});
@@ -335,7 +345,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       disposed = true;
       if (watchId) void Geolocation.clearWatch({ id: watchId });
     };
-  }, [active]);
+  }, [active, locationEpoch]);
 
   // Brújula.
   useEffect(() => {
@@ -680,7 +690,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       cameraNeeded: cameraForDirection && (cameraPermission === "prompt" || cameraPermission === "denied"),
       cameraPermission,
       requestCamera,
+      uwbDenied,
+      retryLocation,
     }),
-    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera],
+    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, retryLocation],
   );
 }

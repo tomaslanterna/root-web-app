@@ -113,7 +113,8 @@ async function requestNotifications(): Promise<AppPermissionState> {
   return state;
 }
 
-function stateOf(kind: AppPermissionKind): Promise<AppPermissionState> {
+/** Estado de uno solo, sin pedirlo (no muestra diálogos). */
+export function appPermissionState(kind: AppPermissionKind): Promise<AppPermissionState> {
   if (kind === "location") return locationState();
   if (kind === "motion") return motionState();
   if (kind === "health") return healthState();
@@ -136,7 +137,7 @@ export async function requestAppPermission(kind: AppPermissionKind): Promise<App
     }
     return fromHealthAuthorization((await Health.requestAuthorization(STEPS_ONLY)).readAuthorized);
   } catch {
-    return stateOf(kind);
+    return appPermissionState(kind);
   }
 }
 

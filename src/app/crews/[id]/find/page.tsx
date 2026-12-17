@@ -12,7 +12,8 @@ import { FinderArrow } from "@/components/match/finder/FinderArrow";
 import { FinderRadar } from "@/components/match/finder/FinderRadar";
 import { FinderSteps, type FinderStep } from "@/components/match/finder/FinderSteps";
 import { AutoShareSwitch } from "@/components/match/finder/AutoShareSwitch";
-import { FinderCameraSheet } from "@/components/match/finder/FinderCameraSheet";
+import { FinderPermissionsSheet } from "@/components/match/finder/FinderPermissionsSheet";
+import { useFinderPermissions } from "@/hooks/useFinderPermissions";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { hasFinderConsent, useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
 import {
@@ -91,6 +92,7 @@ export default function CrewFinderPage() {
   const members = useMemo(() => finder.state?.members ?? [], [finder.state]);
   const target = targetId ? members.find((m) => m.userId === targetId) ?? null : null;
   useAutoStart(finder);
+  const permissions = useFinderPermissions(finder);
 
   if (finder.loading) {
     return (
@@ -136,10 +138,8 @@ export default function CrewFinderPage() {
           <CrewView finder={finder} members={members} onSelect={setTargetId} />
         )}
 
-        {/* iPhone 14+: la cámara se pide apenas se comparte, así en la fiesta la flecha ya anda (Mathi, dic 2026). */}
-        {finder.active && !target && finder.cameraNeeded && finder.cameraPermission === "prompt" && (
-          <FinderCameraSheet permission="prompt" onRequest={finder.requestCamera} />
-        )}
+        {/* Todo lo que falta (ubicación, cámara en iPhone 14+, notificaciones, dispositivos cercanos), junto. */}
+        {finder.active && <FinderPermissionsSheet permissions={permissions} />}
 
         {finder.active && !target && (
           <AutoShareSwitch
@@ -466,9 +466,6 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
       {!moveToConverge && (hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
       {!member.live && <PingButton finder={finder} member={member} />}
       {debugTaps >= 5 && <UwbDiagnosticsPanel diagnostics={diagnostics} blocker={blocker} />}
-      {finder.cameraNeeded && member.live && (finder.cameraPermission === "prompt" || finder.cameraPermission === "denied") && (
-        <FinderCameraSheet permission={finder.cameraPermission} friendName={displayName(member)} onRequest={finder.requestCamera} />
-      )}
     </section>
   );
 }
