@@ -135,6 +135,11 @@ export default function CrewFinderPage() {
           <CrewView finder={finder} members={members} onSelect={setTargetId} />
         )}
 
+        {/* iPhone 14+: la cámara se pide apenas se comparte, así en la fiesta la flecha ya anda (Mathi, dic 2026). */}
+        {finder.active && !target && finder.cameraNeeded && finder.cameraPermission === "prompt" && (
+          <FinderCameraSheet permission="prompt" onRequest={finder.requestCamera} />
+        )}
+
         {finder.active && !target && (
           <AutoShareSwitch
             className="mt-6"

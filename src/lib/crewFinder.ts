@@ -281,7 +281,7 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
   if (!d.started) return "Conectando…";
   if (d.error) return `Se cortó: ${describeUwbError(d.error)}`;
   if (d.lastReadingMs === null || d.lastReadingMs > 3000) {
-    return "Conectados, pero sin señal: UWB necesita estar a menos de unos 10 m y sin paredes en el medio.";
+    return "Conectados, pero sin señal: UWB llega a unos 10 m y las paredes y la gente lo tapan. Levanten los dos el teléfono por encima de las cabezas.";
   }
   if (!d.hasDirection) {
     if (d.cameraAssistance && !d.direction && (d.cameraPermission === "denied" || d.cameraPermission === "prompt")) {
