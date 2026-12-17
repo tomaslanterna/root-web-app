@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { angleDelta } from "@/lib/crewFinder";
-import { cn } from "@/lib/utils";
+import { useRef } from "react";
+import { useSmoothAngle } from "@/hooks/useSmoothHeading";
 
 interface FinderArrowProps {
   /** Grados (0 = arriba, sentido horario). null: no se sabe la dirección (solo distancia). */
@@ -16,23 +15,18 @@ interface FinderArrowProps {
 }
 
 /**
- * La flecha grande que apunta al amigo. El ángulo se acumula sin cortes (359° → 1° gira 2°, no 358°) para que la
- * transición de CSS no dé la vuelta entera.
+ * La flecha grande que apunta al amigo. La flecha y la N giran cuadro a cuadro (`--arrow-rot`, `--north-rot`, igual que
+ * el radar): antes eran transiciones de CSS que se cortaban con cada lectura nueva y se movían a los saltos. El ángulo
+ * va desenrollado (359° → 1° gira 2°, no 358°). UWB manda lecturas muy seguidas y algo ruidosas: se suavizan un poco más.
  */
 export function FinderArrow({ angle, precise, heat, north = null }: FinderArrowProps) {
-  const [rotation, setRotation] = useState(angle ?? 0);
-  const last = useRef<number | null>(angle);
-
-  useEffect(() => {
-    if (angle === null) return;
-    const previous = last.current;
-    last.current = angle;
-    setRotation((current) => (previous === null ? angle : current + angleDelta(previous, angle)));
-  }, [angle]);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useSmoothAngle(rootRef, angle, "--arrow-rot", { hold: true, tauMs: precise ? 180 : 160 });
+  useSmoothAngle(rootRef, north, "--north-rot", { tauMs: 160 });
 
   const color = precise ? "var(--color-accent)" : "var(--color-ink)";
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-[300px]" aria-hidden="true">
+    <div ref={rootRef} className="relative mx-auto aspect-square w-full max-w-[300px]" aria-hidden="true">
       {/* Anillos que laten más rápido cuanto más cerca (sirven también sin dirección). */}
       <span
         className="absolute inset-0 rounded-full border border-line-strong motion-safe:animate-[finder-pulse_2.4s_ease-out_infinite]"
@@ -44,10 +38,10 @@ export function FinderArrow({ angle, precise, heat, north = null }: FinderArrowP
         style={{ background: `radial-gradient(circle, rgba(212,255,0,${0.08 + heat * 0.35}) 0%, transparent 70%)` }}
       />
       {north !== null && (
-        <span className="absolute inset-0 transition-transform duration-300" style={{ transform: `rotate(${north}deg)` }}>
+        <span className="absolute inset-0 will-change-transform" style={{ transform: "rotate(calc(var(--north-rot, 0) * 1deg))" }}>
           <span
             className="absolute left-1/2 top-[7%] text-[12px] font-semibold text-ink-2"
-            style={{ transform: `translateX(-50%) rotate(${-north}deg)` }}
+            style={{ transform: "translateX(-50%) rotate(calc(var(--north-rot, 0) * -1deg))" }}
           >
             N
           </span>
@@ -61,8 +55,8 @@ export function FinderArrow({ angle, precise, heat, north = null }: FinderArrowP
       ) : (
         <svg
           viewBox="0 0 100 100"
-          className={cn("absolute inset-[18%] transition-transform ease-out", precise ? "duration-150" : "duration-500")}
-          style={{ transform: `rotate(${rotation}deg)` }}
+          className="absolute inset-[18%] will-change-transform"
+          style={{ transform: "rotate(calc(var(--arrow-rot, 0) * 1deg))" }}
         >
           <path d="M50 6 L78 72 L50 58 L22 72 Z" fill={color} />
         </svg>

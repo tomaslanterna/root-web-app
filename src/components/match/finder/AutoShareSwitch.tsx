@@ -24,8 +24,8 @@ export function AutoShareSwitch({ enabled, saving, onChange, className }: AutoSh
         </span>
         <span className="text-[13px] leading-snug text-ink-2">
           {enabled
-            ? "Cuando abras root en una fiesta con “voy” (desde 2 h antes), tu crew te ve sin entrar acá."
-            : "Activalo antes de salir: en la fiesta, con solo abrir root tu crew te ve."}
+            ? "Cuando abras root en una fiesta con “voy” (desde 2 h antes), tus crews te ven sin entrar acá. Apagarlo saca solo esta crew."
+            : "Activalo antes de salir: en la fiesta, con solo abrir root tus crews te ven."}
         </span>
         {failed && (
           <span role="alert" className="text-[13px] text-rose-400">

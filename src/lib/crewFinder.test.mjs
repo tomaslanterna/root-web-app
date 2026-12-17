@@ -212,3 +212,20 @@ test("finderReading: a 1–2 m con lectura del amigo vieja dice 'a menos de'", (
   assert.equal(r.mode, "gps");
   assert.ok(f.withinGpsError(r));
 });
+
+test("finderReading: sin flecha de GPS si la distancia no llega al doble del error (casa, dic 2026)", () => {
+  const now = 3_000_000;
+  // Los dos dicen ±8 m (error 20 m) y el GPS los pone a 29 m: no se sabe para qué lado.
+  const me = { lat: -34.9, lng: -56.16, accuracy: 8, at: now };
+  const friend = { lat: -34.9 + 29 / 111_320, lng: -56.16, accuracy: 8, at: now };
+  const r = f.finderReading({ me, friend, heading: 0, uwb: null, nowMs: now });
+  assert.equal(r.mode, "gps");
+  assert.equal(r.angle, null);
+  assert.ok(f.gpsWithoutDirection(r));
+  assert.ok(!f.withinGpsError(r));
+  // Lejos (100 m) sí hay flecha.
+  const far = { ...friend, lat: -34.9 + 100 / 111_320 };
+  const r2 = f.finderReading({ me, friend: far, heading: 0, uwb: null, nowMs: now });
+  assert.ok(r2.angle !== null);
+  assert.ok(!f.gpsWithoutDirection(r2));
+});

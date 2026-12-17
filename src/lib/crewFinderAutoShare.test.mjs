@@ -51,3 +51,18 @@ test("al volver a primer plano no repite un envío reciente", () => {
   assert.equal(lib.shouldSendOnResume(1000, 1000 + lib.AUTO_SHARE_MIN_GAP_MS - 1), false);
   assert.equal(lib.shouldSendOnResume(1000, 1000 + lib.AUTO_SHARE_MIN_GAP_MS), true);
 });
+
+test("un solo sí para todas las crews, por cuenta", () => {
+  const storage = memoryStorage();
+  assert.equal(lib.shouldAutoShare(storage, "u1"), false);
+  lib.rememberAutoShareAll(storage, "u1", true);
+  assert.equal(lib.autoShareAll(storage, "u1"), true);
+  assert.equal(lib.autoShareAll(storage, "u2"), false);
+  // Sin ninguna crew anotada igual manda.
+  assert.equal(lib.shouldAutoShare(storage, "u1"), true);
+  lib.rememberAutoShareAll(storage, "u1", false);
+  assert.equal(lib.shouldAutoShare(storage, "u1"), false);
+  lib.rememberAutoShare(storage, "u1", "c1", true);
+  assert.equal(lib.shouldAutoShare(storage, "u1"), true);
+  assert.equal(lib.autoShareAll(memoryStorage({ [lib.AUTO_SHARE_ALL_KEY]: "{roto" }), "u1"), false);
+});
