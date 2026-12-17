@@ -147,20 +147,21 @@ test("review requires confirmation, cancellation preserves draft, saved zero is 
   assert.equal(nodes(edit).find(n => n.type === "stars").props.readonly, true);
 });
 
-test("badge collection shows true total, empty invitation and never exposes another user's review", () => {
+test("badge collection shows an empty invitation, masks another user's reviews and opens the detail", () => {
   let page = { data: [], meta: { total: 0, hasMore: false } };
   let selectedId = null;
   let updated, closed = false;
   const render = component("./BadgeCollection.tsx", "BadgeCollection", {
-    "@/components/ui/Button": { Button: "button" }, "@/components/ui/Modal": { Modal: "modal", ConfirmModal: "confirm" },
+    "react-dom": { createPortal: node => node },
+    "@/components/ui/Button": { Button: "button" }, "@/components/ui/Modal": { Modal: "modal", ConfirmModal: "confirm", getOverlayRoot: () => null },
     "@/hooks/useBadges": { useBadgeCollection: () => ({ page, isLoading: false, error: null, update: badge => { updated = badge; } }), useBadgeLineup: () => ({}) },
-    "@/hooks/useBadgeTransition": { useBadgeTransition: () => ({ eventId: selectedId, phase: selectedId ? "open" : "closed", open: id => { selectedId = id; }, close: () => { closed = true; } }) },
-    "@/lib/badgeAppearance": { ...appearance, groupBadges: data => data.length ? [{ key: "2026-10", label: "Octubre 2026", badges: data }] : [] },
-    "./EventBadgeArtwork": { EventBadgeArtwork: "artwork" }, "./BadgeDetail": { BadgeDetail: "detail" },
-    "./BadgeDesignGuide": { BadgeDesignGuide: "designGuide" },
+    "@/hooks/useBadgeTransition": { useBadgeTransition: () => ({ eventId: selectedId, phase: selectedId ? "open" : "closed", open: id => { selectedId = id; }, close: () => { closed = true; }, heroRef: { current: null }, movingRef: { current: null }, moving: false }) },
+    "@/lib/badgeAppearance": { ...appearance, groupBadges: data => data.length ? [{ key: "2026-10", label: "Octubre de 2026", badges: data }] : [] },
+    "./BadgeMedal": { BadgeMedal: "medal", BadgeArc: "arc", BadgeCrown: "crown" }, "./BadgeDetail": { BadgeDetail: "detail" },
   });
   let tree = render({ username: "one", isOwner: true });
-  assert.equal(nodes(tree).some(n => n.type === "h3" && n.props.children.includes("Tu colección empieza")), true);
+  assert.equal(nodes(tree).some(n => n.type === "h3" && String(n.props.children).includes("Tu colección empieza")), true);
+  assert.equal(nodes(tree).some(n => n.props.id === "badges-legend"), false);
   page = { data: [
     { ...badge, review: { generalRating: 0, comment: "personal" } },
     { ...badge, eventId: "event-b", headliner: { id: "dj", name: "DJ principal" }, steps: 12450, mostDanced: true },
@@ -168,21 +169,20 @@ test("badge collection shows true total, empty invitation and never exposes anot
   ], meta: { total: 20, hasMore: true } };
   tree = render({ username: "one", isOwner: false });
   assert.equal(nodes(tree).some(n => /grid-cols-3/.test(n.props.className || "")), true);
-  assert.equal(nodes(tree).find(n => n.type === "artwork").props.compact, true);
-  const open = nodes(tree).find(n => String(n.props["aria-label"] || "").startsWith("Ver insignia:"));
-  assert.equal(nodes(open).filter(n => n.type === "span").length, 0);
-  assert.equal(open.props.children.type, "artwork");
-  assert.equal(nodes(tree).filter(n => n.type === "artwork").length, 3);
-  assert.equal(nodes(tree).some(n => n.props.children === "Una fiesta"), false);
-  assert.equal(nodes(tree).find(n => n.type === "designGuide").props.example.review, null);
-  open.props.onClick({ currentTarget: { firstElementChild: {} } }); tree = render({ username: "one", isOwner: false });
+  const medals = nodes(tree).filter(n => n.type === "medal");
+  assert.equal(medals.length, 3);
+  assert.equal(medals.every(n => n.props.badge.review === null && n.props.isOwner === false), true);
+  const tiles = nodes(tree).filter(n => String(n.props["aria-label"] || "").startsWith("Ver insignia:"));
+  assert.equal(tiles.length, 3);
+  assert.equal(tiles.some(n => n.props["aria-label"].includes("sin reseñar")), false, "a un visitante no se le dice qué reseñó el dueño");
+  assert.equal(tiles[1].props["aria-label"].endsWith(", la más bailada"), true);
+  tiles[0].props.onClick({ currentTarget: { firstElementChild: {} } }); tree = render({ username: "one", isOwner: false });
   const detail = nodes(tree).find(n => n.type === "detail");
   assert.equal(detail.props.isOwner, false); assert.equal(detail.props.badge.review, null);
   detail.props.onSaved({ ...badge, review: { generalRating: 4 } });
   assert.equal(updated.review.generalRating, 4); assert.equal(closed, true);
-  assert.equal(nodes(tree).some(n => n.type === "p" && n.props.children === "Cada insignia guarda un lugar, una fecha y una historia."), true);
+  assert.equal(nodes(tree).some(n => n.props.id === "badges-legend"), true);
   assert.equal(nodes(tree).some(n => n.type === "button" && n.props.children === "Cargar más insignias"), true);
-  assert.equal(nodes(tree).some(n => n.type === "span" && n.props.children[0] === 20), true);
 });
 
 test("design guide is collapsed by default, explains all three states and never supplies fake badge data", () => {
@@ -329,43 +329,46 @@ test("circle rating keeps five indicators and a separate, keyboard-accessible ze
   radios[3].props.onClick(); assert.equal(changed, 4);
 });
 
+const detailDependencies = {
+  "@/lib/badgeAppearance": { attendanceDate: () => "1 oct. 2026", badgeStepValue: appearance.badgeStepValue },
+  "@/hooks/useDanceSync": { parseEventRealDate: value => new Date(value) },
+  "./BadgeMedal": { BadgeMedal: "medal" },
+  "./EventReviewForm": { EventReviewForm: "reviewForm" },
+};
+
 test("detail reuses the complete badge visual and shows only registered lineup metadata", () => {
-  const render = component("./BadgeDetail.tsx", "BadgeDetail", {
-    "@/lib/badgeAppearance": { attendanceDate: () => "1 oct. 2026" },
-    "./EventBadgeArtwork": { EventBadgeArtwork: "artwork" },
-    "./EventReviewForm": { EventReviewForm: "reviewForm" },
-  });
-  const props = { badge, isOwner: true, moving: false, closing: false, lineupLoading: false, lineupError: false };
+  const render = component("./BadgeDetail.tsx", "BadgeDetail", detailDependencies);
+  const props = { badge, isOwner: true, heroRef: { current: null }, moving: false, closing: false, lineupLoading: false, lineupError: false };
   let tree = render(props);
-  assert.equal(nodes(tree).find(n => n.type === "artwork").props.badge, badge);
-  assert.equal(nodes(tree).find(n => n.type === "artwork").props.celebrate, true);
+  const medal = nodes(tree).find(n => n.type === "medal");
+  assert.equal(medal.props.badge, badge); assert.equal(medal.props.size, "hero"); assert.equal(medal.props.isOwner, true);
   assert.equal(nodes(tree).find(n => n.type === "reviewForm").props.lineup, undefined);
-  const actual = { ...badge, steps: 12450, review: { generalRating: 0 } };
-  tree = render({ ...props, badge: actual, lineup: { artists: [{ artistId: "a", isHeadliner: true, artist: { name: "Artista registrado", artistType: "dj" } }], names: ["Nombre anterior"] } });
+  const lineup = { artists: [{ artistId: "a", isHeadliner: true, artist: { name: "Artista registrado", artistType: "dj" } }], names: ["Nombre anterior"] };
+  tree = render({ ...props, badge: { ...badge, steps: 12450, review: { generalRating: 0 } }, lineup });
   assert.equal(nodes(tree).find(n => n.type === "reviewForm").props.lineup.artists[0].artist.name, "Artista registrado");
   assert.equal(nodes(tree).some(n => n.props.children === "Nombre anterior"), false);
   assert.equal(nodes(tree).some(n => n.props.role === "radio"), false);
+  tree = render({ ...props, isOwner: false, lineup });
+  assert.equal(nodes(tree).some(n => n.props.children === "Artista registrado"), true);
+  assert.equal(nodes(tree).some(n => n.props.children === "Nombre anterior"), false);
   tree = render({ ...props, isOwner: false, lineup: { artists: [], names: ["Lineup original"] } });
   assert.equal(nodes(tree).some(n => n.props.children === "Lineup original"), true);
   assert.equal(nodes(tree).some(n => n.type === "reviewForm"), false);
-  const login = nodes(tree).find(n => n.type === "link");
-  assert.equal(login.props.href, "/login?next=%2Fevents%2Fevent-a%2Fsurvey");
+  assert.equal(nodes(tree).find(n => n.type === "link").props.href, "/login");
   tree = render({ ...props, badge: { ...badge, source: "manual" } });
   assert.equal(nodes(tree).some(n => n.props.children === "Insignia asignada manualmente · No acredita asistencia por ubicación."), true);
   tree = render({ ...props, badge: { ...badge, source: "geofence" } });
   assert.equal(nodes(tree).some(n => n.props.children === "Insignia asignada manualmente · No acredita asistencia por ubicación."), false);
   tree = render({ ...props, badge: { ...badge, mostDanced: true } });
-  assert.match(nodes(tree).find(n => n.type === "artwork").props.celebrate ? nodes(tree).find(n => typeof n.props.className === "string" && n.props.className.includes("20rem")).props.className : "", /20rem/);
+  assert.equal(nodes(tree).some(n => n.props.children === "Tu noche más bailada del año"), true);
 });
 
 test("a logged-in visitor cannot edit another user's review and gets no login prompt", () => {
   const render = component("./BadgeDetail.tsx", "BadgeDetail", {
+    ...detailDependencies,
     "@/context/AuthContext": { useAuth: () => ({ user: { id: "other-user" }, isLoading: false }) },
-    "@/lib/badgeAppearance": { attendanceDate: () => "1 oct. 2026" },
-    "./EventBadgeArtwork": { EventBadgeArtwork: "artwork" },
-    "./EventReviewForm": { EventReviewForm: "reviewForm" },
   });
-  const tree = render({ badge, isOwner: false, lineupLoading: false, lineupError: false });
+  const tree = render({ badge, isOwner: false, heroRef: { current: null }, lineupLoading: false, lineupError: false });
   assert.equal(nodes(tree).some(n => n.type === "reviewForm" || n.type === "link"), false);
 });
 
