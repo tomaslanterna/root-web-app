@@ -67,6 +67,12 @@ const CAMERA_MAX_FAILURES = 2;
 const UWB_STALL_MS = 15_000;
 /** "suspended" con la app abierta: iOS no la retoma sola (visto en un iPhone 15, dic 2026). Pasado esto se rearma. */
 const UWB_SUSPENDED_RESET_MS = 6_000;
+/**
+ * Pausada por iOS apenas arranca (`systemSuspended`): se deja quieta hasta este tiempo para ver si iOS la retoma sola
+ * (`sessionSuspensionEnded`). Antes se rearmaba cada 30 s y, si iOS tardaba más, nunca llegaba a retomarla (17/12,
+ * iPhone 15 con iOS 27.2.1, también después de reiniciarlo).
+ */
+const UWB_SYSTEM_PAUSE_WAIT_MS = 120_000;
 /** La cámara se suma recién cuando UWB ya dio distancia hace menos que esto: la sesión con cámara falla más. */
 const UWB_RANGED_RECENTLY_MS = 10_000;
 /** Cuántos eventos del plugin se guardan por amigo para el diagnóstico. */
@@ -432,15 +438,22 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
           }
         } else suspendedAtRef.current.delete(e.peerId);
         if (e.state === "running") lastRunningAtRef.current.set(e.peerId, Date.now());
-        const suspension = e.state === "suspended" ? describeSuspension(e) : null;
+        // Si la página estaba visible y con foco cuando iOS la suspendió (sirve también con builds sin el dato nativo):
+        // sin foco, hay algo del sistema encima de root.
+        const suspension =
+          e.state === "suspended"
+            ? describeSuspension({ ...e, pageVisible: !isDocumentHidden(), pageFocused: document.hasFocus() })
+            : null;
         const label =
           e.state === "invalidated" && e.reason
             ? `invalidated (${e.reason})`
             : suspension
               ? `suspended (${suspension})`
-              : e.cameraAssistance
-                ? `${e.state} + cámara`
-                : e.state;
+              : e.state === "running" && e.cameraAssistance === undefined
+                ? "retomada por iOS"
+                : e.cameraAssistance
+                  ? `${e.state} + cámara`
+                  : e.state;
         setUwbHistory((prev) => ({
           ...prev,
           [e.peerId]: [...(prev[e.peerId] ?? []), { state: label, at: Date.now() }].slice(-UWB_HISTORY),
@@ -535,6 +548,16 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     [cameraForDirection, cameraPermission, targetId, cameraDisabled],
   );
 
+  /** Suspendida por iOS apenas arrancó (dos veces seguidas) y todavía dentro de la espera para que la retome sola. */
+  const waitingForIos = useCallback((peerId: string, nowMs: number) => {
+    const suspendedAt = suspendedAtRef.current.get(peerId);
+    return (
+      (quickSuspendsRef.current.get(peerId) ?? 0) >= 2 &&
+      suspendedAt !== undefined &&
+      nowMs - suspendedAt < UWB_SYSTEM_PAUSE_WAIT_MS
+    );
+  }, []);
+
   /** Arma o corre las sesiones UWB según lo que dijo el backend. */
   const syncUwb = useCallback(
     async (next: CrewFinderState) => {
@@ -550,7 +573,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         const systemPaused = (quickSuspendsRef.current.get(peerId) ?? 0) >= 2;
         const stuckSuspended =
           suspendedAt !== undefined && nowMs - suspendedAt >= UWB_SUSPENDED_RESET_MS && !isDocumentHidden() && !systemPaused;
-        // Pausada por iOS: se rearma cada 30 s como mucho (por si se activó el ajuste), no en cada ciclo.
+        // Pausada por iOS: se espera a que la retome sola (UWB_SYSTEM_PAUSE_WAIT_MS); después se rearma cada 30 s como
+        // mucho, no en cada ciclo.
+        if (waitingForIos(peerId, nowMs)) continue;
         if (systemPaused && nowMs - since < 30_000) continue;
         if (!stalled && !stuckSuspended) continue;
         const friend = next.members.find((m) => m.userId === peerId);
@@ -596,6 +621,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         const token = member.uwbToken;
         // Recién rearmada sin cámara: arranca en el próximo ciclo, cuando wantsCamera ya lo sabe.
         if (!token || !tokensRef.current.has(member.userId) || resetNow.has(member.userId)) continue;
+        // Esperando que iOS la retome: un token nuevo del otro la volvería a correr y reiniciaría la espera.
+        if (waitingForIos(member.userId, Date.now())) continue;
         const camera = wantsCamera(member.userId);
         const key = `${token}|${camera ? 1 : 0}`;
         if (startedRef.current.get(member.userId) === key) continue;
@@ -624,7 +651,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       // El otro necesita tu token cuanto antes: no se espera al próximo ciclo.
       if (prepared) pollRef.current?.();
     },
-    [capabilities, targetId, uwbDenied, wantsCamera],
+    [capabilities, targetId, uwbDenied, waitingForIos, wantsCamera],
   );
 
   // El ciclo: PUT cada FINDER_POLL_MS con la pantalla visible.
@@ -748,10 +775,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         cameraPermission,
         resets: uwbResets[member.userId] ?? 0,
         systemSuspended: !!systemSuspended[member.userId],
+        waitingForIosMs: waitingForIos(member.userId, now) ? now - (suspendedAtRef.current.get(member.userId) ?? now) : undefined,
         history: (uwbHistory[member.userId] ?? []).map((h) => `${h.state} hace ${Math.max(0, Math.round((now - h.at) / 1000))} s`),
       };
     },
-    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory, systemSuspended],
+    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory, systemSuspended, waitingForIos],
   );
 
   const ping = useCallback(

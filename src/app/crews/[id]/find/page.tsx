@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { BellRing, ChevronLeft, Compass, Crosshair, LocateFixed, Smartphone } from "lucide-react";
+import { BellRing, ChevronLeft, Compass, Crosshair, Info, LocateFixed, Smartphone } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Avatar } from "@/components/ui/Avatar";
@@ -230,6 +230,11 @@ function CrewView({
           <Compass className="size-3.5" aria-hidden="true" /> Sin brújula: el norte queda arriba.
         </p>
       )}
+      {sharing.some((member) => finder.readingFor(member).mode === "gps") && (
+        <div className="-mt-2 flex justify-center">
+          <GpsPrecisionNote uwb={!!finder.capabilities?.supported} />
+        </div>
+      )}
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {sharing.map((member) => (
           <MemberRow key={member.userId} finder={finder} member={member} reading={finder.readingFor(member)} onSelect={onSelect} />
@@ -368,6 +373,22 @@ const EXACT_RANGE_METERS = 30;
  * "Ubicación exacta": UWB ya conectó con este amigo, o los dos tienen la pantalla abierta, están cerca y este iPhone
  * tiene UWB. Abre la flecha, que es la que arma la conexión UWB.
  */
+/**
+ * Que se sepa que por GPS es aproximado (Mathi, dic 2026: con los teléfonos a 3 m, adentro, el GPS marcaba 80 m). Con
+ * UWB en este iPhone, se dice que de cerca pasa a la distancia exacta.
+ */
+function GpsPrecisionNote({ uwb }: { uwb: boolean }) {
+  return (
+    <p className="m-0 flex max-w-sm items-start justify-center gap-1.5 text-left text-[13px] leading-snug text-ink-2">
+      <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+      <span>
+        Por GPS la ubicación puede no ser tan precisa, sobre todo bajo techo.
+        {uwb ? " Al acercarte pasa a UWB, con precisión exacta." : ""}
+      </span>
+    </p>
+  );
+}
+
 function exactAvailable(finder: CrewFinderView, member: CrewFinderMember, reading: FinderReading | null): boolean {
   if (!member.live || !member.sharing) return false;
   if (finder.uwbStatus(member.userId) === "running") return true;
@@ -503,6 +524,7 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
         )}
       </div>
 
+      {reading.mode === "gps" && !calculating && <GpsPrecisionNote uwb={diagnostics.supported} />}
       {!moveToConverge && !calculating && (hint || help) && (
         <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>
       )}
@@ -531,6 +553,9 @@ function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiag
     rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "activa"} · ${permission}`]);
   }
   if (d.history?.length) rows.push(["Eventos", d.history.join(" → ")]);
+  if (d.waitingForIosMs !== undefined) {
+    rows.push(["Esperando a iOS", `${Math.round(d.waitingForIosMs / 1000)} s de 120 (sin rearmarla, para ver si la retoma sola)`]);
+  }
   if (d.resets) rows.push(["Rearmada sola", `${d.resets} ${d.resets === 1 ? "vez" : "veces"} (sin lecturas)`]);
   if (d.error) rows.push(["Error", d.error]);
   return (

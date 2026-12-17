@@ -237,6 +237,8 @@ test("detalle de la suspensión para el diagnóstico", () => {
     "app activa · temp. alta · ahorro de batería · 2 sesiones",
   );
   assert.equal(f.describeSuspension({ appState: "active", thermal: "nominal", lowPower: false, sessions: 1 }), "app activa · temp. normal · 1 sesión");
+  // Con builds sin el dato nativo, al menos lo que ve la página.
+  assert.equal(f.describeSuspension({ pageVisible: true, pageFocused: false }), "página visible · sin foco");
 });
 
 test("calculando la ubicación: sin lectura o imprecisa y sin dirección", () => {
@@ -267,5 +269,6 @@ test("uwbBlocker: iOS pausa la sesión apenas arranca", () => {
     convergence: null, error: null,
   };
   assert.match(f.uwbBlocker({ ...base, systemSuspended: true }), /reiniciar el teléfono/);
+  assert.match(f.uwbBlocker({ ...base, systemSuspended: true, waitingForIosMs: 5000 }), /Esperando a que la retome/);
   assert.match(f.uwbBlocker(base), /sin señal/);
 });

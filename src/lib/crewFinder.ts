@@ -326,19 +326,27 @@ export interface UwbDiagnostics {
   history?: string[];
   /** iOS suspende la sesión apenas arranca (no es la señal ni la distancia; la causa exacta todavía no se sabe). */
   systemSuspended?: boolean;
+  /** Cuánto hace que se espera a que iOS la retome sola (solo mientras se espera). */
+  waitingForIosMs?: number;
 }
 
 /**
  * Para el historial del diagnóstico: en qué estado estaba el iPhone cuando iOS suspendió la sesión UWB (el plugin lo
- * manda desde dic 2026). Ejemplo: "app activa · temp. normal · ahorro de batería · 2 sesiones".
+ * manda desde dic 2026) y si la página estaba visible y con foco. Ejemplo: "página visible · con foco · app activa ·
+ * temp. normal · 2 sesiones".
  */
 export function describeSuspension(e: {
   appState?: string;
   thermal?: string;
   lowPower?: boolean;
   sessions?: number;
+  /** Lo ve la página: si estaba visible y con foco (sin foco, hay algo del sistema encima de root). */
+  pageVisible?: boolean;
+  pageFocused?: boolean;
 }): string | null {
   const parts: string[] = [];
+  if (typeof e.pageVisible === "boolean") parts.push(e.pageVisible ? "página visible" : "página oculta");
+  if (typeof e.pageFocused === "boolean") parts.push(e.pageFocused ? "con foco" : "sin foco");
   const app: Record<string, string> = { active: "app activa", inactive: "app inactiva", background: "app en segundo plano" };
   const temp: Record<string, string> = { nominal: "temp. normal", fair: "temp. algo alta", serious: "temp. alta", critical: "temp. crítica" };
   if (e.appState) parts.push(app[e.appState] ?? `app ${e.appState}`);
@@ -374,6 +382,9 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
   if (!d.started) return "Conectando…";
   if (d.systemSuspended) {
     // El ajuste de "Redes y conexiones inalámbricas" quedó descartado (17/12: estaba activado y pasaba igual).
+    if (d.waitingForIosMs !== undefined) {
+      return "iOS pausó la ubicación exacta en este iPhone apenas arrancó. Esperando a que la retome; mientras tanto te guiamos con el GPS.";
+    }
     return "iOS está pausando la ubicación exacta en este iPhone apenas arranca. Probá reiniciar el teléfono, sacar el modo avión y el modo de bajo consumo, y volvé a abrir esta pantalla. Mientras tanto te guiamos con el GPS.";
   }
   if (d.error) return `Se cortó: ${describeUwbError(d.error)}`;
