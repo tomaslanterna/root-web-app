@@ -27,6 +27,11 @@ export const GPS_ACCURACY_FACTOR = 1.25;
 /** Una lectura vieja suma lo que la persona pudo caminar desde entonces (a paso de fiesta), con tope. */
 export const GPS_STALE_SPEED_MPS = 1;
 export const GPS_STALE_MAX_M = 60;
+/**
+ * El GPS da dirección solo si la distancia es al menos este múltiplo del error. Adentro (casa, techos) iOS informa
+ * una precisión optimista: con los teléfonos a menos de 1 m marcaba 29 m y una flecha para cualquier lado (dic 2026).
+ */
+export const GPS_DIRECTION_FACTOR = 2;
 
 function fixError(fix: FinderFix, nowMs: number): number {
   const base = Math.max(fix.accuracy, GPS_MIN_ACCURACY_M) * GPS_ACCURACY_FACTOR;
@@ -193,11 +198,14 @@ export function finderReading(input: {
     };
   }
   if (me && friend) {
+    const distance = distanceMeters(me, friend);
+    const uncertainty = gpsUncertainty(me, friend, nowMs);
+    const directionOk = distance >= uncertainty * GPS_DIRECTION_FACTOR;
     return {
       mode: "gps",
-      distance: distanceMeters(me, friend),
-      angle: heading === null ? null : screenAngle(bearingDegrees(me, friend), heading),
-      uncertainty: gpsUncertainty(me, friend, nowMs),
+      distance,
+      angle: heading === null || !directionOk ? null : screenAngle(bearingDegrees(me, friend), heading),
+      uncertainty,
     };
   }
   return { mode: "none", distance: null, angle: null, uncertainty: null };
@@ -211,6 +219,16 @@ export function proximityLabel(distance: number | null): string {
   if (distance < 12) return "Cerca";
   if (distance < 40) return "Te estás acercando";
   return "Lejos";
+}
+
+/** Si el GPS está demasiado cerca para saber para qué lado está el amigo (no se muestra flecha). */
+export function gpsWithoutDirection(reading: FinderReading): boolean {
+  return (
+    reading.mode === "gps" &&
+    reading.distance !== null &&
+    reading.uncertainty !== null &&
+    reading.distance < reading.uncertainty * GPS_DIRECTION_FACTOR
+  );
 }
 
 /** Si la distancia por GPS no se puede distinguir del error de las lecturas. */
@@ -279,6 +297,8 @@ export interface UwbDiagnostics {
   cameraDisabled?: boolean;
   /** Permiso de cámara (iPhone 14 y posteriores, para la dirección). */
   cameraPermission?: "granted" | "denied" | "prompt" | "unknown" | null;
+  /** Veces que la sesión se rearmó sola por correr sin lecturas. */
+  resets?: number;
 }
 
 /**

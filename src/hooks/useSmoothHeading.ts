@@ -9,6 +9,19 @@ import { easeAngle, unwrapAngle } from "@/lib/crewFinder";
  * desenrollado (sin saltos de 359° a 0°), así nada da la vuelta larga al cruzar el norte. Sin brújula queda en 0.
  */
 export function useSmoothHeading(ref: RefObject<HTMLElement | null>, heading: number | null): void {
+  useSmoothAngle(ref, heading, "--radar-rot");
+}
+
+/**
+ * Lo mismo para cualquier ángulo (la flecha de búsqueda, la N): lo escribe en `variable` cuadro a cuadro. Con `hold`,
+ * cuando el ángulo pasa a null se queda donde estaba (la flecha no salta a 0 si se pierde un instante la dirección).
+ */
+export function useSmoothAngle(
+  ref: RefObject<HTMLElement | null>,
+  heading: number | null,
+  variable: string,
+  { hold = false, tauMs }: { hold?: boolean; tauMs?: number } = {},
+): void {
   const targetRef = useRef<number | null>(null);
   const currentRef = useRef<number | null>(null);
   const frameRef = useRef<number | null>(null);
@@ -17,9 +30,10 @@ export function useSmoothHeading(ref: RefObject<HTMLElement | null>, heading: nu
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const write = (value: number) => el.style.setProperty("--radar-rot", value.toFixed(2));
+    const write = (value: number) => el.style.setProperty(variable, value.toFixed(2));
 
     if (heading === null) {
+      if (hold) return;
       targetRef.current = null;
       currentRef.current = null;
       write(0);
@@ -44,7 +58,7 @@ export function useSmoothHeading(ref: RefObject<HTMLElement | null>, heading: nu
         lastTimeRef.current = null;
         return;
       }
-      const next = easeAngle(current, goal, dt);
+      const next = easeAngle(current, goal, dt, tauMs);
       currentRef.current = next;
       write(next);
       if (next === goal) {
@@ -55,7 +69,7 @@ export function useSmoothHeading(ref: RefObject<HTMLElement | null>, heading: nu
       frameRef.current = requestAnimationFrame(step);
     };
     frameRef.current = requestAnimationFrame(step);
-  }, [ref, heading]);
+  }, [ref, heading, variable, hold, tauMs]);
 
   useEffect(
     () => () => {

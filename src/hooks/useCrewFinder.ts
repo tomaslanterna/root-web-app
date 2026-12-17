@@ -58,6 +58,12 @@ const FINDER_FAST_POLL_MS = 1500;
 const FINDER_FAST_WINDOW_MS = 60_000;
 /** Una sesión con cámara que falla dos veces seguidas se reintenta sin cámara (distancia exacta, sin flecha). */
 const CAMERA_MAX_FAILURES = 2;
+/**
+ * Sesión UWB "corriendo", con los dos tokens, pero sin ninguna lectura: iOS no avisa nada si los tokens no coinciden o
+ * si la cámara (ARKit) no arranca. Pasado este tiempo sin lecturas se rearma sola: primero sin cámara, después con
+ * sesión y token nuevos (dic 2026: a menos de 1 m, "running" y "última lectura: nunca").
+ */
+const UWB_STALL_MS = 15_000;
 /** Si el plugin nativo no responde, no trabar el ciclo: se reintenta en el próximo pedido. */
 const NATIVE_CALL_TIMEOUT_MS = 5000;
 
@@ -207,6 +213,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const lastBuzzRef = useRef<Map<string, number>>(new Map());
   const fastUntilRef = useRef(0);
   const lastUwbAtRef = useRef<Map<string, number>>(new Map());
+  /** Cuándo se arrancó (o rearmó) la sesión de cada amigo, para detectar las que corren sin lecturas. */
+  const startedAtRef = useRef<Map<string, number>>(new Map());
+  const [uwbResets, setUwbResets] = useState<Record<string, number>>({});
 
   const { mutate: shareMutate } = useMutation(
     (input: Parameters<typeof crewFinderApi.share>[1]) => crewFinderApi.share(crewId, input),
@@ -466,6 +475,32 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const syncUwb = useCallback(
     async (next: CrewFinderState) => {
       if (!capabilities?.supported || uwbDenied || !rootFinderAvailable() || !next.sharing) return;
+      // Sesiones que corren sin ninguna lectura: se rearman (ver UWB_STALL_MS).
+      const nowMs = Date.now();
+      const resetNow = new Set<string>();
+      for (const [peerId, key] of Array.from(startedRef.current.entries())) {
+        const since = startedAtRef.current.get(peerId) ?? nowMs;
+        const lastReading = lastUwbAtRef.current.get(peerId) ?? 0;
+        if (nowMs - since < UWB_STALL_MS || nowMs - lastReading < UWB_STALL_MS) continue;
+        const friend = next.members.find((m) => m.userId === peerId);
+        if (!friend?.live || !friend.uwbToken) continue;
+        startedAtRef.current.set(peerId, nowMs);
+        resetNow.add(peerId);
+        setUwbResets((prev) => ({ ...prev, [peerId]: (prev[peerId] ?? 0) + 1 }));
+        if (key.endsWith("|1")) {
+          // Con cámara: se sigue sin ella (al menos la distancia exacta).
+          cameraFailuresRef.current.set(peerId, CAMERA_MAX_FAILURES);
+          setCameraDisabled((prev) => ({ ...prev, [peerId]: true }));
+          startedRef.current.delete(peerId);
+        } else {
+          // Sin cámara: sesión y token nuevos; el otro la rearma al recibir el token.
+          startedRef.current.delete(peerId);
+          tokensRef.current.delete(peerId);
+          setPreparedPeers((prev) => ({ ...prev, [peerId]: false }));
+          setStartedPeers((prev) => ({ ...prev, [peerId]: false }));
+          await RootFinder.stop({ peerId }).catch(() => undefined);
+        }
+      }
       // Con quién: el amigo que buscás y cualquiera que tenga la pantalla abierta y te haya mandado su token.
       const wanted = new Set(
         next.members.filter((m) => m.live && (m.userId === targetId || m.uwbToken)).map((m) => m.userId),
@@ -488,7 +523,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       }
       for (const member of next.members) {
         const token = member.uwbToken;
-        if (!token || !tokensRef.current.has(member.userId)) continue;
+        // Recién rearmada sin cámara: arranca en el próximo ciclo, cuando wantsCamera ya lo sabe.
+        if (!token || !tokensRef.current.has(member.userId) || resetNow.has(member.userId)) continue;
         const camera = wantsCamera(member.userId);
         const key = `${token}|${camera ? 1 : 0}`;
         if (startedRef.current.get(member.userId) === key) continue;
@@ -498,6 +534,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
             NATIVE_CALL_TIMEOUT_MS,
           );
           startedRef.current.set(member.userId, key);
+          startedAtRef.current.set(member.userId, Date.now());
           setStartedPeers((prev) => ({ ...prev, [member.userId]: true }));
         } catch (err) {
           startedRef.current.delete(member.userId);
@@ -638,9 +675,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         error: nativeErrors[member.userId] || null,
         cameraDisabled: !!cameraDisabled[member.userId],
         cameraPermission,
+        resets: uwbResets[member.userId] ?? 0,
       };
     },
-    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied],
+    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets],
   );
 
   const ping = useCallback(
