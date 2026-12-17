@@ -232,6 +232,29 @@ export function gpsWithoutDirection(reading: FinderReading): boolean {
 }
 
 /** Si la distancia por GPS no se puede distinguir del error de las lecturas. */
+/**
+ * Radio de precisión (el `accuracy` que informa el teléfono) por encima del cual una lectura de GPS todavía se está
+ * afinando: al abrir, la primera ubicación rápida suele venir de Wi-Fi o antenas (30 a 100 m) y el GPS tarda unos
+ * segundos en bajar a 5–15 m al aire libre.
+ */
+export const GPS_PRECISE_ACCURACY_M = 20;
+/** Tope del cartel "Estamos calculando la ubicación": bajo techo puede no mejorar nunca y no hay que tapar todo. */
+export const GPS_CALCULATING_MAX_MS = 40_000;
+
+/**
+ * "Estamos calculando la ubicación" (Mathi, dic 2026): todavía falta la lectura de alguno de los dos, o el GPS no da
+ * dirección y alguna de las dos lecturas es imprecisa (no se sabe si están cerca o si es el error). Con las dos
+ * lecturas precisas y sin dirección, están cerca de verdad y va el cartel de levantar el teléfono; lejos, la flecha
+ * de GPS sirve aunque la lectura sea imprecisa.
+ */
+export function gpsCalculating(input: { reading: FinderReading; me: FinderFix | null; friend: FinderFix | null }): boolean {
+  const { reading, me, friend } = input;
+  if (reading.mode === "uwb") return false;
+  if (!me || !friend) return true;
+  if (!gpsWithoutDirection(reading)) return false;
+  return Math.max(me.accuracy, friend.accuracy) > GPS_PRECISE_ACCURACY_M;
+}
+
 export function withinGpsError(reading: FinderReading): boolean {
   return reading.mode === "gps" && reading.distance !== null && reading.uncertainty !== null && reading.distance <= reading.uncertainty;
 }
@@ -301,8 +324,28 @@ export interface UwbDiagnostics {
   resets?: number;
   /** Últimos eventos del plugin nativo, del más viejo al más nuevo ("suspended hace 4 s"). */
   history?: string[];
-  /** iOS suspende la sesión apenas arranca: UWB está apagado en este iPhone (ajuste del sistema), no es la señal. */
+  /** iOS suspende la sesión apenas arranca (no es la señal ni la distancia; la causa exacta todavía no se sabe). */
   systemSuspended?: boolean;
+}
+
+/**
+ * Para el historial del diagnóstico: en qué estado estaba el iPhone cuando iOS suspendió la sesión UWB (el plugin lo
+ * manda desde dic 2026). Ejemplo: "app activa · temp. normal · ahorro de batería · 2 sesiones".
+ */
+export function describeSuspension(e: {
+  appState?: string;
+  thermal?: string;
+  lowPower?: boolean;
+  sessions?: number;
+}): string | null {
+  const parts: string[] = [];
+  const app: Record<string, string> = { active: "app activa", inactive: "app inactiva", background: "app en segundo plano" };
+  const temp: Record<string, string> = { nominal: "temp. normal", fair: "temp. algo alta", serious: "temp. alta", critical: "temp. crítica" };
+  if (e.appState) parts.push(app[e.appState] ?? `app ${e.appState}`);
+  if (e.thermal) parts.push(temp[e.thermal] ?? `temp. ${e.thermal}`);
+  if (e.lowPower) parts.push("ahorro de batería");
+  if (typeof e.sessions === "number") parts.push(`${e.sessions} ${e.sessions === 1 ? "sesión" : "sesiones"}`);
+  return parts.length ? parts.join(" · ") : null;
 }
 
 /**
@@ -330,7 +373,8 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
   if (!d.friendToken) return "Esperando la conexión del otro teléfono (tiene que tener esta pantalla abierta y una versión con UWB).";
   if (!d.started) return "Conectando…";
   if (d.systemSuspended) {
-    return "iOS está pausando UWB en este iPhone. Revisá Ajustes → Privacidad y seguridad → Localización → Servicios del sistema → \"Redes y conexiones inalámbricas\": tiene que estar activado. Tampoco puede estar en modo avión.";
+    // El ajuste de "Redes y conexiones inalámbricas" quedó descartado (17/12: estaba activado y pasaba igual).
+    return "iOS está pausando la ubicación exacta en este iPhone apenas arranca. Probá reiniciar el teléfono, sacar el modo avión y el modo de bajo consumo, y volvé a abrir esta pantalla. Mientras tanto te guiamos con el GPS.";
   }
   if (d.error) return `Se cortó: ${describeUwbError(d.error)}`;
   if (d.lastReadingMs === null || d.lastReadingMs > 3000) {

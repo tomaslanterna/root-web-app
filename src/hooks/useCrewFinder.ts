@@ -13,6 +13,7 @@ import { AUTO_SHARE_CHANGED } from "@/hooks/useCrewFinderAutoShare";
 import { rememberAutoShare, rememberAutoShareAll } from "@/lib/crewFinderAutoShare";
 import {
   TREND_SAMPLES,
+  describeSuspension,
   distanceTrend,
   finderReading,
   smoothAngle,
@@ -422,8 +423,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         setNativeStates((prev) => ({ ...prev, [e.peerId]: e.state }));
         if (e.state === "suspended") {
           if (!suspendedAtRef.current.has(e.peerId)) suspendedAtRef.current.set(e.peerId, Date.now());
-          // Suspendida en el mismo instante en que arrancó, con la app abierta: lo hace iOS (UWB apagado en este
-          // iPhone), no la distancia. Rearmarla no sirve (17/12: el iPhone 15 se suspendía cada vez).
+          // Suspendida en el mismo instante en que arrancó, con la app abierta: lo hace iOS, no la distancia. Rearmarla
+          // no sirve (17/12: el iPhone 15 se suspendía cada vez, con "Redes y conexiones inalámbricas" activado).
           if (Date.now() - (lastRunningAtRef.current.get(e.peerId) ?? 0) < 1500) {
             const count = (quickSuspendsRef.current.get(e.peerId) ?? 0) + 1;
             quickSuspendsRef.current.set(e.peerId, count);
@@ -431,7 +432,15 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
           }
         } else suspendedAtRef.current.delete(e.peerId);
         if (e.state === "running") lastRunningAtRef.current.set(e.peerId, Date.now());
-        const label = e.state === "invalidated" && e.reason ? `invalidated (${e.reason})` : e.cameraAssistance ? `${e.state} + cámara` : e.state;
+        const suspension = e.state === "suspended" ? describeSuspension(e) : null;
+        const label =
+          e.state === "invalidated" && e.reason
+            ? `invalidated (${e.reason})`
+            : suspension
+              ? `suspended (${suspension})`
+              : e.cameraAssistance
+                ? `${e.state} + cámara`
+                : e.state;
         setUwbHistory((prev) => ({
           ...prev,
           [e.peerId]: [...(prev[e.peerId] ?? []), { state: label, at: Date.now() }].slice(-UWB_HISTORY),
