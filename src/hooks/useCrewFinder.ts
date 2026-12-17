@@ -25,13 +25,16 @@ import {
 } from "@/lib/crewFinder";
 import {
   RootFinder,
+  checkFinderBluetooth,
   checkFinderCamera,
   finderCapabilities,
+  requestFinderBluetooth,
   requestFinderCamera,
   requestCompassPermission,
   rootFinderAvailable,
   watchHeading,
   type CameraPermission,
+  type FinderBluetooth,
   type RootFinderCapabilities,
 } from "@/lib/rootFinder";
 import { NativePedometer } from "@/hooks/usePedometer";
@@ -181,6 +184,12 @@ export interface CrewFinderView {
   requestCamera: () => Promise<void>;
   /** iOS negó "Dispositivos cercanos" (UWB): solo se activa en Ajustes. */
   uwbDenied: boolean;
+  /** Bluetooth de este iPhone con UWB (null mientras no se sabe o si no aplica): apagado, iOS no deja usar UWB. */
+  bluetooth: FinderBluetooth | null;
+  /** Pide el permiso de Bluetooth si falta y, si está apagado, muestra el aviso de iOS para prenderlo. */
+  requestBluetooth: () => Promise<void>;
+  /** iOS suspende alguna sesión UWB apenas arranca (por ejemplo, con el Bluetooth apagado). */
+  uwbPaused: boolean;
   /** Vuelve a arrancar el GPS después de dar el permiso de ubicación desde la hoja de permisos. */
   retryLocation: () => void;
 }
@@ -202,6 +211,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const [nativeStates, setNativeStates] = useState<Record<string, string>>({});
   const [convergences, setConvergences] = useState<Record<string, string[] | null>>({});
   const [uwbDenied, setUwbDenied] = useState(false);
+  const [bluetooth, setBluetooth] = useState<FinderBluetooth | null>(null);
   // Sube cuando se da el permiso de ubicación desde la hoja: el GPS se vuelve a armar.
   const [locationEpoch, setLocationEpoch] = useState(0);
   const retryLocation = useCallback(() => {
@@ -519,6 +529,45 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     };
   }, [active, cameraForDirection]);
 
+  // Bluetooth (solo iPhone con UWB): apagado, iOS suspende toda sesión UWB apenas arranca, sin decir por qué (17/12,
+  // iPhone 15). Solo se consulta (nunca pide): al abrir, al volver a la app y cuando el plugin avisa que cambió.
+  const uwbCapable = !!capabilities?.supported;
+  useEffect(() => {
+    if (!active || !uwbCapable || !rootFinderAvailable()) return;
+    let alive = true;
+    const check = () => void checkFinderBluetooth().then((value) => alive && setBluetooth(value));
+    check();
+    const stop = watchAppVisibility((visible) => {
+      if (visible) check();
+    });
+    window.addEventListener(PERMISSIONS_CHANGED, check);
+    const handle = RootFinder.addListener("finderBluetooth", (e) => {
+      if (alive) setBluetooth(e.bluetooth);
+    });
+    return () => {
+      alive = false;
+      stop();
+      window.removeEventListener(PERMISSIONS_CHANGED, check);
+      void handle.then((h) => h.remove()).catch(() => undefined);
+    };
+  }, [active, uwbCapable]);
+
+  // Al prender el Bluetooth, las sesiones que iOS pausaba se rearman ya, sin esperar los 2 minutos de "Esperando a iOS".
+  const prevBluetoothRef = useRef<FinderBluetooth | null>(null);
+  useEffect(() => {
+    const prev = prevBluetoothRef.current;
+    prevBluetoothRef.current = bluetooth;
+    if (bluetooth !== "on" || prev === null || prev === "on") return;
+    // Si iOS no la retoma solo (sessionSuspensionEnded), el próximo ciclo la rearma: ya lleva más de
+    // UWB_SUSPENDED_RESET_MS suspendida y deja de contar como pausa del sistema.
+    quickSuspendsRef.current.clear();
+    setSystemSuspended({});
+  }, [bluetooth]);
+
+  const requestBluetooth = useCallback(async () => {
+    setBluetooth(await requestFinderBluetooth());
+  }, []);
+
   /**
    * Botón de la hoja de cámara: si todavía no se respondió, muestra el diálogo del sistema; si se negó, abre los
    * Ajustes de root. Con el permiso, la sesión hacia el amigo se vuelve a armar con la cámara.
@@ -779,10 +828,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         systemSuspended: !!systemSuspended[member.userId],
         waitingForIosMs: waitingForIos(member.userId, now) ? now - (suspendedAtRef.current.get(member.userId) ?? now) : undefined,
         appSessions: tokensRef.current.size,
+        bluetooth,
         history: (uwbHistory[member.userId] ?? []).map((h) => `${h.state} hace ${Math.max(0, Math.round((now - h.at) / 1000))} s`),
       };
     },
-    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory, systemSuspended, waitingForIos],
+    [bluetooth, capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory, systemSuspended, waitingForIos],
   );
 
   const ping = useCallback(
@@ -801,6 +851,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     },
     [pingMutate],
   );
+
+  const uwbPaused = Object.values(systemSuspended).some(Boolean);
 
   const pingedRecently = useCallback((userId: string) => now - (pings[userId] ?? 0) < PING_COOLDOWN_MS, [now, pings]);
 
@@ -833,8 +885,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       cameraPermission,
       requestCamera,
       uwbDenied,
+      bluetooth: uwbCapable ? bluetooth : null,
+      requestBluetooth,
+      uwbPaused,
       retryLocation,
     }),
-    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, retryLocation],
+    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
   );
 }

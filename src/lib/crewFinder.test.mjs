@@ -272,3 +272,19 @@ test("uwbBlocker: iOS pausa la sesión apenas arranca", () => {
   assert.match(f.uwbBlocker({ ...base, systemSuspended: true, waitingForIosMs: 5000 }), /Esperando a que la retome/);
   assert.match(f.uwbBlocker(base), /sin señal/);
 });
+
+test("uwbBlocker: el Bluetooth apagado (era la causa de la pausa en el iPhone 15, 17/12)", () => {
+  const base = {
+    plugin: true, supported: true, direction: false, cameraAssistance: true, permissionDenied: false, friendLive: true,
+    myTokenSent: true, friendToken: true, started: true, nativeState: "suspended", lastReadingMs: null, hasDirection: false,
+    convergence: null, error: null,
+  };
+  // Apagado se dice primero, aunque el amigo no tenga la pantalla abierta.
+  assert.match(f.uwbBlocker({ ...base, bluetooth: "off", friendLive: false }), /Bluetooth está apagado/);
+  // Pausada por iOS sin saber el estado del Bluetooth: se sugiere revisarlo; prendido, no.
+  assert.match(f.uwbBlocker({ ...base, systemSuspended: true }), /Bluetooth esté prendido/);
+  assert.match(f.uwbBlocker({ ...base, systemSuspended: true, bluetooth: "denied", waitingForIosMs: 5000 }), /Bluetooth esté prendido/);
+  assert.doesNotMatch(f.uwbBlocker({ ...base, systemSuspended: true, bluetooth: "on" }), /Bluetooth/);
+  // Corriendo sin lecturas: el del otro puede estar apagado.
+  assert.match(f.uwbBlocker(base), /los dos tengan el Bluetooth prendido/);
+});

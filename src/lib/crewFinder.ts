@@ -333,6 +333,11 @@ export interface UwbDiagnostics {
    * sesiones si hay varias a la vez: con una sola, no es eso.
    */
   appSessions?: number;
+  /**
+   * Bluetooth de este iPhone ("on", "off", "prompt", "denied", "unknown"; null si todavía no se sabe). Apagado, iOS
+   * suspende la sesión UWB apenas arranca, sin decir por qué: era la causa en el iPhone 15 (17/12).
+   */
+  bluetooth?: "on" | "off" | "prompt" | "denied" | "unknown" | null;
 }
 
 /**
@@ -379,6 +384,9 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
   if (!d.plugin) return "Esta versión de la app no tiene UWB (hace falta el build nuevo de iOS).";
   if (!d.supported) return "Este teléfono no tiene UWB (iPhone 11 o posterior).";
   if (d.permissionDenied) return "Falta el permiso de dispositivos cercanos (Ajustes → root).";
+  if (d.bluetooth === "off") {
+    return "El Bluetooth está apagado: prendelo en el Centro de control o en Ajustes → Bluetooth. Sin él, iOS apaga la ubicación exacta.";
+  }
   if (!d.friendLive) return "Tu amigo no tiene esta pantalla abierta.";
   if (!d.myTokenSent) {
     return d.error ? `Se cortó: ${describeUwbError(d.error)}. Reintentando…` : "Preparando tu conexión…";
@@ -386,15 +394,17 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
   if (!d.friendToken) return "Esperando la conexión del otro teléfono (tiene que tener esta pantalla abierta y una versión con UWB).";
   if (!d.started) return "Conectando…";
   if (d.systemSuspended) {
-    // El ajuste de "Redes y conexiones inalámbricas" quedó descartado (17/12: estaba activado y pasaba igual).
+    // 17/12: en el iPhone 15 era el Bluetooth apagado. Si se sabe que está prendido, se sugiere lo demás.
+    const bluetooth =
+      d.bluetooth === "on" ? "" : " Fijate que el Bluetooth esté prendido (Centro de control o Ajustes → Bluetooth): sin él, iOS la pausa.";
     if (d.waitingForIosMs !== undefined) {
-      return "iOS pausó la ubicación exacta en este iPhone apenas arrancó. Esperando a que la retome; mientras tanto te guiamos con el GPS.";
+      return `iOS pausó la ubicación exacta en este iPhone apenas arrancó.${bluetooth} Esperando a que la retome; mientras tanto te guiamos con el GPS.`;
     }
-    return "iOS está pausando la ubicación exacta en este iPhone apenas arranca. Probá reiniciar el teléfono, sacar el modo avión y el modo de bajo consumo, y volvé a abrir esta pantalla. Mientras tanto te guiamos con el GPS.";
+    return `iOS está pausando la ubicación exacta en este iPhone apenas arranca.${bluetooth} Si no, probá reiniciar el teléfono y sacar el modo avión y el de bajo consumo. Mientras tanto te guiamos con el GPS.`;
   }
   if (d.error) return `Se cortó: ${describeUwbError(d.error)}`;
   if (d.lastReadingMs === null || d.lastReadingMs > 3000) {
-    return "Conectados, pero sin señal: UWB llega a unos 10 m y las paredes y la gente lo tapan. Levanten los dos el teléfono por encima de las cabezas.";
+    return "Conectados, pero sin señal: fíjense que los dos tengan el Bluetooth prendido. UWB llega a unos 10 m y las paredes y la gente lo tapan: levanten los dos el teléfono por encima de las cabezas.";
   }
   if (!d.hasDirection) {
     if (d.cameraAssistance && !d.direction && (d.cameraPermission === "denied" || d.cameraPermission === "prompt")) {
