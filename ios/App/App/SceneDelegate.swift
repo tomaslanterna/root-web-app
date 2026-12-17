@@ -118,14 +118,27 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Si una lectura del sensor cuenta desde la misma hora que la Live Activity (margen de 1 s por redondeos).
+    private func countsFromLiveActivityStart(_ start: Date, _ liveActivityStartEpochMs: Double) -> Bool {
+        abs(start.timeIntervalSince1970 * 1000.0 - liveActivityStartEpochMs) <= 1000.0
+    }
+
+    /// Suma a la Live Activity los pasos de una lectura del sensor.
+    ///
+    /// `countedFrom` es desde cuándo cuenta la lectura: solo sirve si es la misma hora desde la que cuenta la Live
+    /// Activity. Antes `querySteps` mandaba acá el total de cualquier rango que pidiera la página, por ejemplo la
+    /// puesta al día de una fiesta anterior: sus pasos (1.934 el 17/12) aparecían en la Live Activity de la fiesta de
+    /// hoy, aunque la app y el backend dijeran 0.
     @available(iOS 16.2, *)
-    private func pushLiveStepsToLockScreen(_ newSensorSteps: Int) {
+    private func pushLiveStepsToLockScreen(_ newSensorSteps: Int, countedFrom start: Date) {
         // Los callbacks de CMPedometer llegan en otra cola: el estado se toca siempre en main.
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in self?.pushLiveStepsToLockScreen(newSensorSteps) }
+            DispatchQueue.main.async { [weak self] in self?.pushLiveStepsToLockScreen(newSensorSteps, countedFrom: start) }
             return
         }
         guard var current = latestLiveActivityState, current.mode == "dancing" else { return }
+        // Una lectura de otra ventana (otra fiesta, o una hora de llegada anterior) no son pasos de esta.
+        guard countsFromLiveActivityStart(start, current.eventStartEpochMs) else { return }
         guard let anchor = lockScreenSensorAnchor, newSensorSteps >= anchor else {
             // Primera lectura después de un sync de la app (o el sensor se reinició): queda como referencia.
             lockScreenSensorAnchor = newSensorSteps
@@ -172,6 +185,9 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
             guard error == nil, let steps = data?.numberOfSteps.intValue else { return }
             DispatchQueue.main.async {
                 guard let self = self, self.lockScreenSensorAnchor == nil else { return }
+                // Si mientras tanto la Live Activity pasó a contar desde otra hora, esta referencia ya no sirve.
+                guard let current = self.latestLiveActivityState,
+                      self.countsFromLiveActivityStart(eventStart, current.eventStartEpochMs) else { return }
                 self.lockScreenSensorAnchor = steps
             }
         }
@@ -199,7 +215,7 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
                     guard let self = self, error == nil, let data = data else { return }
                     let steps = data.numberOfSteps.intValue
                     if #available(iOS 16.2, *) {
-                        self.pushLiveStepsToLockScreen(steps)
+                        self.pushLiveStepsToLockScreen(steps, countedFrom: start)
                     }
                     // Notificar también al WebView por si está activo o acaba de volver al foreground
                     self.notifyListeners("pedometerUpdate", data: [
@@ -241,8 +257,11 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 let steps = data?.numberOfSteps.intValue ?? 0
                 let distance = data?.distance?.doubleValue ?? 0
+                // Solo si la consulta es desde la misma hora que la Live Activity (el conteo en vivo). La página
+                // también consulta otros rangos (la puesta al día de fiestas anteriores, la vuelta a casa) y esos
+                // pasos no son de la fiesta que se está mostrando.
                 if #available(iOS 16.2, *) {
-                    self?.pushLiveStepsToLockScreen(steps)
+                    self?.pushLiveStepsToLockScreen(steps, countedFrom: startDate)
                 }
                 call.resolve([
                     "available": true,
@@ -272,7 +291,7 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let data = data else { return }
             let liveSteps = data.numberOfSteps.intValue
             if #available(iOS 16.2, *) {
-                self.pushLiveStepsToLockScreen(liveSteps)
+                self.pushLiveStepsToLockScreen(liveSteps, countedFrom: startDate)
             }
             self.notifyListeners("pedometerUpdate", data: [
                 "steps": liveSteps,
