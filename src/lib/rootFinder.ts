@@ -26,6 +26,13 @@ export interface RootFinderStateEvent {
   /** Con "invalidated": permission (no lo permitieron), timeout, limit o error. */
   reason?: "permission" | "timeout" | "limit" | "error";
   message?: string;
+  /** Con "suspended" (builds desde dic 2026): para saber por qué iOS la suspendió. */
+  appState?: "active" | "inactive" | "background" | "unknown";
+  thermal?: "nominal" | "fair" | "serious" | "critical" | "unknown";
+  lowPower?: boolean;
+  /** Cuántas sesiones UWB tiene la app (una por amigo) y cuántas corren. */
+  sessions?: number;
+  runningSessions?: number;
 }
 
 export interface RootFinderUpdateEvent extends UwbReading {

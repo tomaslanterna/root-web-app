@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { BellRing, ChevronLeft, Compass, Crosshair, Smartphone } from "lucide-react";
+import { BellRing, ChevronLeft, Compass, Crosshair, LocateFixed, Smartphone } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Avatar } from "@/components/ui/Avatar";
@@ -21,6 +21,8 @@ import {
   convergenceHint,
   formatAgo,
   formatDistance,
+  GPS_CALCULATING_MAX_MS,
+  gpsCalculating,
   gpsWithoutDirection,
   proximityLabel,
   uwbBlocker,
@@ -262,6 +264,22 @@ function LiftAndMoveBanner({ name, detail }: { name: string; detail?: string | n
   );
 }
 
+/**
+ * Mientras la ubicación no es precisa (Mathi, dic 2026): mismo cartel y misma letra que el de levantar el teléfono, en
+ * vez de una flecha o un "a menos de N m" que todavía pueden cambiar mucho.
+ */
+function CalculatingBanner() {
+  return (
+    <div className="flex min-h-[240px] flex-col items-center justify-center gap-5 px-6" role="status">
+      <LocateFixed className="size-16 text-accent motion-safe:animate-[spin_3s_linear_infinite]" aria-hidden="true" />
+      <p className="m-0 text-balance font-display text-[28px] font-bold uppercase leading-[1.05] text-accent">
+        Estamos calculando la ubicación…
+      </p>
+      <p className="m-0 max-w-xs text-[15px] leading-snug text-ink">Puede demorar un momento.</p>
+    </div>
+  );
+}
+
 function SearchingYouCard({
   finder,
   member,
@@ -404,8 +422,26 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
   const moveToConverge =
     reading.mode === "uwb" && reading.angle === null && diagnostics.cameraAssistance && !diagnostics.direction && !finder.cameraNeeded && !diagnostics.cameraDisabled;
 
+  // Ubicación todavía imprecisa (o falta la de alguno): "Estamos calculando la ubicación", como mucho
+  // GPS_CALCULATING_MAX_MS seguidos (bajo techo puede no mejorar nunca). Después sigue lo de siempre.
+  const calculatingNow =
+    !moveToConverge &&
+    // Con su pantalla cerrada su ubicación no va a mejorar: ahí sigue el "no tiene root abierto, avisale".
+    member.live &&
+    finder.locationPermission !== "denied" &&
+    gpsCalculating({
+      reading,
+      me: finder.myFix,
+      friend: member.location ? { lat: member.location.lat, lng: member.location.lng, accuracy: member.location.accuracy } : null,
+    });
+  const [calculatingSince, setCalculatingSince] = useState<number | null>(null);
+  if (calculatingNow && calculatingSince === null) setCalculatingSince(finder.now);
+  else if (!calculatingNow && calculatingSince !== null) setCalculatingSince(null);
+  const calculating = calculatingNow && (calculatingSince === null || finder.now - calculatingSince < GPS_CALCULATING_MAX_MS);
+
   // Dentro del error del GPS y todavía sin UWB: lo que más ayuda es levantar los dos teléfonos (la gente tapa la señal).
   const liftUp =
+    !calculating &&
     !moveToConverge &&
     reading.mode !== "uwb" &&
     member.live &&
@@ -442,7 +478,9 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
       {debugTaps >= 5 && <UwbDiagnosticsPanel diagnostics={diagnostics} blocker={blocker} />}
 
       {/* UWB conectado sin dirección todavía (iPhone 14+: la cámara tiene que converger): hasta que aparezca la flecha. */}
-      {liftUp || moveToConverge ? (
+      {calculating ? (
+        <CalculatingBanner />
+      ) : liftUp || moveToConverge ? (
         <LiftAndMoveBanner name={displayName(member)} detail={moveToConverge && hint && !/de lado a lado/.test(hint) ? hint : null} />
       ) : (
       <FinderArrow
@@ -465,7 +503,9 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
         )}
       </div>
 
-      {!moveToConverge && (hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
+      {!moveToConverge && !calculating && (hint || help) && (
+        <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>
+      )}
       {!member.live && <PingButton finder={finder} member={member} />}
     </section>
   );

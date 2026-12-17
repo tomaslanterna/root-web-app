@@ -13,6 +13,7 @@ import { AUTO_SHARE_CHANGED } from "@/hooks/useCrewFinderAutoShare";
 import { rememberAutoShare, rememberAutoShareAll } from "@/lib/crewFinderAutoShare";
 import {
   TREND_SAMPLES,
+  describeSuspension,
   distanceTrend,
   finderReading,
   smoothAngle,
@@ -222,6 +223,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   /** Cuándo se arrancó (o rearmó) la sesión de cada amigo, para detectar las que corren sin lecturas. */
   const startedAtRef = useRef<Map<string, number>>(new Map());
   const [uwbResets, setUwbResets] = useState<Record<string, number>>({});
+  /** Veces seguidas que iOS suspendió la sesión apenas arrancó: es el sistema, no la señal. */
+  const quickSuspendsRef = useRef<Map<string, number>>(new Map());
+  const lastRunningAtRef = useRef<Map<string, number>>(new Map());
+  const [systemSuspended, setSystemSuspended] = useState<Record<string, boolean>>({});
   /** Desde cuándo está "suspended" cada sesión (se borra al volver a correr). */
   const suspendedAtRef = useRef<Map<string, number>>(new Map());
   /** Últimos eventos del plugin por amigo, para el diagnóstico ("running", "suspended"…). */
@@ -404,6 +409,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       RootFinder.addListener("finderUpdate", (e) => {
         const at = Date.now();
         lastUwbAtRef.current.set(e.peerId, at);
+        if (quickSuspendsRef.current.get(e.peerId)) {
+          quickSuspendsRef.current.delete(e.peerId);
+          setSystemSuspended((prev) => ({ ...prev, [e.peerId]: false }));
+        }
         setUwb((prev) => ({ ...prev, [e.peerId]: { ...e, at } }));
         if (typeof e.distance === "number" && Number.isFinite(e.distance)) {
           const sample = { distance: e.distance, at };
@@ -414,8 +423,24 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         setNativeStates((prev) => ({ ...prev, [e.peerId]: e.state }));
         if (e.state === "suspended") {
           if (!suspendedAtRef.current.has(e.peerId)) suspendedAtRef.current.set(e.peerId, Date.now());
+          // Suspendida en el mismo instante en que arrancó, con la app abierta: lo hace iOS, no la distancia. Rearmarla
+          // no sirve (17/12: el iPhone 15 se suspendía cada vez, con "Redes y conexiones inalámbricas" activado).
+          if (Date.now() - (lastRunningAtRef.current.get(e.peerId) ?? 0) < 1500) {
+            const count = (quickSuspendsRef.current.get(e.peerId) ?? 0) + 1;
+            quickSuspendsRef.current.set(e.peerId, count);
+            if (count >= 2) setSystemSuspended((prev) => ({ ...prev, [e.peerId]: true }));
+          }
         } else suspendedAtRef.current.delete(e.peerId);
-        const label = e.state === "invalidated" && e.reason ? `invalidated (${e.reason})` : e.cameraAssistance ? `${e.state} + cámara` : e.state;
+        if (e.state === "running") lastRunningAtRef.current.set(e.peerId, Date.now());
+        const suspension = e.state === "suspended" ? describeSuspension(e) : null;
+        const label =
+          e.state === "invalidated" && e.reason
+            ? `invalidated (${e.reason})`
+            : suspension
+              ? `suspended (${suspension})`
+              : e.cameraAssistance
+                ? `${e.state} + cámara`
+                : e.state;
         setUwbHistory((prev) => ({
           ...prev,
           [e.peerId]: [...(prev[e.peerId] ?? []), { state: label, at: Date.now() }].slice(-UWB_HISTORY),
@@ -522,7 +547,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         const lastReading = lastUwbAtRef.current.get(peerId) ?? 0;
         const suspendedAt = suspendedAtRef.current.get(peerId);
         const stalled = nowMs - since >= UWB_STALL_MS && nowMs - lastReading >= UWB_STALL_MS;
-        const stuckSuspended = suspendedAt !== undefined && nowMs - suspendedAt >= UWB_SUSPENDED_RESET_MS && !isDocumentHidden();
+        const systemPaused = (quickSuspendsRef.current.get(peerId) ?? 0) >= 2;
+        const stuckSuspended =
+          suspendedAt !== undefined && nowMs - suspendedAt >= UWB_SUSPENDED_RESET_MS && !isDocumentHidden() && !systemPaused;
+        // Pausada por iOS: se rearma cada 30 s como mucho (por si se activó el ajuste), no en cada ciclo.
+        if (systemPaused && nowMs - since < 30_000) continue;
         if (!stalled && !stuckSuspended) continue;
         const friend = next.members.find((m) => m.userId === peerId);
         if (!friend?.live || !friend.uwbToken) continue;
@@ -718,10 +747,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         cameraDisabled: !!cameraDisabled[member.userId],
         cameraPermission,
         resets: uwbResets[member.userId] ?? 0,
+        systemSuspended: !!systemSuspended[member.userId],
         history: (uwbHistory[member.userId] ?? []).map((h) => `${h.state} hace ${Math.max(0, Math.round((now - h.at) / 1000))} s`),
       };
     },
-    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory],
+    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory, systemSuspended],
   );
 
   const ping = useCallback(

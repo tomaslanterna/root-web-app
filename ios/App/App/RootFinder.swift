@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Capacitor
 import CoreLocation
 import AVFoundation
@@ -266,7 +267,38 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
 
     public func sessionWasSuspended(_ session: NISession) {
         guard let peerId = peerId(for: session) else { return }
-        notifyListeners("finderState", data: ["peerId": peerId, "state": "suspended"])
+        var data: [String: Any] = ["peerId": peerId, "state": "suspended"]
+        data.merge(systemSnapshot()) { _, new in new }
+        peers[peerId]?.running = false
+        notifyListeners("finderState", data: data)
+    }
+
+    /// Para el diagnóstico de "suspended": iOS no dice por qué suspende una sesión (en un iPhone 15 pasaba en el mismo
+    /// segundo en que arrancaba, con la app abierta y el ajuste de "Redes y conexiones inalámbricas" activado). Se manda
+    /// lo que puede influir: si la app está activa, temperatura, ahorro de batería y cuántas sesiones tiene la app.
+    private func systemSnapshot() -> [String: Any] {
+        let appState: String
+        switch UIApplication.shared.applicationState {
+        case .active: appState = "active"
+        case .inactive: appState = "inactive"
+        case .background: appState = "background"
+        @unknown default: appState = "unknown"
+        }
+        let thermal: String
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: thermal = "nominal"
+        case .fair: thermal = "fair"
+        case .serious: thermal = "serious"
+        case .critical: thermal = "critical"
+        @unknown default: thermal = "unknown"
+        }
+        return [
+            "appState": appState,
+            "thermal": thermal,
+            "lowPower": ProcessInfo.processInfo.isLowPowerModeEnabled,
+            "sessions": peers.count,
+            "runningSessions": peers.values.filter { $0.running }.count,
+        ]
     }
 
     public func sessionSuspensionEnded(_ session: NISession) {

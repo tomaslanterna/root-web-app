@@ -229,3 +229,43 @@ test("finderReading: sin flecha de GPS si la distancia no llega al doble del err
   assert.ok(r2.angle !== null);
   assert.ok(!f.gpsWithoutDirection(r2));
 });
+
+test("detalle de la suspensión para el diagnóstico", () => {
+  assert.equal(f.describeSuspension({}), null);
+  assert.equal(
+    f.describeSuspension({ appState: "active", thermal: "serious", lowPower: true, sessions: 2 }),
+    "app activa · temp. alta · ahorro de batería · 2 sesiones",
+  );
+  assert.equal(f.describeSuspension({ appState: "active", thermal: "nominal", lowPower: false, sessions: 1 }), "app activa · temp. normal · 1 sesión");
+});
+
+test("calculando la ubicación: sin lectura o imprecisa y sin dirección", () => {
+  const now = 1_000_000;
+  const me = { lat: -34.9, lng: -56.16, accuracy: 8, at: now };
+  const near = { lat: -34.9 + 5 / 111_320, lng: -56.16, accuracy: 8, at: now };
+  const far = { lat: -34.9 + 300 / 111_320, lng: -56.16, accuracy: 60, at: now };
+  const read = (a, b) => f.finderReading({ me: a, friend: b, heading: 0, uwb: null, nowMs: now });
+  // Falta una de las dos lecturas.
+  assert.ok(f.gpsCalculating({ reading: read(null, near), me: null, friend: near }));
+  assert.ok(f.gpsCalculating({ reading: read(me, null), me, friend: null }));
+  // Cerca con las dos precisas: no se está calculando, están cerca (cartel de levantar el teléfono).
+  assert.ok(!f.gpsCalculating({ reading: read(me, near), me, friend: near }));
+  // Cerca con una imprecisa (primera ubicación rápida, 65 m): se está calculando.
+  const rough = { ...near, accuracy: 65 };
+  assert.ok(f.gpsCalculating({ reading: read(me, rough), me, friend: rough }));
+  // Lejos, aunque sea imprecisa, la flecha de GPS sirve.
+  assert.ok(!f.gpsCalculating({ reading: read(me, far), me, friend: far }));
+  // Con UWB nunca.
+  const uwb = f.finderReading({ me: null, friend: null, heading: 0, uwb: { distance: 2, at: now }, nowMs: now });
+  assert.ok(!f.gpsCalculating({ reading: uwb, me: null, friend: null }));
+});
+
+test("uwbBlocker: iOS pausa la sesión apenas arranca", () => {
+  const base = {
+    plugin: true, supported: true, direction: false, cameraAssistance: true, permissionDenied: false, friendLive: true,
+    myTokenSent: true, friendToken: true, started: true, nativeState: "suspended", lastReadingMs: null, hasDirection: false,
+    convergence: null, error: null,
+  };
+  assert.match(f.uwbBlocker({ ...base, systemSuspended: true }), /reiniciar el teléfono/);
+  assert.match(f.uwbBlocker(base), /sin señal/);
+});
