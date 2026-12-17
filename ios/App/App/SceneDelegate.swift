@@ -142,6 +142,12 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let anchor = lockScreenSensorAnchor, newSensorSteps >= anchor else {
             // Primera lectura después de un sync de la app (o el sensor se reinició): queda como referencia.
             lockScreenSensorAnchor = newSensorSteps
+            RootLockScreenStepsAnchor.save(
+                eventId: current.eventId,
+                eventStartEpochMs: current.eventStartEpochMs,
+                appSteps: lockScreenAppSteps,
+                sensorAnchor: newSensorSteps
+            )
             return
         }
         let updatedSteps = max(current.stepsCount, lockScreenAppSteps + (newSensorSteps - anchor))
@@ -189,6 +195,12 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
                 guard let current = self.latestLiveActivityState,
                       self.countsFromLiveActivityStart(eventStart, current.eventStartEpochMs) else { return }
                 self.lockScreenSensorAnchor = steps
+                RootLockScreenStepsAnchor.save(
+                    eventId: current.eventId,
+                    eventStartEpochMs: current.eventStartEpochMs,
+                    appSteps: self.lockScreenAppSteps,
+                    sensorAnchor: steps
+                )
             }
         }
     }
@@ -532,6 +544,22 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Pasos que puso en la Live Activity el toque al flyer (`RootLiveStepsRefresher`), para no volver a mostrar menos.
+    func noteRefreshedLockScreenSteps(eventId: String, eventStartEpochMs: Double, steps: Int) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.noteRefreshedLockScreenSteps(eventId: eventId, eventStartEpochMs: eventStartEpochMs, steps: steps)
+            }
+            return
+        }
+        guard var current = latestLiveActivityState,
+              current.eventId == eventId,
+              current.eventStartEpochMs == eventStartEpochMs,
+              steps > current.stepsCount else { return }
+        current.stepsCount = steps
+        latestLiveActivityState = current
+    }
+
     @objc func stopLiveActivity(_ call: CAPPluginCall) {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in self?.stopLiveActivity(call) }
@@ -539,6 +567,7 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         latestLiveActivityState = nil
         lockScreenSensorAnchor = nil
+        RootLockScreenStepsAnchor.clear()
         stopBackgroundStepLoopForWidget()
         guard #available(iOS 16.2, *) else {
             call.resolve(["stopped": true])
@@ -641,6 +670,14 @@ actor RootLiveActivityStore {
                 if newState.thumbnailBase64 == nil {
                     newState.thumbnailBase64 = keep.content.state.thumbnailBase64
                 }
+                // Mientras cuenta los pasos de la misma ventana nunca muestra menos. Hace falta por el toque al flyer:
+                // si iOS había cerrado la app, la actualiza un proceso nuevo y la página, al abrirse, puede mandar
+                // un número menor antes de leer el sensor (antes de eso solo se cuidaba en memoria).
+                let shown = keep.content.state
+                if newState.mode == "dancing", shown.mode == "dancing",
+                   abs(newState.eventStartEpochMs - shown.eventStartEpochMs) <= 1000.0 {
+                    newState.stepsCount = max(newState.stepsCount, shown.stepsCount)
+                }
                 await keep.update(ActivityContent(state: newState, staleDate: nil, relevanceScore: 100.0))
                 return .updated(keep.id)
             }
@@ -661,6 +698,113 @@ actor RootLiveActivityStore {
             guard await self.claim(seq) else { return }
             for activity in Activity<RootLiveEventAttributes>.activities {
                 await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+}
+
+/// Referencia de pasos de la pantalla de bloqueo (ver `lockScreenAppSteps` en `NativePedometerPlugin`), guardada en
+/// el teléfono: si iOS cerró la app, el toque al flyer corre en un proceso nuevo y sin esto no sabría cuántos pasos
+/// mandó la app (pueden venir de Salud o del backend y ser más que los del sensor).
+enum RootLockScreenStepsAnchor {
+    private static let key = "root.liveActivity.stepsAnchor"
+
+    struct Value {
+        let eventId: String
+        let eventStartEpochMs: Double
+        let appSteps: Int
+        let sensorAnchor: Int
+    }
+
+    static func save(eventId: String, eventStartEpochMs: Double, appSteps: Int, sensorAnchor: Int) {
+        UserDefaults.standard.set([
+            "eventId": eventId,
+            "eventStartEpochMs": eventStartEpochMs,
+            "appSteps": appSteps,
+            "sensorAnchor": sensorAnchor
+        ], forKey: key)
+    }
+
+    static func load() -> Value? {
+        guard let raw = UserDefaults.standard.dictionary(forKey: key),
+              let eventId = raw["eventId"] as? String,
+              let start = (raw["eventStartEpochMs"] as? NSNumber)?.doubleValue,
+              let appSteps = (raw["appSteps"] as? NSNumber)?.intValue,
+              let sensorAnchor = (raw["sensorAnchor"] as? NSNumber)?.intValue else { return nil }
+        return Value(eventId: eventId, eventStartEpochMs: start, appSteps: appSteps, sensorAnchor: sensorAnchor)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+}
+
+/// Lo que hace el toque al flyer de la Live Activity (`RootRefreshStepsIntent`, iOS 17+). Corre en la app, que iOS
+/// despierta unos segundos en segundo plano: lee el podómetro desde la hora en que cuenta la Live Activity y la
+/// actualiza. No usa ubicación ni pide permisos; Salud no se lee porque con el teléfono bloqueado no está disponible.
+/// Los pasos no se mandan al backend: se guardan al abrir la app, como siempre (el backend suma diferencias y la
+/// página manda las suyas; mandarlas también desde acá las contaría dos veces).
+@available(iOS 17.0, *)
+enum RootLiveStepsRefresher {
+    /// Lo mínimo que se ven las flechas sobre el flyer, para que se note que el toque hizo algo.
+    private static let minimumSpinnerNanos: UInt64 = 600_000_000
+
+    static func refresh(eventId: String) async {
+        guard let activity = Activity<RootLiveEventAttributes>.activities.first(where: {
+            $0.attributes.eventId == eventId && ($0.activityState == .active || $0.activityState == .stale)
+        }) else { return }
+        let shown = activity.content.state
+        guard shown.mode == "dancing" else { return }
+        let start = Date(timeIntervalSince1970: shown.eventStartEpochMs / 1000.0)
+        guard CMPedometer.isStepCountingAvailable(), Date() > start else { return }
+
+        var spinning = shown
+        spinning.refreshing = true
+        await apply(spinning, to: activity)
+
+        async let wait: Void? = try? Task.sleep(nanoseconds: minimumSpinnerNanos)
+        let sensorSteps = await querySensorSteps(from: start)
+        _ = await wait
+
+        // Parte de lo que muestra ahora (pudo cambiar mientras se leía el sensor).
+        var final = activity.content.state
+        final.refreshing = nil
+        if let sensorSteps = sensorSteps {
+            var steps = sensorSteps
+            if let anchor = RootLockScreenStepsAnchor.load(),
+               anchor.eventId == eventId,
+               abs(anchor.eventStartEpochMs - shown.eventStartEpochMs) <= 1000.0,
+               sensorSteps >= anchor.sensorAnchor {
+                steps = anchor.appSteps + (sensorSteps - anchor.sensorAnchor)
+            }
+            final.stepsCount = max(final.stepsCount, steps)
+        }
+        await apply(final, to: activity)
+        NativePedometerPlugin.shared?.noteRefreshedLockScreenSteps(
+            eventId: eventId,
+            eventStartEpochMs: shown.eventStartEpochMs,
+            steps: final.stepsCount
+        )
+    }
+
+    /// En la misma fila que la página, el nativo y el timer; nunca la crea.
+    private static func apply(_ state: RootLiveEventAttributes.ContentState, to activity: Activity<RootLiveEventAttributes>) async {
+        let seq = RootLiveActivityStore.nextSeq()
+        _ = await RootLiveActivityStore.shared.apply(
+            seq: seq,
+            attributes: activity.attributes,
+            state: state,
+            allowStart: false
+        )
+    }
+
+    private static func querySensorSteps(from start: Date) async -> Int? {
+        let pedometer = CMPedometer()
+        return await withCheckedContinuation { continuation in
+            pedometer.queryPedometerData(from: start, to: Date()) { data, error in
+                // Retiene el podómetro hasta que responde.
+                _ = pedometer
+                continuation.resume(returning: error == nil ? data?.numberOfSteps.intValue : nil)
             }
         }
     }
