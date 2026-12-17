@@ -227,9 +227,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         setState(next);
         setError(false);
         if (typeof next.autoShare === "boolean") rememberAutoShare(localStore(), userId, crewId, next.autoShare);
-        // Con "compartir en las fiestas" ya diste el permiso antes: entra directo. Si no, retoma si ya habías
-        // aceptado en este teléfono y seguís compartiendo.
-        if (next.autoShare || (readConsent() && next.sharing)) setActive(true);
+        // Si ya aceptaste en este teléfono (o tenés "compartir en las fiestas"), entra directo al radar: no se vuelve a
+        // preguntar cada vez (Mathi, dic 2026). "Dejar de compartir" borra la aceptación.
+        if (next.autoShare || readConsent()) setActive(true);
       })
       .catch(() => !cancelled && setError(true))
       .finally(() => !cancelled && setLoading(false));
