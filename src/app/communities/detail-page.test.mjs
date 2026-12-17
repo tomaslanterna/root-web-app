@@ -102,3 +102,9 @@ test("broadcast-only chat shows the same composer as every chat, disabled, with 
   );
   assert.doesNotMatch(broadcastChannel, /broadcast-only-notice/);
 });
+
+test("useBackNavigation se llama antes de los return de carga y error (mismo orden de hooks en cada render)", () => {
+  const hook = page.indexOf("useBackNavigation(origin");
+  assert.ok(hook > 0);
+  assert.ok(hook < page.indexOf("return <CommunityDetailSkeleton"));
+});

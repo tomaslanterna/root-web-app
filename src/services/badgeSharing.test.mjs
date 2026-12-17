@@ -13,6 +13,7 @@ function module(path, dependencies = {}, globals = {}) {
   return exported;
 }
 const appearance = module("../lib/badgeAppearance.ts");
+const uuid = module("../lib/uuid.ts");
 const location = module("../lib/badgeLocation.ts");
 const sample = { eventId: "event", title: "Fiesta real", eventDate: "2026-10-01T00:00:00Z", location: "Sala del Museo", department: "Montevideo", country: "UY", review: null, imageUrl: "events/flyer.webp" };
 function sharing({ native = false, navigator = {}, cancelNative = false, flyerFails = false } = {}) {
@@ -26,6 +27,7 @@ function sharing({ native = false, navigator = {}, cancelNative = false, flyerFa
     "./badges": { getBadgeFlyer: async id => { calls.push({ key: "flyer", args: [id] }); if (flyerFails) throw new Error("missing"); return new Blob(["real"]); }, getBadgeArtistImage: async (id, artist) => { calls.push({ key: "portrait", args: [id, artist] }); return new Blob(["real portrait"]); } },
     "@/lib/badgeAppearance": appearance,
     "@/lib/badgeLocation": location,
+    "@/lib/uuid": uuid,
   }, { Blob, File, navigator, document: { fonts: { ready: Promise.resolve() }, createElement: () => canvas }, URL: { createObjectURL: () => "blob:official", revokeObjectURL: value => calls.push({ key: "revoke", args: [value] }) }, Image: class { naturalWidth = 600; naturalHeight = 800; decode() { return Promise.resolve(); } }, FileReader: class { readAsDataURL() { this.result = "data:image/png;base64,cG5n"; this.onload(); } } });
   return { api, calls, deleted, written, canvas };
 }
@@ -36,7 +38,7 @@ test("location uses real optional fields and correctly labels countries outside 
   assert.equal(location.badgeLocation({ location: "Club", department: null, country: null }), "Club");
 });
 test("opening identity survives SPA navigation but changes for a new native opening", () => {
-  const opening = module("../lib/reviewOpening.ts");
+  const opening = module("../lib/reviewOpening.ts", { "./uuid": uuid });
   const first = opening.currentReviewOpening();
   assert.equal(opening.currentReviewOpening(), first);
   const next = opening.newReviewOpening();
