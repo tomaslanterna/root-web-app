@@ -25,6 +25,7 @@ import {
   screenAngle,
   withinGpsError,
   type FinderReading,
+  type UwbDiagnostics,
 } from "@/lib/crewFinder";
 import { cn } from "@/lib/utils";
 import type { CrewFinderMember } from "@/types/crewFinder";
@@ -322,6 +323,7 @@ function PingButton({ finder, member }: { finder: CrewFinderView; member: CrewFi
 
 function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFinderMember }) {
   const reading = finder.readingFor(member);
+  const [debugTaps, setDebugTaps] = useState(0);
   const uwb = finder.uwbStatus(member.userId);
   const hint = reading.mode === "uwb" ? convergenceHint(finder.convergence(member.userId) ?? []) : null;
   const closeByGps = withinGpsError(reading);
@@ -347,6 +349,8 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
   else if (closeByGps && reading.mode !== "uwb" && diagnostics.supported)
     help = `Están a menos de ${Math.round(reading.uncertainty ?? 0)} m y el GPS ya no sirve. ${blocker ?? "Conectando la flecha exacta…"}`;
   else if (uwb === "denied") help = "Para la flecha exacta, permití \"Interacción con dispositivos cercanos\" para root en Ajustes.";
+  // Cerca pero sin UWB todavía: se dice en qué paso se trabó (antes solo salía dentro del error del GPS).
+  else if (reading.mode === "gps" && diagnostics.supported && blocker && (reading.distance ?? Infinity) <= 30) help = blocker;
   else if (northUp) help = "Sin brújula: la flecha marca el rumbo respecto del norte (la N). Girá hasta que la N apunte al norte.";
   else if (closeByGps) help = "Están tan cerca que el GPS no los distingue. Acérquense con root abierto: con iPhone la flecha pasa a ser exacta.";
   else if (reading.mode === "gps" && uwb === "waiting") help = "Cuando estén a unos 30 m, la flecha pasa a UWB y se vuelve exacta.";
@@ -355,9 +359,13 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
     <section className="mt-4 flex flex-col items-center gap-5 text-center">
       <div className="flex items-center gap-3">
         <Avatar src={member.avatarUrl ?? undefined} fallback={initial(member)} name={displayName(member)} size="md" />
-        <span className={cn("rounded-full px-2.5 py-1 text-[12px] font-semibold", reading.mode === "uwb" ? "bg-accent text-on-accent" : "bg-surface-2 text-ink-2")}>
+        <button
+          type="button"
+          onClick={() => setDebugTaps((n) => n + 1)}
+          className={cn("rounded-full px-2.5 py-1 text-[12px] font-semibold", reading.mode === "uwb" ? "bg-accent text-on-accent" : "bg-surface-2 text-ink-2")}
+        >
           {mode}
-        </span>
+        </button>
       </div>
 
       {/* UWB conectado sin dirección todavía (iPhone 14+: la cámara tiene que converger): hasta que aparezca la flecha. */}
@@ -394,10 +402,47 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
 
       {!moveToConverge && (hint || help) && <p className="m-0 max-w-sm text-[13px] leading-snug text-ink-2">{hint ?? help}</p>}
       {!member.live && <PingButton finder={finder} member={member} />}
+      {debugTaps >= 5 && <UwbDiagnosticsPanel diagnostics={diagnostics} blocker={blocker} />}
       {finder.cameraNeeded && member.live && (finder.cameraPermission === "prompt" || finder.cameraPermission === "denied") && (
         <FinderCameraSheet permission={finder.cameraPermission} friendName={displayName(member)} onRequest={finder.requestCamera} />
       )}
     </section>
+  );
+}
+
+/**
+ * Para las pruebas: en qué paso está la conexión UWB con este amigo. Oculto: aparece tocando 5 veces la etiqueta de
+ * arriba ("GPS ±…" / "UWB…"); Mathi pidió sacarlo de la vista (dic 2026), pero sin él no se puede saber por qué no conecta.
+ */
+function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiagnostics; blocker: string | null }) {
+  const rows: [string, string][] = [
+    ["Este iPhone", d.supported ? `UWB sí · dirección ${d.direction ? "sí" : d.cameraAssistance ? "con cámara" : "no"}` : "sin UWB"],
+    ["Permiso cercanos", d.permissionDenied ? "negado" : "ok"],
+    ["Amigo con la pantalla abierta", d.friendLive ? "sí" : "no"],
+    ["Mi token enviado", d.myTokenSent ? "sí" : "no"],
+    ["Token del amigo", d.friendToken ? "sí" : "no"],
+    ["Sesión", d.started ? d.nativeState ?? "corriendo" : "sin arrancar"],
+    ["Última lectura", d.lastReadingMs === null ? "nunca" : `hace ${(d.lastReadingMs / 1000).toFixed(1)} s`],
+    ["Dirección", d.hasDirection ? "sí" : d.convergence?.length ? `no (${d.convergence.join(", ")})` : "no"],
+  ];
+  if (d.cameraAssistance && !d.direction) {
+    const permission = d.cameraPermission === "granted" ? "permiso ok" : d.cameraPermission === "denied" ? "sin permiso" : d.cameraPermission === "prompt" ? "sin preguntar" : "permiso ?";
+    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "activa"} · ${permission}`]);
+  }
+  if (d.error) rows.push(["Error", d.error]);
+  return (
+    <details open className="w-full max-w-sm rounded-card border border-line bg-surface p-3 text-left text-[12px] text-ink-2">
+      <summary className="cursor-pointer select-none font-semibold text-ink">Diagnóstico UWB</summary>
+      {blocker && <p className="mb-0 mt-2 text-ink">{blocker}</p>}
+      <dl className="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-ink-3">{label}</dt>
+            <dd className="m-0 num-mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
   );
 }
 
