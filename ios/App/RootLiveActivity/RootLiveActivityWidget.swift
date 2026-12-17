@@ -58,25 +58,66 @@ struct RootLiveEventLockScreenView: View {
         decodeEventThumbnail(stateB64: state.thumbnailBase64, attrB64: attributes.thumbnailBase64)
     }
 
+    /// El flyer actualiza los pasos solo en la fiesta y en la pantalla de bloqueo (no en la isla).
+    private var canRefreshSteps: Bool {
+        state.mode == "dancing" && !embedded
+    }
+
+    private var isRefreshing: Bool {
+        state.refreshing == true
+    }
+
+    private var flyer: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(obsidianBg)
+
+            if let uiImage = thumbnailImage {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(limeAcid)
+            }
+
+            // Mientras lee el sensor después del toque: flechas sobre el flyer oscurecido.
+            if canRefreshSteps && isRefreshing {
+                obsidianBg.opacity(0.72)
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(limeAcid)
+            }
+        }
+        .frame(width: 68, height: 68)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// Circulito lima en la esquina del flyer: avisa que tocarlo actualiza los pasos.
+    private var refreshBadge: some View {
+        Image(systemName: "arrow.clockwise")
+            .font(.system(size: 10, weight: .heavy))
+            .foregroundColor(obsidianBg)
+            .frame(width: 22, height: 22)
+            .background(Circle().fill(limeAcid))
+            .overlay(Circle().stroke(cardBg, lineWidth: 2))
+            .offset(x: 5, y: 5)
+            .opacity(isRefreshing ? 0 : 1)
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            // 1. Flyer cuadrado compacto
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(obsidianBg)
-
-                if let uiImage = thumbnailImage {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .scaledToFill()
-                } else {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(limeAcid)
+            // 1. Flyer cuadrado compacto. En la fiesta (iOS 17+) es el botón para actualizar los pasos.
+            if #available(iOS 17.0, *), canRefreshSteps {
+                Button(intent: RootRefreshStepsIntent(eventId: attributes.eventId)) {
+                    flyer
+                        .overlay(alignment: .bottomTrailing) { refreshBadge }
                 }
+                .buttonStyle(.plain)
+            } else {
+                flyer
             }
-            .frame(width: 68, height: 68)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             // 2. Info central
             VStack(alignment: .leading, spacing: 4) {
@@ -119,6 +160,8 @@ struct RootLiveEventLockScreenView: View {
                         Text(formattedSteps)
                             .font(.system(size: 26, weight: .black, design: .default).italic())
                             .foregroundColor(limeAcid)
+                            // El número rueda al cambiar, como un contador.
+                            .contentTransition(.numericText())
                         Text("PASOS")
                             .font(.system(size: 11, weight: .black))
                             .foregroundColor(subtitleGray)
@@ -272,6 +315,13 @@ enum RootLiveEventIslandViews {
                 .foregroundColor(limeAcid)
         }
     }
+}
+
+/// En la extensión la acción del flyer no hace nada: iOS corre `RootRefreshStepsIntent` en la app, donde está el
+/// `RootLiveStepsRefresher` de verdad (`SceneDelegate.swift`). Este existe solo para que el archivo compartido compile.
+@available(iOS 17.0, *)
+enum RootLiveStepsRefresher {
+    static func refresh(eventId: String) async {}
 }
 
 @available(iOS 16.2, *)

@@ -1,5 +1,6 @@
 import Foundation
 import ActivityKit
+import AppIntents
 
 @available(iOS 16.1, *)
 public struct RootLiveEventAttributes: ActivityAttributes {
@@ -12,6 +13,9 @@ public struct RootLiveEventAttributes: ActivityAttributes {
         public var footerLabel: String
         public var eventStartEpochMs: Double
         public var thumbnailBase64: String?
+        /// true mientras se leen los pasos después de tocar el flyer (`RootRefreshStepsIntent`): muestra las flechas
+        /// sobre el flyer. Opcional para que se puedan leer los estados que guardó un build anterior.
+        public var refreshing: Bool?
 
         public init(
             mode: String,
@@ -20,7 +24,8 @@ public struct RootLiveEventAttributes: ActivityAttributes {
             subtitle: String,
             footerLabel: String,
             eventStartEpochMs: Double,
-            thumbnailBase64: String? = nil
+            thumbnailBase64: String? = nil,
+            refreshing: Bool? = nil
         ) {
             self.mode = mode
             self.headerTitle = headerTitle
@@ -29,6 +34,7 @@ public struct RootLiveEventAttributes: ActivityAttributes {
             self.footerLabel = footerLabel
             self.eventStartEpochMs = eventStartEpochMs
             self.thumbnailBase64 = thumbnailBase64
+            self.refreshing = refreshing
         }
     }
 
@@ -50,5 +56,33 @@ public struct RootLiveEventAttributes: ActivityAttributes {
         self.startHourLabel = startHourLabel
         self.venueLabel = venueLabel
         self.thumbnailBase64 = thumbnailBase64
+    }
+}
+
+/// Tocar el flyer de la Live Activity (pantalla de bloqueo) actualiza los pasos sin abrir la app.
+///
+/// Este archivo está en los dos targets: la extensión dibuja el botón y la app corre la acción. Por ser un
+/// `LiveActivityIntent`, iOS ejecuta `perform()` en el proceso de la app: la despierta unos segundos en segundo
+/// plano (sin mostrarla), lee el podómetro y vuelve a suspenderla. `RootLiveStepsRefresher` es el de la app
+/// (`SceneDelegate.swift`); el de la extensión (`RootLiveActivityWidget.swift`) no hace nada y no se llama.
+@available(iOS 17.0, *)
+struct RootRefreshStepsIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Actualizar pasos"
+    static var description = IntentDescription("Actualiza los pasos de la fiesta en la pantalla de bloqueo.")
+    /// Solo existe como botón de la Live Activity: no aparece en Atajos ni en Spotlight.
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Evento")
+    var eventId: String
+
+    init() {}
+
+    init(eventId: String) {
+        self.eventId = eventId
+    }
+
+    func perform() async throws -> some IntentResult {
+        await RootLiveStepsRefresher.refresh(eventId: eventId)
+        return .result()
     }
 }
