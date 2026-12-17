@@ -22,6 +22,7 @@ import { AppSplash } from "@/components/AppSplash";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { RscFetchGuard } from "@/components/RscFetchGuard";
 import { CrewFinderAutoShare } from "@/components/match/finder/CrewFinderAutoShare";
+import { RrppReferralSync } from "@/components/rrpp/RrppReferralSync";
 import { BOOTED_INLINE_SCRIPT } from "@/lib/bootSplash";
 import { GlobalPullToRefresh } from "@/components/ui/GlobalPullToRefresh";
 import { PageTransition } from "@/components/PageTransition";
@@ -93,6 +94,7 @@ export default function RootLayout({
                 <InterestsPrompt />
                 <EventCountrySync />
                 <CrewFinderAutoShare />
+                <RrppReferralSync />
                 <PushNotificationsProvider>
                   <ChatRealtimeProvider>
                     <MatchProvider>

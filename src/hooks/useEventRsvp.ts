@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useDanceContext } from "@/context/DanceContext";
 import { useMutation } from "@/hooks/useMutation";
+import { useReportGoingReferral } from "@/hooks/useRrpp";
 import { eventsApi } from "@/services/events";
 import { loginHref } from "@/lib/loginDestination";
 import { showToast } from "@/lib/toast";
@@ -26,6 +27,7 @@ export function useEventRsvp(onPatch: (eventId: string, patch: RsvpPatch) => voi
   const { user } = useAuth();
   const { refreshLiveStatus } = useDanceContext();
   const pending = useRef(new Set<string>());
+  const reportGoingReferral = useReportGoingReferral();
   const { mutate } = useMutation<RSVPResponse, RsvpVariables>(({ eventId, going }) =>
     going ? eventsApi.rsvpEvent(eventId, "going") : eventsApi.clearRsvp(eventId),
   );
@@ -48,6 +50,7 @@ export function useEventRsvp(onPatch: (eventId: string, patch: RsvpPatch) => voi
       try {
         const response = await mutate({ eventId: event.id, going });
         onPatch(event.id, { userRsvp: response.userRsvp || null, goingCount: response.goingCount });
+        if (going && response.userRsvp === "going") reportGoingReferral(event.id);
         void refreshLiveStatus?.().catch(() => undefined);
         return true;
       } catch {
@@ -58,7 +61,7 @@ export function useEventRsvp(onPatch: (eventId: string, patch: RsvpPatch) => voi
         pending.current.delete(event.id);
       }
     },
-    [user, router, onPatch, mutate, refreshLiveStatus],
+    [user, router, onPatch, mutate, refreshLiveStatus, reportGoingReferral],
   );
 
   return { setGoing, isLoggedIn: !!user };

@@ -11,6 +11,7 @@ import { eventsApi } from "@/services/events";
 import { cn } from "@/lib/utils";
 import type { EventRSVPStatus, RSVPResponse } from "@/types/events";
 import { loginHref } from "@/lib/loginDestination";
+import { useReportGoingReferral } from "@/hooks/useRrpp";
 
 interface EventAttendanceVoteProps {
   eventId: string;
@@ -37,6 +38,7 @@ export function EventAttendanceVote({
   const router = useRouter();
   const { user } = useAuth();
   const { refreshLiveStatus } = useDanceContext();
+  const reportGoingReferral = useReportGoingReferral();
   const [goingCount, setGoingCount] = useState(initialGoing);
   const [notGoingCount, setNotGoingCount] = useState(initialNotGoing);
   const [status, setStatus] = useState<EventRSVPStatus | null>(initialStatus);
@@ -56,6 +58,7 @@ export function EventAttendanceVote({
       const normalizedStatus = response.userRsvp || null;
       setStatus(normalizedStatus);
       onChange?.({ ...response, userRsvp: normalizedStatus });
+      if (normalizedStatus === "going") reportGoingReferral(eventId);
       void refreshLiveStatus?.().catch(() => undefined);
     },
   });
