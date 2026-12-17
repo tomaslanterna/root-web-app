@@ -33,6 +33,8 @@ export interface RootFinderStateEvent {
   /** Cuántas sesiones UWB tiene la app (una por amigo) y cuántas corren. */
   sessions?: number;
   runningSessions?: number;
+  /** Con "running": el nativo la volvió a correr después de una suspensión (intento N, builds desde dic 2026). */
+  resumeAttempt?: number;
 }
 
 export interface RootFinderUpdateEvent extends UwbReading {

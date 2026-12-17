@@ -449,11 +449,13 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
             ? `invalidated (${e.reason})`
             : suspension
               ? `suspended (${suspension})`
-              : e.state === "running" && e.cameraAssistance === undefined
-                ? "retomada por iOS"
-                : e.cameraAssistance
-                  ? `${e.state} + cámara`
-                  : e.state;
+              : e.state === "running" && typeof e.resumeAttempt === "number"
+                ? `reintento ${e.resumeAttempt}`
+                : e.state === "running" && e.cameraAssistance === undefined
+                  ? "retomada por iOS"
+                  : e.cameraAssistance
+                    ? `${e.state} + cámara`
+                    : e.state;
         setUwbHistory((prev) => ({
           ...prev,
           [e.peerId]: [...(prev[e.peerId] ?? []), { state: label, at: Date.now() }].slice(-UWB_HISTORY),

@@ -41,6 +41,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         var remoteToken: String?
         var cameraAssistance = false
         var running = false
+        /// Veces que se volvió a correr después de que iOS la suspendiera (se vuelve a 0 con una lectura o un token nuevo).
+        var resumeAttempts = 0
         init(session: NISession) { self.session = session }
     }
 
@@ -189,6 +191,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             peer.remoteToken = tokenString
             peer.cameraAssistance = camera
             peer.running = true
+            peer.resumeAttempts = 0
             peer.session.run(config)
             self.notifyListeners("finderState", data: ["peerId": peerId, "state": "running", "cameraAssistance": camera])
             call.resolve(["running": true, "cameraAssistance": camera])
@@ -218,6 +221,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
 
     public func session(_ session: NISession, didUpdate nearbyObjects: [NINearbyObject]) {
         guard let peerId = peerId(for: session), let object = nearbyObjects.first else { return }
+        peers[peerId]?.resumeAttempts = 0
         var data: [String: Any] = ["peerId": peerId, "at": Date().timeIntervalSince1970 * 1000]
         if let distance = object.distance { data["distance"] = Double(distance) }
         if let direction = object.direction {
@@ -271,6 +275,27 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         data.merge(systemSnapshot()) { _, new in new }
         peers[peerId]?.running = false
         notifyListeners("finderState", data: data)
+        resumeAfterSuspension(peerId: peerId, session: session)
+    }
+
+    /// Cuántas veces se vuelve a correr una sesión que iOS suspendió con la app abierta, antes de dejársela a la página.
+    private static let maxResumeAttempts = 3
+
+    /// Apple: una sesión suspendida no se retoma sola; hay que volver a llamar a `run` con la misma configuración. En un
+    /// iPhone 15 con iOS 27.2.1 (dic 2026) se suspendía en el mismo segundo en que arrancaba, con la app abierta y con
+    /// foco, y la página solo sabía rearmarla con sesión y token nuevos. Acá se prueba lo que dice Apple, con la app
+    /// activa y como mucho `maxResumeAttempts` veces seguidas; cada intento sale en el diagnóstico ("reintento N").
+    private func resumeAfterSuspension(peerId: String, session: NISession) {
+        guard let peer = peers[peerId], peer.resumeAttempts < Self.maxResumeAttempts else { return }
+        peer.resumeAttempts += 1
+        let attempt = peer.resumeAttempts
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, let current = self.peers[peerId], current.session === session, !current.running,
+                  UIApplication.shared.applicationState == .active, let config = session.configuration else { return }
+            current.running = true
+            session.run(config)
+            self.notifyListeners("finderState", data: ["peerId": peerId, "state": "running", "resumeAttempt": attempt])
+        }
     }
 
     /// Para el diagnóstico de "suspended": iOS no dice por qué suspende una sesión (en un iPhone 15 pasaba en el mismo
