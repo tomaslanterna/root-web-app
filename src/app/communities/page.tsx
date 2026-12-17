@@ -14,10 +14,9 @@ import { useCommunityDirectory, useCreateCommunity } from "@/hooks/useCommunitie
 import type { CommunityFilters, CreateCommunityInput } from "@/types/communities";
 import { TabIndicator } from "@/components/ui/TabIndicator";
 import { useSheetDragToClose } from "@/hooks/useSheetDragToClose";
+import { canCreateCommunity } from "@/lib/communityPermissions";
 
 const PAGE_SIZE = 12;
-/** Crear comunidades es de los RRPP (y ADMIN): quien la crea queda como dueño y la gestiona. */
-const CREATOR_ROLES = ["RRPP", "ADMIN"];
 
 function createCommunityErrorMessage(error: unknown): string {
   const response = (error as AxiosError<{ message?: string }> | undefined)?.response;
@@ -42,7 +41,8 @@ export default function CommunitiesPage() {
   const createSheet = useSheetDragToClose(() => setShowCreate(false));
   const [form, setForm] = useState<CreateCommunityInput>(emptyCommunity);
   const { communities, meta, loadedScope, load, isLoading, error } = useCommunityDirectory();
-  const canCreate = CREATOR_ROLES.includes(user?.role?.toUpperCase() ?? "");
+  // Crear comunidades es de los RRPP (y ADMIN): quien la crea queda como dueño y la gestiona. El resto no ve el banner ni la hoja.
+  const canCreate = canCreateCommunity(user);
 
   // Sin la respuesta de esta pestaña se muestra el esqueleto: si no, el estado vacío aparecía un instante al entrar.
   const isPending = loadedScope !== scope || (isLoading && communities.length === 0);

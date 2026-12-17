@@ -12,7 +12,10 @@ test("community directory removes discovery filters and keeps the two useful sco
 });
 
 test("RRPP and admins receive the create-community flow", () => {
-  assert.match(source, /\["RRPP", "ADMIN"\]/);
+  const permissions = fs.readFileSync(new URL("../../lib/communityPermissions.ts", import.meta.url), "utf8");
+  assert.match(permissions, /\["RRPP", "ADMIN"\]/);
+  assert.match(source, /const canCreate = canCreateCommunity\(user\)/);
+  assert.match(source, /\{showCreate && canCreate && \(/);
   assert.match(source, /useCreateCommunity/);
   assert.match(source, /aria-label="Crear comunidad"/);
   assert.match(source, /Vas a quedar como RRPP y primer integrante/);
@@ -26,4 +29,12 @@ test("an empty directory shows the app's empty state, never before the list arri
   assert.doesNotMatch(empty, /Crear comunidad/);
   assert.match(source, /\{canCreate && \(/);
   assert.match(empty, /Todavía no estás en ninguna comunidad/);
+});
+
+test("el menú + muestra \"Nueva comunidad RRPP\" solo a RRPP y ADMIN", () => {
+  const menu = fs.readFileSync(new URL("../../components/ui/QuickActionMenu.tsx", import.meta.url), "utf8");
+  assert.match(menu, /title: "Nueva comunidad RRPP"[^\n]*communityCreatorsOnly: true/);
+  assert.match(menu, /const canCreate = canCreateCommunity\(user\)/);
+  assert.match(menu, /ACTIONS\.filter\(\(action\) => !action\.communityCreatorsOnly \|\| canCreate\)/);
+  assert.match(menu, /\{actions\.map\(/);
 });
