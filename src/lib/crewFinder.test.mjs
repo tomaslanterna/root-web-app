@@ -94,7 +94,7 @@ test("UWB viejo vuelve al GPS, con la brújula", () => {
   assert.equal(reading.mode, "gps");
   assert.ok(Math.abs(reading.distance - 111.2) < 0.5);
   assert.ok(Math.abs(reading.angle + 90) < 0.1, "mirando al este, el norte queda a la izquierda");
-  assert.equal(reading.uncertainty, 14);
+  assert.equal(reading.uncertainty, 17.5); // (8 + 6) · 1,25, sin hora de lectura
   assert.equal(f.withinGpsError(reading), false);
   const noCompass = f.finderReading({ me: { ...south, accuracy: 8 }, friend: { ...north, accuracy: 6 }, heading: null, uwb: null, nowMs: now });
   assert.equal(noCompass.angle, null);
@@ -188,4 +188,27 @@ test("uwbBlocker: sin permiso de cámara lo dice en vez de pedir mover el teléf
   };
   assert.match(f.uwbBlocker({ ...base, cameraPermission: "denied" }), /permiso de cámara/);
   assert.match(f.uwbBlocker({ ...base, cameraPermission: "granted" }), /apuntá con la cámara/);
+});
+
+test("gpsUncertainty: precisión agrandada, piso y antigüedad", () => {
+  const now = 1_000_000;
+  const a = { lat: -34.91, lng: -56.17, accuracy: 10, at: now };
+  const b = { lat: -34.91, lng: -56.17, accuracy: 2, at: now };
+  // 10·1,25 + 5·1,25 (piso de 5 m)
+  assert.equal(f.gpsUncertainty(a, b, now), 18.75);
+  // Una lectura de hace 20 s suma 20 m; muy vieja, el tope de 60 m.
+  assert.equal(f.gpsUncertainty(a, { ...b, at: now - 20_000 }, now), 38.75);
+  assert.equal(f.gpsUncertainty(a, { ...b, at: now - 600_000 }, now), 78.75);
+  // Sin hora no suma nada por antigüedad.
+  assert.equal(f.gpsUncertainty({ ...a, at: undefined }, { ...b, at: undefined }, now), 18.75);
+});
+
+test("finderReading: a 1–2 m con lectura del amigo vieja dice 'a menos de'", () => {
+  const now = 2_000_000;
+  const me = { lat: -34.9, lng: -56.16, accuracy: 12, at: now };
+  // 30 m al norte, pero la lectura del amigo tiene 40 s.
+  const friend = { lat: -34.9 + 30 / 111_320, lng: -56.16, accuracy: 8, at: now - 40_000 };
+  const r = f.finderReading({ me, friend, heading: null, uwb: null, nowMs: now });
+  assert.equal(r.mode, "gps");
+  assert.ok(f.withinGpsError(r));
 });

@@ -573,7 +573,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
 
   const readingFor = useCallback(
     (member: CrewFinderMember): FinderReading => {
-      const friend = member.location ? { lat: member.location.lat, lng: member.location.lng, accuracy: member.location.accuracy } : null;
+      const friend = member.location
+        ? { lat: member.location.lat, lng: member.location.lng, accuracy: member.location.accuracy, at: Date.parse(member.location.at) }
+        : null;
       return finderReading({ me: myFix, friend, heading, uwb: uwb[member.userId] ?? null, nowMs: now });
     },
     [heading, myFix, now, uwb],

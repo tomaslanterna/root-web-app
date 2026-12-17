@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { BellRing, ChevronLeft, Compass, Crosshair, Smartphone } from "lucide-react";
+import { ArrowUp, BellRing, ChevronLeft, Compass, Crosshair, Smartphone } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Avatar } from "@/components/ui/Avatar";
@@ -213,10 +213,15 @@ function CrewView({
 }) {
   const sharing = members.filter((m) => m.location);
   const others = members.filter((m) => !m.location);
+  // Te mandó su token UWB sin que vos busques a nadie: tiene abierta la flecha hacia vos.
+  const searchingYou = finder.capabilities?.supported ? members.filter((m) => m.live && m.uwbToken) : [];
   return (
     <section className="mt-2 flex flex-col gap-6">
       {finder.locationPermission === "denied" && <LocationDenied />}
-      <FinderRadar me={finder.myFix} heading={finder.heading} members={sharing} onSelect={onSelect} />
+      {searchingYou.map((member) => (
+        <SearchingYouCard key={member.userId} finder={finder} member={member} onSelect={onSelect} />
+      ))}
+      <FinderRadar me={finder.myFix} heading={finder.heading} members={sharing} onSelect={onSelect} readingFor={finder.readingFor} />
       {finder.heading === null && finder.myFix && (
         <p className="m-0 -mt-3 flex items-center justify-center gap-1.5 text-[12px] text-ink-3">
           <Compass className="size-3.5" aria-hidden="true" /> Sin brújula: el norte queda arriba.
@@ -232,6 +237,38 @@ function CrewView({
       </ul>
       {members.length === 0 && <p className="m-0 text-center text-sm text-ink-2">Todavía no hay nadie más en la crew.</p>}
     </section>
+  );
+}
+
+/**
+ * Para el que es buscado: UWB necesita los dos teléfonos con root abierto y sin gente en el medio, así que también le
+ * decimos a él qué hacer (Mathi, dic 2026: "que les aparezca a los 2").
+ */
+function SearchingYouCard({
+  finder,
+  member,
+  onSelect,
+}: {
+  finder: CrewFinderView;
+  member: CrewFinderMember;
+  onSelect: (userId: string) => void;
+}) {
+  const reading = finder.readingFor(member);
+  const exact = reading.mode === "uwb" && reading.distance !== null;
+  return (
+    <div role="status" className="flex flex-col items-center gap-3 rounded-card border border-accent/40 bg-accent/10 p-4 text-center">
+      <div className="flex items-center gap-2.5">
+        <Avatar src={member.avatarUrl ?? undefined} fallback={initial(member)} name={displayName(member)} size="sm" />
+        <p className="m-0 font-display text-[19px] font-bold leading-tight text-accent">{displayName(member)} te está buscando</p>
+      </div>
+      <p className="m-0 flex items-center gap-2 text-[15px] font-semibold leading-snug text-ink">
+        <ArrowUp className="size-5 shrink-0 text-accent motion-safe:animate-[finder-lift_1.6s_ease-in-out_infinite]" aria-hidden="true" />
+        {exact ? `Está a ${formatDistance(reading.distance!)}. Levantá el teléfono por encima de la gente.` : "Dejá root abierto y levantá el teléfono por encima de la gente."}
+      </p>
+      <Button type="button" size="sm" onClick={() => onSelect(member.userId)}>
+        Buscarlo yo también
+      </Button>
+    </div>
   );
 }
 
@@ -344,6 +381,16 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
   const moveToConverge =
     reading.mode === "uwb" && reading.angle === null && diagnostics.cameraAssistance && !diagnostics.direction && !finder.cameraNeeded && !diagnostics.cameraDisabled;
 
+  // Cerca y todavía sin UWB: lo que más ayuda es levantar los dos teléfonos (la gente tapa la señal).
+  const liftUp =
+    !moveToConverge &&
+    reading.mode !== "uwb" &&
+    member.live &&
+    diagnostics.plugin &&
+    diagnostics.supported &&
+    !diagnostics.permissionDenied &&
+    (closeByGps || (reading.distance !== null && reading.distance <= EXACT_RANGE_METERS));
+
   let help: string | null = null;
   if (!member.live) help = `${displayName(member)} no tiene root abierto. Avisale para que abra esta pantalla.`;
   else if (closeByGps && reading.mode !== "uwb" && diagnostics.supported)
@@ -369,7 +416,20 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
       </div>
 
       {/* UWB conectado sin dirección todavía (iPhone 14+: la cámara tiene que converger): hasta que aparezca la flecha. */}
-      {moveToConverge ? (
+      {liftUp ? (
+        <div className="flex min-h-[240px] flex-col items-center justify-center gap-5 px-6" role="status">
+          <Smartphone
+            className="size-16 text-accent motion-safe:animate-[finder-lift_1.6s_ease-in-out_infinite]"
+            aria-hidden="true"
+          />
+          <p className="m-0 text-balance font-display text-[30px] font-bold uppercase leading-[1.05] text-accent">
+            Levantá el teléfono por encima de la gente
+          </p>
+          <p className="m-0 max-w-xs text-[15px] leading-snug text-ink">
+            {displayName(member)} también tiene que tener root abierto y levantarlo. Así se conectan y aparece la flecha.
+          </p>
+        </div>
+      ) : moveToConverge ? (
         <div className="flex min-h-[240px] flex-col items-center justify-center gap-5 px-6" role="status">
           <Smartphone
             className="size-16 text-accent motion-safe:animate-[finder-sway_1.8s_ease-in-out_infinite]"
@@ -377,6 +437,9 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
           />
           <p className="m-0 text-balance font-display text-[30px] font-bold uppercase leading-[1.05] text-accent">
             {hint && !/de lado a lado/.test(hint) ? hint : "Mové tu teléfono lentamente de lado a lado"}
+          </p>
+          <p className="m-0 max-w-xs text-[15px] leading-snug text-ink">
+            Si hay gente en el medio, probá también levantándolo por encima de las cabezas (los dos).
           </p>
         </div>
       ) : (
