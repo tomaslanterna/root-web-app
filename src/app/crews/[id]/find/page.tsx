@@ -381,7 +381,7 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
   const moveToConverge =
     reading.mode === "uwb" && reading.angle === null && diagnostics.cameraAssistance && !diagnostics.direction && !finder.cameraNeeded && !diagnostics.cameraDisabled;
 
-  // Cerca y todavía sin UWB: lo que más ayuda es levantar los dos teléfonos (la gente tapa la señal).
+  // Dentro del error del GPS y todavía sin UWB: lo que más ayuda es levantar los dos teléfonos (la gente tapa la señal).
   const liftUp =
     !moveToConverge &&
     reading.mode !== "uwb" &&
@@ -389,7 +389,8 @@ function TargetView({ finder, member }: { finder: CrewFinderView; member: CrewFi
     diagnostics.plugin &&
     diagnostics.supported &&
     !diagnostics.permissionDenied &&
-    (closeByGps || (reading.distance !== null && reading.distance <= EXACT_RANGE_METERS));
+    // Solo cuando el GPS ya no puede dar dirección: si todavía puede, se deja su flecha (dic 2026, tapaba la flecha).
+    closeByGps;
 
   let help: string | null = null;
   if (!member.live) help = `${displayName(member)} no tiene root abierto. Avisale para que abra esta pantalla.`;
