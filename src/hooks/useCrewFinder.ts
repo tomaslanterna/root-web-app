@@ -449,11 +449,13 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
             ? `invalidated (${e.reason})`
             : suspension
               ? `suspended (${suspension})`
-              : e.state === "running" && e.cameraAssistance === undefined
-                ? "retomada por iOS"
-                : e.cameraAssistance
-                  ? `${e.state} + cámara`
-                  : e.state;
+              : e.state === "running" && typeof e.resumeAttempt === "number"
+                ? `reintento ${e.resumeAttempt}`
+                : e.state === "running" && e.cameraAssistance === undefined
+                  ? "retomada por iOS"
+                  : e.cameraAssistance
+                    ? `${e.state} + cámara`
+                    : e.state;
         setUwbHistory((prev) => ({
           ...prev,
           [e.peerId]: [...(prev[e.peerId] ?? []), { state: label, at: Date.now() }].slice(-UWB_HISTORY),
@@ -776,6 +778,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         resets: uwbResets[member.userId] ?? 0,
         systemSuspended: !!systemSuspended[member.userId],
         waitingForIosMs: waitingForIos(member.userId, now) ? now - (suspendedAtRef.current.get(member.userId) ?? now) : undefined,
+        appSessions: tokensRef.current.size,
         history: (uwbHistory[member.userId] ?? []).map((h) => `${h.state} hace ${Math.max(0, Math.round((now - h.at) / 1000))} s`),
       };
     },
