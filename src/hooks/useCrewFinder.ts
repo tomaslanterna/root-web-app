@@ -291,6 +291,32 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     if (!active) return;
     let watchId: string | null = null;
     let disposed = false;
+    const accept = (position: { coords: { latitude: number; longitude: number; accuracy: number }; timestamp: number }) => {
+      const fix: MyFix = {
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        at: position.timestamp || Date.now(),
+      };
+      const prev = myFixRef.current;
+      // Una lectura más vieja o mucho peor que la que ya hay no la pisa (la rápida puede llegar después de la precisa).
+      if (prev && (fix.at < prev.at || (fix.accuracy > prev.accuracy * 2 && fix.at - prev.at < FIX_MAX_AGE_MS))) return;
+      myFixRef.current = fix;
+      setMyFix(fix);
+      // La primera ubicación sale en el momento, sin esperar al próximo envío (hasta 4 s).
+      if (!prev) pollRef.current?.();
+    };
+    // Arranque rápido: el GPS preciso puede tardar 10–20 s en dar la primera lectura (más con mucha gente o edificios
+    // alrededor). Mientras, la última ubicación que ya tiene el teléfono (wifi/antenas, hasta 2 min) ubica a la crew
+    // enseguida; el radar usa su precisión, así que no promete más de lo que sabe.
+    void Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 5000, maximumAge: 120_000 })
+      .then((position) => {
+        if (!disposed && position) {
+          setLocationPermission("granted");
+          accept(position);
+        }
+      })
+      .catch(() => undefined);
     void Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 20_000, maximumAge: 3000 }, (position, err) => {
       if (disposed) return;
       if (err || !position) {
@@ -298,14 +324,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         return;
       }
       setLocationPermission("granted");
-      const fix: MyFix = {
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
-        accuracy: position.coords.accuracy,
-        at: position.timestamp || Date.now(),
-      };
-      myFixRef.current = fix;
-      setMyFix(fix);
+      accept(position);
     })
       .then((id) => {
         if (disposed) void Geolocation.clearWatch({ id });
