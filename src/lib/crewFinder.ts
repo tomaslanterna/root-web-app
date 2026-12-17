@@ -299,6 +299,8 @@ export interface UwbDiagnostics {
   cameraPermission?: "granted" | "denied" | "prompt" | "unknown" | null;
   /** Veces que la sesión se rearmó sola por correr sin lecturas. */
   resets?: number;
+  /** Últimos eventos del plugin nativo, del más viejo al más nuevo ("suspended hace 4 s"). */
+  history?: string[];
 }
 
 /**

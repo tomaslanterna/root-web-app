@@ -490,6 +490,7 @@ function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiag
     const permission = d.cameraPermission === "granted" ? "permiso ok" : d.cameraPermission === "denied" ? "sin permiso" : d.cameraPermission === "prompt" ? "sin preguntar" : "permiso ?";
     rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "activa"} · ${permission}`]);
   }
+  if (d.history?.length) rows.push(["Eventos", d.history.join(" → ")]);
   if (d.resets) rows.push(["Rearmada sola", `${d.resets} ${d.resets === 1 ? "vez" : "veces"} (sin lecturas)`]);
   if (d.error) rows.push(["Error", d.error]);
   return (

@@ -64,6 +64,12 @@ const CAMERA_MAX_FAILURES = 2;
  * sesión y token nuevos (dic 2026: a menos de 1 m, "running" y "última lectura: nunca").
  */
 const UWB_STALL_MS = 15_000;
+/** "suspended" con la app abierta: iOS no la retoma sola (visto en un iPhone 15, dic 2026). Pasado esto se rearma. */
+const UWB_SUSPENDED_RESET_MS = 6_000;
+/** La cámara se suma recién cuando UWB ya dio distancia hace menos que esto: la sesión con cámara falla más. */
+const UWB_RANGED_RECENTLY_MS = 10_000;
+/** Cuántos eventos del plugin se guardan por amigo para el diagnóstico. */
+const UWB_HISTORY = 6;
 /** Si el plugin nativo no responde, no trabar el ciclo: se reintenta en el próximo pedido. */
 const NATIVE_CALL_TIMEOUT_MS = 5000;
 
@@ -216,6 +222,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   /** Cuándo se arrancó (o rearmó) la sesión de cada amigo, para detectar las que corren sin lecturas. */
   const startedAtRef = useRef<Map<string, number>>(new Map());
   const [uwbResets, setUwbResets] = useState<Record<string, number>>({});
+  /** Desde cuándo está "suspended" cada sesión (se borra al volver a correr). */
+  const suspendedAtRef = useRef<Map<string, number>>(new Map());
+  /** Últimos eventos del plugin por amigo, para el diagnóstico ("running", "suspended"…). */
+  const [uwbHistory, setUwbHistory] = useState<Record<string, { state: string; at: number }[]>>({});
 
   const { mutate: shareMutate } = useMutation(
     (input: Parameters<typeof crewFinderApi.share>[1]) => crewFinderApi.share(crewId, input),
@@ -402,6 +412,14 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       }),
       RootFinder.addListener("finderState", (e) => {
         setNativeStates((prev) => ({ ...prev, [e.peerId]: e.state }));
+        if (e.state === "suspended") {
+          if (!suspendedAtRef.current.has(e.peerId)) suspendedAtRef.current.set(e.peerId, Date.now());
+        } else suspendedAtRef.current.delete(e.peerId);
+        const label = e.state === "invalidated" && e.reason ? `invalidated (${e.reason})` : e.cameraAssistance ? `${e.state} + cámara` : e.state;
+        setUwbHistory((prev) => ({
+          ...prev,
+          [e.peerId]: [...(prev[e.peerId] ?? []), { state: label, at: Date.now() }].slice(-UWB_HISTORY),
+        }));
         if (e.state === "invalidated") {
           setNativeErrors((prev) => ({ ...prev, [e.peerId]: e.message || e.reason || "error" }));
           setPreparedPeers((prev) => ({ ...prev, [e.peerId]: false }));
@@ -485,7 +503,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       // "unknown": build sin el método de permiso; se intenta como antes.
       (cameraPermission === "granted" || cameraPermission === "unknown") &&
       peerId === targetId &&
-      !cameraDisabled[peerId],
+      !cameraDisabled[peerId] &&
+      // Primero sin cámara: recién cuando UWB ya midió la distancia se suma la cámara para la dirección. Antes se
+      // arrancaba con cámara y en un iPhone 15 la sesión quedaba "suspended" sin ninguna lectura (dic 2026).
+      Date.now() - (lastUwbAtRef.current.get(peerId) ?? 0) < UWB_RANGED_RECENTLY_MS,
     [cameraForDirection, cameraPermission, targetId, cameraDisabled],
   );
 
@@ -499,25 +520,28 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       for (const [peerId, key] of Array.from(startedRef.current.entries())) {
         const since = startedAtRef.current.get(peerId) ?? nowMs;
         const lastReading = lastUwbAtRef.current.get(peerId) ?? 0;
-        if (nowMs - since < UWB_STALL_MS || nowMs - lastReading < UWB_STALL_MS) continue;
+        const suspendedAt = suspendedAtRef.current.get(peerId);
+        const stalled = nowMs - since >= UWB_STALL_MS && nowMs - lastReading >= UWB_STALL_MS;
+        const stuckSuspended = suspendedAt !== undefined && nowMs - suspendedAt >= UWB_SUSPENDED_RESET_MS && !isDocumentHidden();
+        if (!stalled && !stuckSuspended) continue;
         const friend = next.members.find((m) => m.userId === peerId);
         if (!friend?.live || !friend.uwbToken) continue;
         startedAtRef.current.set(peerId, nowMs);
+        suspendedAtRef.current.delete(peerId);
         resetNow.add(peerId);
         setUwbResets((prev) => ({ ...prev, [peerId]: (prev[peerId] ?? 0) + 1 }));
         if (key.endsWith("|1")) {
           // Con cámara: se sigue sin ella (al menos la distancia exacta).
           cameraFailuresRef.current.set(peerId, CAMERA_MAX_FAILURES);
           setCameraDisabled((prev) => ({ ...prev, [peerId]: true }));
-          startedRef.current.delete(peerId);
-        } else {
-          // Sin cámara: sesión y token nuevos; el otro la rearma al recibir el token.
-          startedRef.current.delete(peerId);
-          tokensRef.current.delete(peerId);
-          setPreparedPeers((prev) => ({ ...prev, [peerId]: false }));
-          setStartedPeers((prev) => ({ ...prev, [peerId]: false }));
-          await RootFinder.stop({ peerId }).catch(() => undefined);
         }
+        // Siempre sesión y token nuevos: re-correr la misma sesión no la sacaba de "suspended". El otro la rearma al
+        // recibir el token nuevo.
+        startedRef.current.delete(peerId);
+        tokensRef.current.delete(peerId);
+        setPreparedPeers((prev) => ({ ...prev, [peerId]: false }));
+        setStartedPeers((prev) => ({ ...prev, [peerId]: false }));
+        await RootFinder.stop({ peerId }).catch(() => undefined);
       }
       // Con quién: el amigo que buscás y cualquiera que tenga la pantalla abierta y te haya mandado su token.
       const wanted = new Set(
@@ -694,9 +718,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         cameraDisabled: !!cameraDisabled[member.userId],
         cameraPermission,
         resets: uwbResets[member.userId] ?? 0,
+        history: (uwbHistory[member.userId] ?? []).map((h) => `${h.state} hace ${Math.max(0, Math.round((now - h.at) / 1000))} s`),
       };
     },
-    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets],
+    [capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory],
   );
 
   const ping = useCallback(
