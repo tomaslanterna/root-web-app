@@ -73,7 +73,11 @@ export function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: 
     }[d.nearby];
     rows.push(["Bluetooth directo", nearby]);
   }
-  if (typeof d.appSessions === "number") rows.push(["Sesiones UWB de root", `${d.appSessions} en este teléfono`]);
+  if (typeof d.appSessions === "number") {
+    rows.push(["Sesiones UWB de root", `${d.appSessions} en este teléfono${d.prewarmed ? " (con esta persona, anticipada)" : ""}`]);
+  }
+  // Dónde se va el tiempo al conectar: cada paso con los segundos desde que abriste Localizar.
+  if (d.connection) rows.push(["Conexión", d.connection]);
   if (d.history?.length) rows.push(["Eventos", d.history.join(" → ")]);
   if (d.waitingForIosMs !== undefined) {
     rows.push(["Esperando a iOS", `${Math.round(d.waitingForIosMs / 1000)} s de 120 (sin rearmarla, para ver si la retoma sola)`]);

@@ -378,6 +378,10 @@ export interface UwbDiagnostics {
    */
   nearby?: "token" | "seen" | "on" | "off";
   nearbyReason?: string | null;
+  /** Cómo fue la conexión con este amigo, con los tiempos de cada paso (`formatConnectionLog`). */
+  connection?: string | null;
+  /** La sesión está armada por la conexión anticipada (cerca y con root abierto), sin haber abierto Localizar. */
+  prewarmed?: boolean;
 }
 
 /** Un token que llegó por Bluetooth vale esto sin renovarse (el nativo lo reenvía cada 15 s mientras están cerca). */
@@ -442,13 +446,122 @@ export function shouldResetStalledUwb(input: {
   /** Distancia por GPS menos su error (m), si se sabe. */
   gpsMinDistance: number | null;
   rangeM?: number;
+  /**
+   * Desde cuándo valen los tokens de este par (se armó la sesión o llegó un token nuevo del otro). Si midió alguna vez
+   * desde entonces, los tokens andan: volver a correr la sesión (por ejemplo para sumar la cámara) no es motivo para
+   * rearmarla con tokens nuevos, que obliga a repetir todo el intercambio.
+   */
+  pairBornAt?: number;
 }): boolean {
-  const { startedAt, lastReadingAt, nowMs, stallMs, gpsMinDistance, rangeM = 30 } = input;
+  const { startedAt, lastReadingAt, nowMs, stallMs, gpsMinDistance, rangeM = 30, pairBornAt } = input;
   if (nowMs - startedAt < stallMs) return false;
   // 0: nunca midió.
   if (lastReadingAt > 0 && lastReadingAt >= startedAt) return false;
+  if (lastReadingAt > 0 && pairBornAt !== undefined && lastReadingAt >= pairBornAt) return false;
   if (gpsMinDistance !== null && gpsMinDistance > rangeM) return false;
   return true;
+}
+
+/**
+ * Con la cámara sumada a una sesión que ya medía, sin ninguna lectura en este tiempo: la cámara (ARKit) la frenó. Se
+ * vuelve a correr la misma sesión sin cámara, con los mismos tokens, en vez de rearmar todo (eso eran 15 s más el
+ * intercambio de tokens de nuevo).
+ */
+export const UWB_CAMERA_STALL_MS = 8_000;
+
+export function cameraStalled(input: {
+  camera: boolean;
+  startedAt: number;
+  lastReadingAt: number;
+  pairBornAt: number | undefined;
+  nowMs: number;
+}): boolean {
+  const { camera, startedAt, lastReadingAt, pairBornAt, nowMs } = input;
+  if (!camera || pairBornAt === undefined || lastReadingAt <= 0) return false;
+  // Los tokens anduvieron (midió con este par) pero no desde que se volvió a correr con la cámara.
+  return lastReadingAt >= pairBornAt && lastReadingAt < startedAt && nowMs - startedAt >= UWB_CAMERA_STALL_MS;
+}
+
+/**
+ * Cuántas sesiones UWB arma root a la vez. iOS tiene un tope que cambia según el modelo y en el iPhone 11 es 2 (más
+ * allá, `activeSessionsLimitExceeded`; foros de Apple, thread 692392). Con más, la sesión hacia quien buscás puede no
+ * arrancar.
+ */
+export const UWB_MAX_SESSIONS = 2;
+/** Conexión anticipada: con quien tiene root abierto a esta distancia o menos (GPS menos su error) ya se arma UWB. */
+export const UWB_PREWARM_NEAR_M = 60;
+/** Y se mantiene hasta acá, para no armar y desarmar sesiones con alguien que anda justo en el borde. */
+export const UWB_PREWARM_KEEP_M = 90;
+
+export interface UwbPeerCandidate {
+  userId: string;
+  /** Pantalla abierta (o al alcance del Bluetooth, o teléfono bloqueado: ver `lockedOnly`). */
+  live: boolean;
+  lockedOnly?: boolean;
+  /** Token que esta persona generó para vos (la sesión del otro lado ya existe). */
+  uwbToken: string | null;
+  /** Te está buscando (backends viejos no lo mandan: undefined). */
+  searchingYou?: boolean;
+  /** Distancia por GPS menos su error (m); null si alguno de los dos no tiene ubicación. */
+  gpsMinDistance: number | null;
+}
+
+/**
+ * Con quién arma sesiones UWB este teléfono, en orden y con tope (`UWB_MAX_SESSIONS`):
+ * 1. A quien buscás (Localizar abierto).
+ * 2. Quien te está buscando.
+ * 3. Quien te mandó su token sin que el backend diga si te busca (backend viejo): puede que sí.
+ * 4. Conexión anticipada: quien tiene root abierto y está cerca por GPS (o no se sabe): primero las que ya están
+ *    armadas, después del más cerca al más lejos.
+ *    Así, al abrir Localizar, UWB ya está midiendo y no hay que esperar el intercambio de tokens (Mathi, 18/12: "le
+ *    cuesta tanto agarrar señal" en una casa, sin paredes). Nunca hacia un teléfono bloqueado (su batería).
+ * Dentro de 2, 3 y 4, el más cercano antes; sin GPS, al final.
+ */
+export function pickUwbPeers(input: {
+  members: UwbPeerCandidate[];
+  targetId: string | null;
+  /** Los que ya tienen sesión armada (para la histéresis de la conexión anticipada). */
+  current: ReadonlySet<string>;
+  max?: number;
+}): string[] {
+  const { members, targetId, current, max = UWB_MAX_SESSIONS } = input;
+  const byDistance = (a: UwbPeerCandidate, b: UwbPeerCandidate) =>
+    (a.gpsMinDistance ?? Number.POSITIVE_INFINITY) - (b.gpsMinDistance ?? Number.POSITIVE_INFINITY);
+  const picked: string[] = [];
+  const add = (list: UwbPeerCandidate[]) => {
+    for (const m of list) if (picked.length < max && !picked.includes(m.userId)) picked.push(m.userId);
+  };
+  const live = members.filter((m) => m.live);
+  add(live.filter((m) => m.userId === targetId));
+  add(live.filter((m) => m.uwbToken && m.searchingYou === true).sort(byDistance));
+  add(live.filter((m) => m.uwbToken && m.searchingYou === undefined).sort(byDistance));
+  // Las que ya están armadas van primero: con tres o más cerca, el ruido del GPS cambiaría el orden en cada pedido y
+  // se armarían y desarmarían sesiones (cada vez con tokens nuevos) sin parar.
+  add(
+    live
+      .filter((m) => !m.lockedOnly)
+      .filter((m) => {
+        if (m.gpsMinDistance === null) return true;
+        return m.gpsMinDistance <= (current.has(m.userId) ? UWB_PREWARM_KEEP_M : UWB_PREWARM_NEAR_M);
+      })
+      .sort((a, b) => Number(current.has(b.userId)) - Number(current.has(a.userId)) || byDistance(a, b)),
+  );
+  return picked;
+}
+
+/** Un paso de la conexión UWB con alguien, para el diagnóstico ("su token +3,8 s"). */
+export interface ConnectionEvent {
+  label: string;
+  at: number;
+}
+
+/** "abriste Localizar → tu token +0,1 s → su token +3,8 s → distancia +5,2 s": tiempos desde el primer paso. */
+export function formatConnectionLog(events: ConnectionEvent[]): string | null {
+  if (!events.length) return null;
+  const start = events[0].at;
+  return events
+    .map((e, i) => (i === 0 ? e.label : `${e.label} +${((e.at - start) / 1000).toFixed(1).replace(".", ",")} s`))
+    .join(" → ");
 }
 
 /**
