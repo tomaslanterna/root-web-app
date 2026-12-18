@@ -556,7 +556,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
                   <p className="m-0 text-[13px] text-ink-3">Horarios sujetos a confirmación de la organización.</p>
                 </div>
               )}
-              {event.rrpps && event.rrpps.length > 0 && <EventRRPPsSection rrpps={event.rrpps} />}
+              {event.rrpps && event.rrpps.length > 0 && <EventRRPPsSection rrpps={event.rrpps} ticketUrl={event.ticketUrl} />}
               <div className="flex flex-col gap-2">
                 <h3 className="m-0 text-[17px] font-semibold">Concepto</h3>
                 <p className="m-0 whitespace-pre-line text-base leading-relaxed text-ink-2">
