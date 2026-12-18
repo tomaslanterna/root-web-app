@@ -353,24 +353,27 @@ function CrewView({ finder, entries, crewId, permissions, selectedId, onSelect, 
   const geometry = useSheetGeometry(statusRef, topRef, !desktop);
   const me = finder.myFix;
   const denied = finder.locationPermission === "denied";
-  const searching = entries.filter((e) => e.kind === "searching");
   const sharingCount = entries.filter((e) => e.member.sharing).length;
   const anyLocated = entries.some((e) => e.reading.distance !== null);
   const legend = radarLegend(entries, me);
   const noCompass = !!me && finder.heading === null;
 
+  // Sin "Actualizado hace N s" arriba (Mathi, 18/12): solo se avisa cuando no hay respuesta en 3 consultas seguidas.
+  const offline = finder.lastSyncAt !== null && finder.now - finder.lastSyncAt > 3 * FINDER_POLL_MS;
   // Estado del radar en una barra abajo, arriba de la lista (Mathi, 18/12: antes iba en el medio del radar).
   const status: { text: string; busy: boolean } | null = denied
     ? null
     : !me
       ? { text: "Buscando tu ubicación… Bajo techo puede tardar un poco.", busy: true }
-      : empty
-        ? { text: "Solo estás vos", busy: false }
-        : sharingCount === 0
-          ? { text: "Nadie más está compartiendo ahora", busy: false }
-          : !anyLocated
-            ? { text: "Buscando a tu crew…", busy: true }
-            : null;
+      : offline
+        ? { text: "Sin conexión, reintentando…", busy: true }
+        : empty
+          ? { text: "Solo estás vos", busy: false }
+          : sharingCount === 0
+            ? { text: "Nadie más está compartiendo ahora", busy: false }
+            : !anyLocated
+              ? { text: "Buscando a tu crew…", busy: true }
+              : null;
   const hint = denied
     ? "Igual podés avisarles que los estás buscando."
     : !me
@@ -393,18 +396,7 @@ function CrewView({ finder, entries, crewId, permissions, selectedId, onSelect, 
             Compartiendo
             <ChevronDown className="size-3.5 text-ink-2" strokeWidth={2.4} aria-hidden="true" />
           </button>
-          {me && finder.lastSyncAt !== null && (
-            <p className="m-0 text-right text-[12px] tabular-nums text-ink-3" aria-live="off">
-              {finder.now - finder.lastSyncAt > 3 * FINDER_POLL_MS
-                ? "Sin conexión, reintentando…"
-                : `Actualizado hace ${Math.max(0, Math.round((finder.now - finder.lastSyncAt) / 1000))} s`}
-            </p>
-          )}
         </div>
-
-        {searching.map((entry) => (
-          <SearchingYouCard key={entry.member.userId} entry={entry} onSelect={onSelect} />
-        ))}
 
         <div className="relative mt-2">
           <FinderRadar
@@ -416,7 +408,7 @@ function CrewView({ finder, entries, crewId, permissions, selectedId, onSelect, 
             onSelect={onSelect}
             selectedId={selectedId}
             dimmed={denied}
-            className={searching.length > 0 ? "max-w-[min(270px,30dvh)]" : "max-w-[min(360px,43dvh)]"}
+            className="max-w-[min(360px,43dvh)]"
           />
           {denied && <LocationDeniedCard finder={finder} permissions={permissions} />}
         </div>
@@ -468,40 +460,6 @@ function CrewView({ finder, entries, crewId, permissions, selectedId, onSelect, 
         />
       )}
     </section>
-  );
-}
-
-/**
- * "X te está buscando", compacto: no hace falta hacer nada (con esta pantalla abierta el teléfono ya le responde por
- * UWB) y "Ver dónde está" abre su ficha, que de cerca ya tiene "Localizar" primero (Mathi, 18/12).
- */
-function SearchingYouCard({ entry, onSelect }: { entry: FinderEntry; onSelect: (userId: string) => void }) {
-  const exact = entry.reading.mode === "uwb" && entry.distance;
-  return (
-    <div role="status" className="mt-2 flex flex-col gap-2 rounded-card bg-accent/[0.08] py-3.5 pl-4 pr-3.5 shadow-[inset_0_0_0_1px_rgba(212,255,0,0.35)]">
-      <div className="flex items-center gap-3">
-        <span className="relative size-10 shrink-0">
-          <span aria-hidden="true" className="absolute -inset-1 rounded-full border-2 border-accent motion-safe:animate-[finder-ping_1.6s_cubic-bezier(.2,.6,.3,1)_infinite]" />
-          <span aria-hidden="true" className="absolute inset-0 rounded-full shadow-[0_0_0_2px_#D4FF00]">
-            <Avatar
-              src={entry.member.avatarUrl ?? undefined}
-              fallback={entry.name.charAt(0).toUpperCase()}
-              className="size-full border-0 bg-[#2A2E35] text-[16px]"
-            />
-          </span>
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[16px] font-bold leading-tight">{entry.short} te está buscando</span>
-          {exact && <span className="text-[14px] font-semibold text-accent">Está a {entry.distance!.text}</span>}
-        </span>
-        <Button variant="secondary" size="sm" className="shrink-0 border-0" onClick={() => onSelect(entry.member.userId)}>
-          Ver dónde está
-        </Button>
-      </div>
-      <p className="m-0 text-[13px] leading-[1.45] text-[#C9CDD3]">
-        No tenés que tocar nada: con esta pantalla abierta tu teléfono ya le responde. Si hay gente en el medio, levantalo.
-      </p>
-    </div>
   );
 }
 
