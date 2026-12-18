@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -25,6 +25,7 @@ import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
 import { scrollScreenToTop } from "@/lib/scrollToTop";
+import { paintNavTints } from "@/lib/navTint";
 import { useSlidingPill } from "@/hooks/useSlidingPill";
 import { useTabDrag } from "@/hooks/useTabDrag";
 import "./root-nav.css";
@@ -198,6 +199,15 @@ export function BottomNav() {
     onReselect: () => backToTop(),
   });
 
+  // Lente de la píldora (root-nav.css): al empezar a viajar o a arrastrar, cada ícono se tiñe con el color que hay
+  // detrás de su pestaña. Se mide una vez por viaje, antes de pintar el primer cuadro.
+  const navRef = useRef<HTMLElement>(null);
+  const isDragging = drag !== null;
+  const tabCount = visibleMobileItems.length;
+  useLayoutEffect(() => {
+    if ((isPillTraveling || isDragging) && navRef.current) paintNavTints(navRef.current, tabCount);
+  }, [isPillTraveling, isDragging, tabCount]);
+
   // Si la ruta cambia con el gesto a medio hacer (o el navegador nunca avisó que se soltó), la lupa no queda colgada.
   useEffect(() => {
     cancelDrag();
@@ -315,6 +325,7 @@ export function BottomNav() {
       {/* 2. Barra inferior mobile: cápsula de vidrio (root-nav.css). Iconos de línea; la activa va rellena, en lima y
           con la píldora de selección detrás. */}
       <nav
+        ref={navRef}
         aria-label="Navegación principal"
         inert={hideOnMobile}
         aria-hidden={hideOnMobile || undefined}
@@ -337,6 +348,28 @@ export function BottomNav() {
         {...dragHandlers}
       >
         <div className="root-nav__pill" aria-hidden="true" />
+        {/* Lente: copia de la fila de íconos que se ve a través de la píldora mientras viaja o se arrastra. */}
+        <div className="root-nav__lens" aria-hidden="true">
+          <div className="root-nav__lens-glass">
+            <div className="root-nav__lens-row">
+              {visibleMobileItems.map((item, index) => {
+                const isActive = index === activeMobileIndex;
+                const isHighlighted = drag ? index === drag.index : pendingIndex !== null ? index === pendingIndex : isActive;
+                const Glyph = isHighlighted ? item.IconFill : item.Icon;
+                return (
+                  <span
+                    key={item.label}
+                    className="root-nav__item"
+                    style={{ "--tint": `var(--tint-${index}, #fff)` } as CSSProperties}
+                  >
+                    <Glyph aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+        </div>
         {visibleMobileItems.map((item, index) => {
           const isActive = index === activeMobileIndex;
           // Mientras se arrastra, se marca la pestaña que quedaría elegida al soltar.

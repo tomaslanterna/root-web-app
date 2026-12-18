@@ -24,8 +24,8 @@
   --root-solid-bg: #141419;
 
   /* Píldora de selección: más oscura que el vidrio (como la tab bar de WhatsApp). Mathi (2026-12-18): quieta, más
-     oscura todavía; al cambiar de pestaña se vuelve vidrio transparente con haces de colores (data-traveling). */
-  --root-pill-bg: rgba(0, 0, 0, 0.5);
+     oscura todavía; al cambiar de pestaña se vuelve vidrio translúcido y los íconos se ven a través teñidos del color de atrás (data-traveling, .root-nav__lens). */
+  --root-pill-bg: rgba(0, 0, 0, 0.6);
   --root-pill-edges: inset 0 0.5px 0 rgba(255, 255, 255, 0.1),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.05);
   --root-pill-solid-bg: #2a2b31;
@@ -36,17 +36,18 @@
   --root-glyph-cutout: #0e0e12; /* detalles internos de los íconos rellenos */
   --root-label-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 6px rgba(0, 0, 0, 0.25);
   --root-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
-  --root-label-size: 11px;
-  --root-label-line: 13px;
+  --root-label-size: 10px;
+  --root-label-line: 12px;
 
   /* Forma */
-  --root-nav-h: 68px;
+  /* Mathi (2026-12-18): 2/3 del alto del diseño original (68 px → 46 px), con íconos y etiquetas un poco más chicos. */
+  --root-nav-h: 46px;
   --root-nav-inset: 14px;
   --root-nav-pad: 6px;
   --root-radius-pill: 999px;
   --root-pill-inset-x: 3.75px; /* píldora = slot - 7,5 px (80 px en 390 pt) */
-  --root-pill-inset-y: 6px; /* 56 px de alto */
-  --root-icon-size: 24px;
+  --root-pill-inset-y: 3px; /* 40 px de alto */
+  --root-icon-size: 21px;
 
   /* Movimiento */
   --root-spring: linear(0, 0.063 2.4%, 0.239 5.2%, 0.481 8.5%, 0.71 12%, 0.894 16%, 1.01 20.5%, 1.064 25%, 1.075 29.5%, 1.058 35%, 1.024 42%, 0.998 50%, 0.991 58%, 0.997 70%, 1);
@@ -90,7 +91,7 @@
   pointer-events: none;
 }
 
-/* Root: como Instagram, al scrollear hacia abajo la barra se achica: 56px de alto, centrada, con slots de 58px y solo
+/* Root: como Instagram, al scrollear hacia abajo la barra se achica: 38px de alto, centrada, con slots de 58px y solo
    los íconos; al subir (o volver arriba) recupera el tamaño del diseño. La píldora acompaña porque mide en %. */
 .root-nav {
   --root-nav-compact-w: calc(4 * 58px + 2 * var(--root-nav-pad));
@@ -101,14 +102,14 @@
 .root-nav[data-compact] {
   left: calc(50% - var(--root-nav-compact-w) / 2);
   right: calc(50% - var(--root-nav-compact-w) / 2);
-  height: 56px;
+  height: 38px;
 }
 .root-nav__item span {
   max-height: var(--root-label-line);
   transition: opacity 240ms ease, max-height 420ms ease-out;
 }
 .root-nav[data-compact] .root-nav__item {
-  height: 44px;
+  height: 32px;
   gap: 0;
 }
 .root-nav[data-compact] .root-nav__item span {
@@ -117,7 +118,7 @@
   overflow: hidden;
 }
 .root-nav[data-compact] .root-nav__pill::before {
-  inset: 6px 3px;
+  inset: 3px 3px;
 }
 
 /* Root: en desktop navega la cápsula de arriba. */
@@ -178,12 +179,12 @@
   z-index: 2;
   flex: 1 1 0;
   min-width: 44px;
-  height: 56px;
+  height: 40px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 1px;
   border: 0;
   padding: 0;
   background: none;
@@ -240,6 +241,9 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), var(--root-glass-shadow);
+  }
+  .root-nav__lens {
+    display: none;
   }
   .root-nav__rim {
     display: none;
@@ -510,7 +514,7 @@
    pestaña activa, agarra la píldora (useTabDrag):
    - la barra entera se agranda un poco;
    - la píldora oscura se vuelve una lupa de vidrio claro, más grande que la barra (sobresale arriba y abajo), con el
-     borde brillante y un reflejo de color en los costados;
+     borde brillante y neutro (sin colores, Mathi 2026-12-18);
    - la lupa es un solo elemento que sigue al dedo sin transición (useTabDrag escribe --drag-x una vez por cuadro);
    - la pestaña que queda debajo de la lupa se ve aumentada y en lima;
    - al soltar, en ~150 ms (como WhatsApp) la lupa vuelve a la pestaña elegida, se achica y se oscurece, y la barra
@@ -524,8 +528,6 @@
   --root-lens-edges: inset 0 1px 1px rgba(255, 255, 255, 0.5),
     inset 0 -1px 1px rgba(255, 255, 255, 0.14),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.28),
-    inset 3px 0 3px -2px rgba(255, 110, 150, 0.45),
-    inset -3px 0 3px -2px rgba(90, 200, 255, 0.45),
     0 6px 20px rgba(0, 0, 0, 0.35);
 }
 .root-nav[data-dragging] {
@@ -560,53 +562,106 @@
   inset: -4px -2px;
 }
 
-/* Cambio de pestaña (Mathi, 2026-12-18, como WhatsApp): mientras viaja, la píldora oscura se vuelve una lente
-   transparente con haces de colores en el borde y reflejos que la cruzan; al llegar vuelve a oscurecerse. Lo mismo
-   mientras se arrastra con el dedo. Solo se animan opacity y filter de una capa chica (no cuesta en iOS). */
+/* Cambio de pestaña y arrastre (Mathi, 2026-12-18, como WhatsApp; GIF aprobado en tabbar/ de los archivos del proyecto):
+   quieta, la píldora es casi negra; mientras viaja o se arrastra se vuelve vidrio claro y translúcido, sin borde de
+   colores. Lo que queda debajo se ve a través de una lente (`.root-nav__lens`): los íconos apenas aumentados y teñidos
+   con el color que hay detrás de cada pestaña (--tint-0…3, los mide BottomNav con src/lib/navTint.ts: rosa sobre un
+   afiche rosa, verde sobre uno verde). Al llegar la lente se desvanece y queda el lima de root. */
 .root-nav[data-traveling]:not([data-dragging]) .root-nav__pill::before {
   inset: calc(var(--root-pill-inset-y) - 3px) calc(var(--root-pill-inset-x) - 2px);
   background: var(--root-lens-bg);
   box-shadow: var(--root-lens-edges);
 }
-.root-nav[data-traveling] .root-nav__pill::before,
-.root-nav[data-dragging] .root-nav__pill::before {
-  background-image: linear-gradient(112deg, transparent 18%, rgba(255, 255, 255, 0.2) 30%, transparent 40%,
-      rgba(110, 210, 255, 0.28) 54%, transparent 64%, rgba(255, 120, 200, 0.24) 76%, transparent 88%);
-}
-.root-nav__pill::after {
-  content: "";
+
+/* La lente se mueve exactamente como la píldora (mismo translate, escala y transiciones), pero va por encima de los
+   íconos. Adentro, una copia de la fila de íconos se corre al revés, así cada ícono queda sobre el suyo. */
+.root-nav__lens {
+  --lens-iy: var(--root-pill-inset-y);
+  --lens-ix: var(--root-pill-inset-x);
   position: absolute;
-  inset: var(--root-pill-inset-y) var(--root-pill-inset-x);
-  padding: 1.5px;
-  border-radius: var(--root-radius-pill);
-  background: conic-gradient(from 210deg, rgba(255, 95, 150, 0.85), rgba(255, 196, 90, 0.75),
-      rgba(130, 255, 170, 0.7), rgba(80, 195, 255, 0.85), rgba(175, 125, 255, 0.8), rgba(255, 95, 150, 0.85));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  opacity: 0;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: var(--root-nav-pad);
+  width: calc((100% - 2 * var(--root-nav-pad)) / 4);
   pointer-events: none;
-  transition: opacity 260ms ease-out, inset 160ms ease-out;
+  translate: calc(var(--i, 0) * 100%) 0;
+  transition: translate var(--root-dur-pill) var(--root-spring),
+    scale var(--root-dur-squash) var(--root-squash);
 }
-.root-nav[data-traveling] .root-nav__pill::after,
-.root-nav[data-dragging] .root-nav__pill::after {
+.root-nav[data-compact] .root-nav__lens {
+  --lens-iy: 3px;
+  --lens-ix: 3px;
+}
+.root-nav[data-traveling]:not([data-dragging]) .root-nav__lens {
+  --lens-iy: calc(var(--root-pill-inset-y) - 3px);
+  --lens-ix: calc(var(--root-pill-inset-x) - 2px);
+}
+.root-nav[data-dragging] .root-nav__lens {
+  --lens-iy: -5px;
+  --lens-ix: -4px;
+}
+.root-nav[data-compact][data-dragging] .root-nav__lens {
+  --lens-iy: -4px;
+  --lens-ix: -2px;
+}
+.root-nav[data-moving] .root-nav__lens {
+  scale: 1.14 0.92;
+  transition: translate var(--root-dur-pill) var(--root-spring),
+    scale var(--root-dur-stretch) ease-out;
+}
+.root-nav[data-choosing]:not([data-dragging]) .root-nav__lens {
+  transition: translate 180ms cubic-bezier(0.2, 0.9, 0.3, 1), scale 160ms ease-out;
+}
+.root-nav[data-dragging] .root-nav__lens {
+  translate: var(--drag-x) 0;
+  scale: 1;
+  transition: none;
+  will-change: translate;
+}
+.root-nav__lens-glass {
+  position: absolute;
+  inset: var(--lens-iy) var(--lens-ix);
+  border-radius: var(--root-radius-pill);
+  overflow: hidden;
+  opacity: 0;
+  /* Desenfoca los íconos de verdad que quedan debajo: se ven como un resplandor y encima la copia nítida. */
+  -webkit-backdrop-filter: blur(5px) saturate(160%);
+  backdrop-filter: blur(5px) saturate(160%);
+  transition: opacity 150ms ease-out;
+}
+.root-nav[data-traveling] .root-nav__lens-glass,
+.root-nav[data-dragging] .root-nav__lens-glass {
   opacity: 1;
-  transition: opacity 90ms ease-out, inset 160ms ease-out;
-  animation: root-pill-beams 700ms linear infinite;
+  transition: opacity 90ms ease-out;
 }
-.root-nav[data-traveling]:not([data-dragging]) .root-nav__pill::after {
-  inset: calc(var(--root-pill-inset-y) - 3px) calc(var(--root-pill-inset-x) - 2px);
+.root-nav__lens-row {
+  position: absolute;
+  top: calc(-1 * var(--lens-iy));
+  left: calc(-1 * var(--lens-ix));
+  width: calc((100% + 2 * var(--lens-ix)) * 4);
+  height: calc(100% + 2 * var(--lens-iy));
+  display: flex;
+  align-items: center;
+  translate: calc(var(--i, 0) * -25%) 0;
+  transition: translate var(--root-dur-pill) var(--root-spring);
 }
-.root-nav[data-dragging] .root-nav__pill::after {
-  inset: -5px -4px;
+.root-nav[data-choosing]:not([data-dragging]) .root-nav__lens-row {
+  transition: translate 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
-.root-nav[data-compact][data-dragging] .root-nav__pill::after {
-  inset: -4px -2px;
+.root-nav[data-dragging] .root-nav__lens-row {
+  translate: calc(-1 * var(--drag-x)) 0;
+  transition: none;
 }
-@keyframes root-pill-beams {
-  to {
-    filter: hue-rotate(360deg);
-  }
+.root-nav__lens .root-nav__item {
+  /* Translúcido del color de atrás: el tinte mezclado con blanco, con un resplandor del mismo color. */
+  color: color-mix(in srgb, var(--tint, #fff) 78%, #fff);
+  text-shadow: none;
+  scale: 1.06;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tint, #fff) 75%, transparent));
+}
+.root-nav[data-idle] .root-nav__lens {
+  opacity: 0;
 }
 .root-nav__item svg,
 .root-nav__item span {
@@ -626,8 +681,14 @@
   .root-nav[data-dragging] {
     scale: 1;
   }
-  .root-nav__pill::after {
-    animation: none !important;
+  .root-nav[data-dragging] .root-nav__lens,
+  .root-nav[data-moving] .root-nav__lens {
+    scale: 1;
+    transition: none;
+  }
+  .root-nav__lens,
+  .root-nav__lens-row {
+    transition: none;
   }
   .root-nav[data-dragging],
   .root-nav:not([data-dragging]),
