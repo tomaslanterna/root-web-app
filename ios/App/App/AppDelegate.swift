@@ -64,6 +64,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
     }
 
+    /// "X te está buscando" (`crew.finder_ping`) llega con `content-available`: iOS despierta la app unos segundos en
+    /// segundo plano (si no se cerró a mano) y el nativo recibe el token UWB de quien busca (`RootFinderBackground`).
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard (userInfo["type"] as? String) == "crew.finder_ping" else {
+            completionHandler(.noData)
+            return
+        }
+        RootFinderBackground.shared.wake { completionHandler(.newData) }
+    }
+
     /// iOS despierta la app cuando termina la subida en segundo plano de una llegada guardada sin conexión.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {

@@ -18,6 +18,7 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		9582B6852FE994000072D4E8 /* RootNativeSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6842FE994000072D4E8 /* RootNativeSession.swift */; };
 		9582B6872FE994000072D4E8 /* RootFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6862FE994000072D4E8 /* RootFinder.swift */; };
+		9582B6892FE994000072D4E8 /* RootFinderBackground.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6882FE994000072D4E8 /* RootFinderBackground.swift */; };
 		A10000010000000000000001 /* RootLiveEventAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000100000000000000001 /* RootLiveEventAttributes.swift */; };
 		A10000020000000000000001 /* RootLiveEventAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000100000000000000001 /* RootLiveEventAttributes.swift */; };
 		A10000030000000000000001 /* RootLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000110000000000000001 /* RootLiveActivityWidget.swift */; };
@@ -64,6 +65,7 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		9582B6842FE994000072D4E8 /* RootNativeSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootNativeSession.swift; sourceTree = "<group>"; };
 		9582B6862FE994000072D4E8 /* RootFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootFinder.swift; sourceTree = "<group>"; };
+		9582B6882FE994000072D4E8 /* RootFinderBackground.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootFinderBackground.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		A10000100000000000000001 /* RootLiveEventAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootLiveEventAttributes.swift; sourceTree = "<group>"; };
 		A10000110000000000000001 /* RootLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootLiveActivityWidget.swift; sourceTree = "<group>"; };
@@ -123,6 +125,7 @@
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				9582B6842FE994000072D4E8 /* RootNativeSession.swift */,
 				9582B6862FE994000072D4E8 /* RootFinder.swift */,
+				9582B6882FE994000072D4E8 /* RootFinderBackground.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -264,6 +267,7 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				9582B6852FE994000072D4E8 /* RootNativeSession.swift in Sources */,
 				9582B6872FE994000072D4E8 /* RootFinder.swift in Sources */,
+				9582B6892FE994000072D4E8 /* RootFinderBackground.swift in Sources */,
 				A10000010000000000000001 /* RootLiveEventAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

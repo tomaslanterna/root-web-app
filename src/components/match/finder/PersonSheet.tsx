@@ -50,7 +50,7 @@ export function PersonSheet({ open, finder, member, name, crewId, onClose, onLoc
         : formatLocateDistance(reading.distance, reading.mode !== "uwb")
       : null;
   const ago = member?.location ? formatAgo(Date.parse(member.location.at), finder.now) : null;
-  const status = [distance, member?.live ? "con root abierto" : ago].filter(Boolean).join(" · ") || "Sin ubicación todavía";
+  const status = [distance, member?.lockedOnly ? "con el teléfono bloqueado" : member?.live ? "con root abierto" : ago].filter(Boolean).join(" · ") || "Sin ubicación todavía";
   const sent = member ? finder.pingedRecently(member.userId) : false;
   const location = member?.location ?? null;
 

@@ -16,6 +16,11 @@ public struct RootLiveEventAttributes: ActivityAttributes {
         /// true mientras se leen los pasos después de tocar el flyer (`RootRefreshStepsIntent`): muestra las flechas
         /// sobre el flyer. Opcional para que se puedan leer los estados que guardó un build anterior.
         public var refreshing: Bool?
+        /// "Buscar a la crew" con el teléfono bloqueado: "Mathi te está buscando · 8 m". Lo pone el nativo
+        /// (`RootFinderBackground`), no la página. Opcional por los estados guardados de builds anteriores.
+        public var crewLine: String?
+        /// Adónde va el toque mientras se muestra `crewLine` (deep link, ej. "root://crews/<id>/find?u=<userId>").
+        public var crewLink: String?
 
         public init(
             mode: String,
@@ -25,7 +30,9 @@ public struct RootLiveEventAttributes: ActivityAttributes {
             footerLabel: String,
             eventStartEpochMs: Double,
             thumbnailBase64: String? = nil,
-            refreshing: Bool? = nil
+            refreshing: Bool? = nil,
+            crewLine: String? = nil,
+            crewLink: String? = nil
         ) {
             self.mode = mode
             self.headerTitle = headerTitle
@@ -35,6 +42,8 @@ public struct RootLiveEventAttributes: ActivityAttributes {
             self.eventStartEpochMs = eventStartEpochMs
             self.thumbnailBase64 = thumbnailBase64
             self.refreshing = refreshing
+            self.crewLine = crewLine
+            self.crewLink = crewLink
         }
     }
 

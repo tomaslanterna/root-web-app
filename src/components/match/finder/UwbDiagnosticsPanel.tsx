@@ -1,6 +1,12 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { UwbDiagnostics } from "@/lib/crewFinder";
+import {
+  getFinderBackgroundDiagnostics,
+  resetFinderBackgroundDiagnostics,
+  type FinderBackgroundDiagnostics,
+} from "@/lib/rootFinder";
 
 /**
  * Para las pruebas: en qué paso está la conexión UWB con este amigo. Oculto: aparece tocando 5 veces el nombre arriba
@@ -86,6 +92,76 @@ export function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: 
           </div>
         ))}
       </dl>
+      <BackgroundRows />
     </details>
+  );
+}
+
+function ago(at: number | undefined, nowMs: number): string {
+  if (!at) return "nunca";
+  const s = Math.max(0, Math.round((nowMs - at) / 1000));
+  return s < 120 ? `hace ${s} s` : `hace ${Math.round(s / 60)} min`;
+}
+
+/** Qué hizo este teléfono con la pantalla bloqueada (prueba de TestFlight). Solo en builds con el método. */
+function BackgroundRows() {
+  const [bg, setBg] = useState<FinderBackgroundDiagnostics | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      void getFinderBackgroundDiagnostics().then((next) => {
+        if (!alive) return;
+        setBg(next);
+        setNowMs(Date.now());
+      });
+    load();
+    const id = setInterval(load, 3000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, []);
+  if (!bg) return null;
+  const rows: [string, string][] = [
+    [
+      "Live Activity al bloquear",
+      bg.liveActivityAtBackground === undefined ? "todavía no se bloqueó" : bg.liveActivityAtBackground ? "sí" : "no (sin ella iOS corta UWB)",
+    ],
+    ["Bloqueado desde", ago(bg.enteredBackgroundAt, nowMs)],
+    ["Consultas bloqueado", `${bg.backgroundPolls} · última ${ago(bg.lastBackgroundPollAt, nowMs)}`],
+    ["Sesiones bloqueado", `${bg.backgroundStarts} · última ${ago(bg.lastBackgroundStartAt, nowMs)}`],
+    [
+      "Lecturas bloqueado",
+      `${bg.backgroundReadings} · última ${ago(bg.lastBackgroundReadingAt, nowMs)}${
+        typeof bg.lastBackgroundDistance === "number" ? ` · ${bg.lastBackgroundDistance.toFixed(1)} m` : ""
+      }`,
+    ],
+    ["Despertada por aviso", `${bg.wakes} · último ${ago(bg.lastWakeAt, nowMs)}`],
+    ["Te buscan", bg.searching.length ? bg.searching.join(", ") : "nadie"],
+    ["En fiesta (backend)", bg.active === undefined ? "?" : bg.active ? "sí" : "no"],
+  ];
+  if (bg.lastError) rows.push(["Error bloqueado", bg.lastError]);
+  return (
+    <div className="mt-3 border-t border-line pt-2">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold text-ink">Con el teléfono bloqueado</span>
+        <button
+          type="button"
+          className="text-[12px] text-ink-3 underline"
+          onClick={() => void resetFinderBackgroundDiagnostics().then(() => getFinderBackgroundDiagnostics().then(setBg))}
+        >
+          Borrar
+        </button>
+      </div>
+      <dl className="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-ink-3">{label}</dt>
+            <dd className="m-0 num-mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

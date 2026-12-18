@@ -133,6 +133,19 @@ struct RootLiveEventLockScreenView: View {
                     }
 
                     RootEventTitle(text: attributes.eventTitle)
+
+                    // Alguien de la crew te está localizando (con el teléfono bloqueado sigue midiendo UWB).
+                    if let crewLine = state.crewLine, !crewLine.isEmpty {
+                        HStack(spacing: 5) {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.system(size: 11, weight: .bold))
+                            Text(crewLine)
+                                .font(.system(size: 13, weight: .bold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundColor(limeAcid)
+                    }
                 } else if state.mode == "started_away" {
                     // Estado 2 (Ya arrancó pero no está ahí): solo el nombre del evento (sin hora, sin textos debajo)
                     RootEventTitle(text: attributes.eventTitle)
@@ -558,7 +571,7 @@ struct RootLiveActivityWidget: Widget {
                 attributes: context.attributes,
                 state: context.state
             )
-            .widgetURL(URL(string: "root://events/\(context.attributes.eventId)"))
+            .widgetURL(Self.tapURL(context))
             .activityBackgroundTint(cardBg)
             .activitySystemActionForegroundColor(limeAcid)
         } dynamicIsland: { context in
@@ -579,7 +592,15 @@ struct RootLiveActivityWidget: Widget {
             } minimal: {
                 RootIslandMark(size: 22, circle: true)
             }
-            .widgetURL(URL(string: "root://events/\(context.attributes.eventId)"))
+            .widgetURL(Self.tapURL(context))
         }
+    }
+
+    /// Mientras alguien de la crew te busca, el toque abre Localizar hacia esa persona; si no, el evento.
+    private static func tapURL(_ context: ActivityViewContext<RootLiveEventAttributes>) -> URL? {
+        if let link = context.state.crewLink, context.state.crewLine?.isEmpty == false, let url = URL(string: link) {
+            return url
+        }
+        return URL(string: "root://events/\(context.attributes.eventId)")
     }
 }

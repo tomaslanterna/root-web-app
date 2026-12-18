@@ -604,6 +604,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   }, [active, noteCameraFailure]);
 
   const targetIdRef = useRef(targetId);
+  /** El último `searching` que llegó al backend ("" = nadie). */
+  const searchingSentRef = useRef("");
   useEffect(() => {
     targetIdRef.current = targetId;
     fastPeersRef.current.clear();
@@ -723,8 +725,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       const server = m.uwbToken ? (tracked?.token === m.uwbToken ? tracked : { token: m.uwbToken, at: nowMs }) : null;
       const token = freshestToken(server, directTokensRef.current.get(m.userId) ?? null, nowMs);
       const near = nowMs - (nearbySeenRef.current.get(m.userId) ?? 0) <= NEARBY_SEEN_TTL_MS;
-      if (token === m.uwbToken && (m.live || !near)) return m;
-      return { ...m, uwbToken: token, live: m.live || near };
+      // Con el teléfono bloqueado (reachable): la app de iOS sigue armando sesiones UWB en segundo plano, así que
+      // cuenta como abierta para UWB. `lockedOnly` lo marca para la ficha ("con el teléfono bloqueado").
+      const locked = !m.live && !near && !!m.reachable;
+      if (token === m.uwbToken && (m.live || !near) && !locked) return m;
+      return { ...m, uwbToken: token, live: m.live || near || locked, lockedOnly: locked };
     });
   }, []);
 
@@ -932,11 +937,17 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       const fix = myFixRef.current;
       const fresh = fix && Date.now() - fix.at <= FIX_MAX_AGE_MS ? fix : null;
       const uwbOffers = Array.from(tokensRef.current.entries()).map(([userId, token]) => ({ userId, token }));
+      // A quién buscás: en cada envío mientras Localizar está abierto (el backend lo olvida a los 30 s), y "" una sola
+      // vez al dejar de buscar. Así la app de esa persona, con el teléfono bloqueado, sabe que tiene que medir rápido.
+      const searchingNow = targetIdRef.current ?? "";
+      const sendSearching = searchingNow !== "" || searchingSentRef.current !== "";
       try {
         const next = await shareMutate({
           ...(fresh ? { lat: fresh.lat, lng: fresh.lng, accuracy: fresh.accuracy, observedAt: new Date(fresh.at).toISOString() } : {}),
           ...(uwbOffers.length ? { uwb: uwbOffers } : {}),
+          ...(sendSearching ? { searching: searchingNow } : {}),
         });
+        if (sendSearching) searchingSentRef.current = searchingNow;
         if (disposed) return;
         setState(next);
         setError(false);
@@ -1114,6 +1125,20 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   );
 
   const uwbPaused = Object.values(systemSuspended).some(Boolean);
+
+  // Buscás a alguien con el teléfono bloqueado: su app de iOS está dormida hasta que le llega un aviso. "X te está
+  // buscando" la despierta (lleva content-available) y arma la sesión UWB en segundo plano. Una vez por persona y
+  // visita, respetando el tope de avisos; sin lecturas UWB recientes nada más.
+  const autoPingedRef = useRef<Set<string>>(new Set());
+  const lockedTarget = targetId ? state?.members.find((m) => m.userId === targetId) : undefined;
+  const targetLockedOnly = !!lockedTarget && !lockedTarget.live && !!lockedTarget.reachable;
+  useEffect(() => {
+    if (!targetId || !targetLockedOnly || autoPingedRef.current.has(targetId)) return;
+    if (Date.now() - (lastUwbAtRef.current.get(targetId) ?? 0) < 10_000) return;
+    if (Date.now() - (pings[targetId] ?? 0) < PING_COOLDOWN_MS) return;
+    autoPingedRef.current.add(targetId);
+    void ping(targetId).catch(() => undefined);
+  }, [ping, pings, targetId, targetLockedOnly]);
 
   const pingedRecently = useCallback((userId: string) => now - (pings[userId] ?? 0) < PING_COOLDOWN_MS, [now, pings]);
 

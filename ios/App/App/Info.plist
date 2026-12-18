@@ -84,6 +84,7 @@
 	<false />
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>nearby-interaction</string>
 		<string>remote-notification</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
@@ -92,7 +93,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Root usa Bluetooth para conectarse con los teléfonos de tu crew que están cerca y encontrarse en la fiesta. Sin Bluetooth, iOS también apaga la ubicación exacta.</string>
 	<key>NSNearbyInteractionUsageDescription</key>
-	<string>Root mide la distancia y la dirección hasta los iPhone de tu crew para que se encuentren en la fiesta.</string>
+	<string>Root mide la distancia y la dirección hasta los iPhone de tu crew para que se encuentren en la fiesta, también con el teléfono bloqueado.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string
     >Necesitamos acceso a tu galería para que puedas elegir y publicar tus fotos.</string>

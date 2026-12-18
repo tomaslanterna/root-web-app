@@ -666,6 +666,9 @@ actor RootLiveActivityStore {
             }
             if let keep = keep {
                 var newState = state
+                // La línea de la crew la maneja el nativo (`setCrewLine`): las actualizaciones de pasos no la borran.
+                newState.crewLine = await self.crewLine
+                newState.crewLink = await self.crewLink
                 // El timer no siempre tiene el flyer a mano: se conserva el que ya muestra.
                 if newState.thumbnailBase64 == nil {
                     newState.thumbnailBase64 = keep.content.state.thumbnailBase64
@@ -690,6 +693,36 @@ actor RootLiveActivityStore {
                 return .failed(error)
             }
         }
+    }
+
+    /// "Buscar a la crew" con el teléfono bloqueado: la línea "X te está buscando · N m" (nil la saca).
+    private var crewLine: String?
+    private var crewLink: String?
+
+    /// Pone o saca la línea de la crew en la actividad que esté en pantalla, sin tocar pasos ni flyer. No crea una
+    /// actividad: false si no hay ninguna (ver `RootFinderBackground`).
+    @discardableResult
+    func setCrewLine(_ line: String?, link: String?) async -> Bool {
+        await enqueue { [self] in
+            await self.storeCrewLine(line, link: link)
+            guard let activity = Self.liveActivities().first else { return false }
+            var state = activity.content.state
+            guard state.crewLine != line || state.crewLink != link else { return true }
+            state.crewLine = line
+            state.crewLink = link
+            await activity.update(ActivityContent(state: state, staleDate: nil, relevanceScore: 100.0))
+            return true
+        }
+    }
+
+    private func storeCrewLine(_ line: String?, link: String?) {
+        crewLine = line
+        crewLink = link
+    }
+
+    /// Si hay una actividad de pasos en pantalla (UWB sigue en segundo plano solo con una Live Activity, iOS 18.4+).
+    static func hasLiveActivity() -> Bool {
+        !liveActivities().isEmpty
     }
 
     /// Termina todas las actividades de pasos.
