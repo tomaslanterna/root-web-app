@@ -177,10 +177,10 @@ main[data-pop-enter] { animation: pop-enter 280ms cubic-bezier(0.22, 0.61, 0.36,
   /* Capacitor 8 supplies these on Android; browsers/iOS use their native env(). */
   --root-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --root-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
-  /* Lugar que ocupa la barra inferior mobile (components/ui/root-nav.css): 46px de alto, a 14px del borde o
+  /* Lugar que ocupa la barra inferior mobile (components/ui/root-nav.css): 56px de alto, a 14px del borde o
      safe area - 6px (28px en iPhone con Face ID). Cada pantalla deja abajo --root-mobile-nav-clearance (+ su margen)
      para que el último elemento no quede tapado; el contenido igual pasa por detrás del vidrio al scrollear. */
-  --root-mobile-nav-height: 46px;
+  --root-mobile-nav-height: 56px;
   --root-mobile-nav-bottom: max(14px, calc(var(--root-safe-bottom) - 6px));
   --root-mobile-nav-clearance: calc(var(--root-mobile-nav-height) + var(--root-mobile-nav-bottom));
 }

@@ -36,18 +36,18 @@
   --root-glyph-cutout: #0e0e12; /* detalles internos de los íconos rellenos */
   --root-label-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 6px rgba(0, 0, 0, 0.25);
   --root-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
-  --root-label-size: 10px;
+  --root-label-size: 10.5px;
   --root-label-line: 12px;
 
   /* Forma */
-  /* Mathi (2026-12-18): 2/3 del alto del diseño original (68 px → 46 px), con íconos y etiquetas un poco más chicos. */
-  --root-nav-h: 46px;
+  /* Mathi (2026-12-18): primero 2/3 del original (68 px → 46 px); quedó muy fina y se subió a 56 px (~5/6 del original). */
+  --root-nav-h: 56px;
   --root-nav-inset: 14px;
   --root-nav-pad: 6px;
   --root-radius-pill: 999px;
   --root-pill-inset-x: 3.75px; /* píldora = slot - 7,5 px (80 px en 390 pt) */
-  --root-pill-inset-y: 3px; /* 40 px de alto */
-  --root-icon-size: 21px;
+  --root-pill-inset-y: 4px; /* 48 px de alto */
+  --root-icon-size: 22px;
 
   /* Movimiento */
   --root-spring: linear(0, 0.063 2.4%, 0.239 5.2%, 0.481 8.5%, 0.71 12%, 0.894 16%, 1.01 20.5%, 1.064 25%, 1.075 29.5%, 1.058 35%, 1.024 42%, 0.998 50%, 0.991 58%, 0.997 70%, 1);
@@ -91,7 +91,7 @@
   pointer-events: none;
 }
 
-/* Root: como Instagram, al scrollear hacia abajo la barra se achica: 38px de alto, centrada, con slots de 58px y solo
+/* Root: como Instagram, al scrollear hacia abajo la barra se achica: 46px de alto, centrada, con slots de 58px y solo
    los íconos; al subir (o volver arriba) recupera el tamaño del diseño. La píldora acompaña porque mide en %. */
 .root-nav {
   --root-nav-compact-w: calc(4 * 58px + 2 * var(--root-nav-pad));
@@ -102,14 +102,14 @@
 .root-nav[data-compact] {
   left: calc(50% - var(--root-nav-compact-w) / 2);
   right: calc(50% - var(--root-nav-compact-w) / 2);
-  height: 38px;
+  height: 46px;
 }
 .root-nav__item span {
   max-height: var(--root-label-line);
   transition: opacity 240ms ease, max-height 420ms ease-out;
 }
 .root-nav[data-compact] .root-nav__item {
-  height: 32px;
+  height: 38px;
   gap: 0;
 }
 .root-nav[data-compact] .root-nav__item span {
@@ -118,7 +118,7 @@
   overflow: hidden;
 }
 .root-nav[data-compact] .root-nav__pill::before {
-  inset: 3px 3px;
+  inset: 4px 3px;
 }
 
 /* Root: en desktop navega la cápsula de arriba. */
@@ -179,12 +179,12 @@
   z-index: 2;
   flex: 1 1 0;
   min-width: 44px;
-  height: 40px;
+  height: 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
+  gap: 2px;
   border: 0;
   padding: 0;
   background: none;
@@ -590,7 +590,7 @@
     scale var(--root-dur-squash) var(--root-squash);
 }
 .root-nav[data-compact] .root-nav__lens {
-  --lens-iy: 3px;
+  --lens-iy: 4px;
   --lens-ix: 3px;
 }
 .root-nav[data-traveling]:not([data-dragging]) .root-nav__lens {
