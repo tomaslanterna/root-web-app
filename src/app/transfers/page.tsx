@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Loader2, Plus, Search, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
-import { transfersApi } from "@/services/transfers";
+import type { Transfer } from "@/services/transfers";
 import { Modal, AlertModal, ConfirmModal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
@@ -54,9 +54,9 @@ export default function TransfersPage() {
     (t.event_name || t.event_id || "").toLowerCase().includes(search.toLowerCase())
   );
 
-  const [selectedTransfer, setSelectedTransfer] = useState<any>(null);
+  const [selectedTransfer, setSelectedTransfer] = useState<Transfer | null>(null);
 
-  const handleTransferClick = (transfer: any) => {
+  const handleTransferClick = (transfer: Transfer) => {
     if (transfer.seller_id === user?.id || transfer.buyer_id === user?.id) {
       router.push(`/transfers/${transfer.id}`);
       return;
@@ -73,8 +73,8 @@ export default function TransfersPage() {
       await startDeal(selectedTransfer.id);
       router.push(`/transfers/${selectedTransfer.id}`);
       setSelectedTransfer(null);
-    } catch (error: any) {
-      if (error.response?.status === 409) {
+    } catch (error) {
+      if ((error as { response?: { status?: number } }).response?.status === 409) {
         showAlert("Aviso", "Lo siento, alguien más ya inició el trato por esta entrada.");
       } else {
         showAlert("Error", "Error al intentar iniciar trato.");

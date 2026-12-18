@@ -8,8 +8,8 @@ import { SwipeBack } from "@/components/ui/SwipeBack";
 import { TransferDealSkeleton } from "@/components/transfers/TransferSkeletons";
 import { ChatMessagesSkeleton } from "@/components/chat/ChatSkeletons";
 import { cn } from "@/lib/utils";
-import { api } from "@/lib/api";
-import { transfersApi } from "@/services/transfers";
+import { transfersApi, type Transfer, type TransferStatus } from "@/services/transfers";
+import { useTransferActions } from "@/hooks/useTransfers";
 import { useAuth } from "@/context/AuthContext";
 import { useChat, useVisibleMessageReceipts } from "@/hooks/useChat";
 
@@ -20,13 +20,13 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
   const resolvedParams = use(params);
   const transferId = resolvedParams.id;
 
-  const [transfer, setTransfer] = useState<any>(null);
+  const [transfer, setTransfer] = useState<Transfer | null>(null);
   const [isLoadingDeal, setIsLoadingDeal] = useState(true);
 
   const [message, setMessage] = useState("");
   const chatAreaRef = useRef<HTMLDivElement>(null);
   const [isConfirming, setIsConfirming] = useState(false);
-  const [isPaying, setIsPaying] = useState(false);
+  const { updateStatus: saveStatus, pay, isPaying } = useTransferActions(transferId);
 
   // 1. Obtener los detalles del Trato (Transfer)
   useEffect(() => {
@@ -46,7 +46,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
   }, [transferId]);
 
   // 2. Recibir actualizaciones por la conexión WebSocket compartida.
-  const { messages, isLoading: isLoadingChat, sendMessage, refreshMessages } = useChat(transfer?.chat_id);
+  const { messages, isLoading: isLoadingChat, sendMessage, refreshMessages } = useChat(transfer?.chat_id ?? undefined);
   useVisibleMessageReceipts(transfer?.chat_id ?? "", messages, user?.id, chatAreaRef, !isLoadingDeal);
 
   // 3. Sincronizar estado del trato basado en el último mensaje de sistema
@@ -58,25 +58,25 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
         const latestSystemMsg = systemMessages[systemMessages.length - 1];
 
         if (latestSystemMsg.content === "TICKET_SENT" && transfer.status !== "TICKET_SENT") {
-          setTransfer((prev: any) => ({ ...prev, status: "TICKET_SENT" }));
+          setTransfer((prev) => (prev ? { ...prev, status: "TICKET_SENT" } : prev));
         } else if (latestSystemMsg.content === "PAID" && transfer.status !== "PAID") {
-          setTransfer((prev: any) => ({ ...prev, status: "PAID" }));
+          setTransfer((prev) => (prev ? { ...prev, status: "PAID" } : prev));
         } else if (latestSystemMsg.content === "COMPLETED" && transfer.status !== "COMPLETED") {
-          setTransfer((prev: any) => ({ ...prev, status: "COMPLETED" }));
+          setTransfer((prev) => (prev ? { ...prev, status: "COMPLETED" } : prev));
         } else if (latestSystemMsg.content === "CANCELLED" && transfer.status !== "CANCELLED") {
-          setTransfer((prev: any) => ({ ...prev, status: "CANCELLED" }));
+          setTransfer((prev) => (prev ? { ...prev, status: "CANCELLED" } : prev));
         } else if (latestSystemMsg.content === "DISPUTED" && transfer.status !== "DISPUTED") {
-          setTransfer((prev: any) => ({ ...prev, status: "DISPUTED" }));
+          setTransfer((prev) => (prev ? { ...prev, status: "DISPUTED" } : prev));
         }
       }
     }
   }, [messages]);
-  const formatTime = (dateStr: string) => {
+  const formatTime = (dateStr?: string) => {
     if (!dateStr) return "";
     return new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' }).format(new Date(dateStr));
   };
 
-  const formatDate = (dateStr: string) => {
+  const formatDate = (dateStr?: string) => {
     if (!dateStr) return "";
     return new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(dateStr));
   };
@@ -91,10 +91,10 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
     }
   };
 
-  const updateStatus = async (status: string) => {
+  const updateStatus = async (status: TransferStatus) => {
     try {
-      await transfersApi.updateTransferStatus(transferId, status);
-      setTransfer((prev: any) => ({ ...prev, status }));
+      await saveStatus(status);
+      setTransfer((prev) => (prev ? { ...prev, status } : prev));
       setIsConfirming(false);
       // Force refresh messages to show the new system message immediately
       if (refreshMessages) refreshMessages();
@@ -103,18 +103,9 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
     }
   };
 
-  const handlePayTransfer = async () => {
+  const handlePayTransfer = () => {
     if (isPaying) return;
-    setIsPaying(true);
-    try {
-      const res = await api.post(`/v1/transfers/${transferId}/pay`);
-      if (res.data?.init_point) {
-        window.location.href = res.data.init_point;
-      }
-    } catch (err) {
-      console.error("Error initiating payment", err);
-      setIsPaying(false);
-    }
+    pay(undefined).catch((err) => console.error("Error initiating payment", err));
   };
 
   if (isLoadingDeal) {
@@ -289,11 +280,6 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
 
       {/* Acción Crítica / Bottom Bar */}
       <div className="shrink-0 bg-[#0B0D10]/95 backdrop-blur-xl border-t border-white/10 p-4 pb-8 space-y-3">
-        {/* DEBUG TEMPORAL */}
-        <div className="text-xs text-neutral-500">
-          Status: {transfer.status} | Soy Vendedor: {isSeller ? "Sí" : "No"} | {user?.id}
-        </div>
-
         {/* Lógica dinámica de botones según el estado y si soy comprador o vendedor */}
         {(transfer.status === "NEGOTIATING" || transfer.status === "PAID") && isSeller && (
           <button

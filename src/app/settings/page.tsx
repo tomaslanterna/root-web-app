@@ -24,6 +24,7 @@ import {
   CalendarPlus,
   FlaskConical,
   TrendingUp,
+  Ticket,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useMutation } from '@/hooks/useMutation';
@@ -42,6 +43,8 @@ import { useAccountDeletion } from '@/hooks/useAccountDeletion';
 import { useNotificationPreferences } from '@/hooks/useNotifications';
 import { usePendingFollowRequestCount } from '@/hooks/useFollowRequests';
 import { useTestEventsAccess } from '@/hooks/useTestEvents';
+import { TRANSFERS_MODE } from '@/lib/features';
+import { canUseTransfers } from '@/lib/transfersAccess';
 import { followRequestBadge } from '@/lib/followRequestCount';
 import { NotificationPreferencesSection } from '@/components/settings/NotificationPreferencesSection';
 import { SUPPORT_EMAIL } from '@/lib/support';
@@ -328,6 +331,25 @@ export default function SettingsPage() {
             </div>
             <ChevronRight className="size-5 text-ink-3" />
           </Link>
+
+          {/* Reventa de entradas: en desarrollo, por ahora solo ADMIN (src/lib/transfersAccess.ts). */}
+          {canUseTransfers(user, TRANSFERS_MODE) && (
+            <Link
+              href="/transfers"
+              className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+                  <Ticket className="size-5" />
+                </div>
+                <div>
+                  <span className="font-bold text-ink block text-[15px]">Transferencias</span>
+                  <span className="text-xs text-ink-2">Reventa de entradas, en prueba (solo ADMIN)</span>
+                </div>
+              </div>
+              <ChevronRight className="size-5 text-ink-3" />
+            </Link>
+          )}
 
           {/* Eventos de prueba ocultos: solo para testers (event_testers en el backend). */}
           {testEventsAccess === 'allowed' && (
