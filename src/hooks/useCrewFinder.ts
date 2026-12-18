@@ -7,12 +7,12 @@ import { useMutation } from "@/hooks/useMutation";
 import { crewFinderApi } from "@/services/crewFinder";
 import { watchAppVisibility, isDocumentHidden } from "@/lib/appVisibility";
 import { PERMISSIONS_CHANGED } from "@/lib/nativePermissions";
-import { haptic } from "@/lib/haptics";
 import { useAuth } from "@/context/AuthContext";
 import { AUTO_SHARE_CHANGED } from "@/hooks/useCrewFinderAutoShare";
 import { rememberAutoShare, rememberAutoShareAll } from "@/lib/crewFinderAutoShare";
 import {
   TREND_SAMPLES,
+  UWB_FRESH_MS,
   describeSuspension,
   distanceTrend,
   finderReading,
@@ -170,6 +170,8 @@ export interface CrewFinderView {
   readingFor: (member: CrewFinderMember) => FinderReading;
   uwbStatus: (userId: string) => "off" | "waiting" | "running" | "denied";
   convergence: (userId: string) => string[] | null;
+  /** UWB: "above"/"below" si está en otro nivel (lectura fresca). */
+  uwbVertical: (userId: string) => string | null;
   /** UWB con distancia y sin dirección: si te estás acercando o alejando. */
   trend: (userId: string) => "closer" | "farther" | "steady" | null;
   /** Estado de cada paso de la conexión UWB con ese amigo (para el diagnóstico en pantalla). */
@@ -233,7 +235,6 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const startedRef = useRef<Map<string, string>>(new Map());
   const preparingRef = useRef<Set<string>>(new Set());
   const pollRef = useRef<(() => void) | null>(null);
-  const lastBuzzRef = useRef<Map<string, number>>(new Map());
   const fastUntilRef = useRef(0);
   const lastUwbAtRef = useRef<Map<string, number>>(new Map());
   /** Cuándo se arrancó (o rearmó) la sesión de cada amigo, para detectar las que corren sin lecturas. */
@@ -777,16 +778,16 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     [heading, myFix, now, uwb],
   );
 
-  // Vibración suave al entrar en "muy cerca" con UWB (una vez cada 10 s como mucho).
-  useEffect(() => {
-    if (!targetId) return;
-    const reading = uwb[targetId];
-    if (!reading || typeof reading.distance !== "number" || reading.distance > 2) return;
-    const last = lastBuzzRef.current.get(targetId) ?? 0;
-    if (Date.now() - last < 10_000) return;
-    lastBuzzRef.current.set(targetId, Date.now());
-    haptic("light");
-  }, [targetId, uwb]);
+  // Las vibraciones de la búsqueda (cambiar de lado, adelante, "Acá") las hace la pantalla Localizar (finderGuidance).
+
+  /** Si UWB dice que está más arriba o más abajo (lectura fresca), para "Está más arriba que vos". */
+  const uwbVertical = useCallback(
+    (userId: string): string | null => {
+      const reading = uwb[userId];
+      return reading && now - reading.at <= UWB_FRESH_MS ? reading.vertical ?? null : null;
+    },
+    [now, uwb],
+  );
 
   const uwbStatus = useCallback(
     (userId: string): "off" | "waiting" | "running" | "denied" => {
@@ -875,6 +876,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       readingFor,
       uwbStatus,
       convergence,
+      uwbVertical,
       trend,
       uwbDiagnostics,
       ping,
@@ -890,6 +892,6 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       uwbPaused,
       retryLocation,
     }),
-    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
+    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
   );
 }

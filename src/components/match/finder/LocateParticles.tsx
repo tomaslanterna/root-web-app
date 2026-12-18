@@ -1,0 +1,283 @@
+"use client";
+
+import { useEffect, useRef, type RefObject } from "react";
+import { prefersReducedMotion } from "@/lib/haptics";
+
+export type ParticlesMood = "connecting" | "weak" | "ranging" | "dim" | "steady";
+
+interface LocateParticlesProps {
+  /** 0: la O de puntos; 1: la flecha; 2: el check. */
+  shape: 0 | 1 | 2;
+  /** Grados (0 = arriba, sentido horario) de la flecha. null: se queda donde estaba. */
+  angle: number | null;
+  /** Brújula: en "ranging" la O gira con el teléfono. */
+  heading: number | null;
+  mood: ParticlesMood;
+  /** Flecha de GPS: gris, sin punto de objetivo ni arco (no es exacta). */
+  muted: boolean;
+  /** 0 a 1, cuánto del color de "adelante". Se escribe suavizado en `--locate-g` de `stageRef`. */
+  greenness: number;
+  stageRef: RefObject<HTMLElement | null>;
+  className?: string;
+}
+
+interface Particle {
+  a: number;
+  rj: number;
+  size: number;
+  bright: number;
+  ph: number;
+  sp: number;
+  delay: number;
+  ax: number;
+  ay: number;
+}
+
+const COUNT = 480;
+/** Espacio de diseño: 320 × 320, centro al medio. Se escala al tamaño real del canvas. */
+const SPACE = 320;
+const RING_R = 128;
+const INK: Rgb = [242, 243, 239];
+const ON_ACCENT: Rgb = [10, 11, 13];
+const GRAY: Rgb = [169, 174, 182];
+const ACCENT: Rgb = [212, 255, 0];
+type Rgb = [number, number, number];
+
+/** Puntos sobre la flecha (tronco y las dos puntas, con el ancho del trazo), siempre los mismos. */
+function makeParticles(): Particle[] {
+  let seed = 7;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  const segs = [
+    [0, 72, 0, -74],
+    [0, -76, -48, -30],
+    [0, -76, 48, -30],
+  ];
+  const lens = segs.map(([x1, y1, x2, y2]) => Math.hypot(x2 - x1, y2 - y1));
+  const total = lens.reduce((s, l) => s + l, 0);
+  const parts: Particle[] = [];
+  for (let i = 0; i < COUNT; i++) {
+    let u = rnd() * total;
+    let k = 0;
+    while (u > lens[k] && k < 2) {
+      u -= lens[k];
+      k++;
+    }
+    const [x1, y1, x2, y2] = segs[k];
+    const t = Math.min(1, u / lens[k]);
+    const nx = -(y2 - y1) / lens[k];
+    const ny = (x2 - x1) / lens[k];
+    const off = (rnd() - 0.5) * 22;
+    parts.push({
+      a: (i / COUNT) * Math.PI * 2 + (rnd() - 0.5) * 0.05,
+      rj: (rnd() + rnd() + rnd() - 1.5) * 9,
+      size: 0.6 + Math.pow(rnd(), 2.2) * 2,
+      bright: 0.3 + rnd() * 0.7,
+      ph: rnd() * Math.PI * 2,
+      sp: 0.6 + rnd() * 1.6,
+      delay: rnd() * 0.35,
+      ax: x1 + (x2 - x1) * t + nx * off,
+      ay: y1 + (y2 - y1) * t + ny * off,
+    });
+  }
+  return parts;
+}
+
+const smooth = (e0: number, e1: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const approach = (cur: number, target: number, dt: number, tau: number) => cur + (target - cur) * (1 - Math.exp(-dt / tau));
+const mix = (a: Rgb, b: Rgb, k: number): Rgb => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * k)) as Rgb;
+const rgba = (c: Rgb, alpha: number) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
+
+/**
+ * La pieza animada de "Localizar": cientos de puntos que forman una O mientras se busca la señal, se juntan en una
+ * flecha cuando UWB da la dirección y la flecha se vuelve un check al llegar. Canvas 2D con requestAnimationFrame,
+ * sin re-render de React por cuadro (los props se leen de un ref). Con "reducir movimiento" no tiembla ni gira
+ * animado y las formas cambian de una.
+ */
+export function LocateParticles(props: LocateParticlesProps) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const propsRef = useRef(props);
+  useEffect(() => {
+    propsRef.current = props;
+  });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const parts = makeParticles();
+    const first = propsRef.current;
+    const anim = {
+      m: first.shape as number,
+      g: first.greenness,
+      angle: first.angle ?? 0,
+      ringRot: first.heading === null ? 0 : (-first.heading * Math.PI) / 180,
+      spin: 0,
+    };
+    let last = performance.now();
+    const t0 = last;
+    let scale = 1;
+    let raf = 0;
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      scale = (rect.width / SPACE) * dpr;
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const p = propsRef.current;
+      const dt = Math.min(64, now - last);
+      last = now;
+      const t = (now - t0) / 1000;
+      const reduce = prefersReducedMotion();
+
+      anim.m = reduce ? p.shape : approach(anim.m, p.shape, dt, 190);
+      anim.g = reduce ? p.greenness : approach(anim.g, p.greenness, dt, 120);
+      if (p.angle !== null) {
+        const delta = ((((p.angle - anim.angle) % 360) + 540) % 360) - 180;
+        anim.angle = reduce ? p.angle : anim.angle + delta * (1 - Math.exp(-dt / 180));
+      }
+      if (p.mood === "ranging" && p.heading !== null) {
+        const target = (-p.heading * Math.PI) / 180;
+        const dr = Math.atan2(Math.sin(target - anim.ringRot), Math.cos(target - anim.ringRot));
+        anim.ringRot = reduce ? target : anim.ringRot + dr * (1 - Math.exp(-dt / 160));
+      } else if (!reduce) {
+        anim.spin += (dt / 1000) * 0.12;
+      }
+      p.stageRef.current?.style.setProperty("--locate-g", anim.g.toFixed(3));
+
+      const fg = mix(INK, ON_ACCENT, anim.g);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, SPACE, SPACE);
+      const cx = SPACE / 2;
+      const cy = SPACE / 2;
+      const m = anim.m;
+      const f01 = Math.max(0, Math.min(1, m));
+      const f12 = Math.max(0, Math.min(1, m - 1));
+      const angR = (anim.angle * Math.PI) / 180;
+      const ca = Math.cos(angR);
+      const sa = Math.sin(angR);
+      const weak = p.mood === "weak";
+      const amp = reduce ? 0 : weak ? 7 : 3.2;
+      const scatter = weak ? 1.7 : p.mood === "connecting" ? 1.15 : p.mood === "ranging" ? 0.75 : 1;
+      const breath = reduce ? 0 : Math.sin(t * 1.4) * (p.mood === "connecting" ? 0.03 : 0.012);
+      const dotsAlpha = (1 - smooth(0.82, 1, f01)) * (p.mood === "dim" ? 0.35 : 1);
+      const dotColor = p.muted ? GRAY : fg;
+
+      if (dotsAlpha > 0.01) {
+        for (const q of parts) {
+          const rot = q.a + anim.ringRot + anim.spin;
+          const wob = reduce ? 0 : Math.sin(3 * q.a + t * 0.7) * 0.025 + Math.sin(5 * q.a - t * 0.45) * 0.015;
+          const jit = amp * Math.sin(t * q.sp * 2 + q.ph);
+          const rr = RING_R * (1 + breath + wob) + q.rj * scatter + jit;
+          const rx = cx + Math.sin(rot) * rr;
+          const ry = cy - Math.cos(rot) * rr;
+          const lp = easeInOut(Math.max(0, Math.min(1, (f01 - q.delay) / 0.65)));
+          const ax = cx + q.ax * ca - q.ay * sa;
+          const ay = cy + q.ax * sa + q.ay * ca;
+          const twinkle = reduce
+            ? 1
+            : weak
+              ? 0.45 + 0.55 * Math.abs(Math.sin(t * q.sp * 3 + q.ph))
+              : 0.75 + 0.25 * Math.sin(t * q.sp * 2.2 + q.ph);
+          ctx.fillStyle = rgba(dotColor, q.bright * twinkle * dotsAlpha);
+          ctx.beginPath();
+          ctx.arc(rx + (ax - rx) * lp, ry + (ay - ry) * lp, q.size * (1 - lp * 0.25), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const solid = smooth(0.72, 1, f01) * (1 - smooth(0.15, 0.5, f12));
+      if (solid > 0.01) {
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = rgba(fg, (p.muted ? 0.12 : 0.2) * solid);
+        ctx.beginPath();
+        ctx.arc(cx, cy, RING_R, 0, Math.PI * 2);
+        ctx.stroke();
+        if (!p.muted) {
+          // Punto fijo arriba (hacia dónde apuntar) y arco hasta la dirección actual.
+          const top = -Math.PI / 2;
+          const end = top + angR;
+          ctx.strokeStyle = rgba(fg, 0.55 * solid);
+          ctx.beginPath();
+          if (angR >= 0) ctx.arc(cx, cy, RING_R, top, end);
+          else ctx.arc(cx, cy, RING_R, end, top);
+          ctx.stroke();
+          ctx.fillStyle = rgba(fg, solid);
+          ctx.beginPath();
+          ctx.arc(cx, cy - RING_R, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(cx + Math.cos(end) * RING_R, cy + Math.sin(end) * RING_R, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const shrink = 1 - 0.55 * easeInOut(smooth(0, 0.5, f12));
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angR);
+        ctx.scale(shrink, shrink);
+        ctx.strokeStyle = rgba(p.muted ? GRAY : fg, solid);
+        ctx.lineWidth = 24;
+        ctx.beginPath();
+        ctx.moveTo(0, 72);
+        ctx.lineTo(0, -72);
+        ctx.moveTo(-48, -30);
+        ctx.lineTo(0, -76);
+        ctx.lineTo(48, -30);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const disc = smooth(0.25, 0.75, f12);
+      if (disc > 0.01) {
+        const bounce = reduce ? 1 : 1 + Math.sin(disc * Math.PI) * 0.08;
+        ctx.fillStyle = rgba(fg, disc);
+        ctx.beginPath();
+        ctx.arc(cx, cy, 62 * disc * bounce, 0, Math.PI * 2);
+        ctx.fill();
+        const tick = reduce ? smooth(0.5, 0.6, f12) : smooth(0.6, 1, f12);
+        if (tick > 0.01) {
+          const l1 = Math.hypot(18, 19);
+          const l2 = Math.hypot(36, 41);
+          let rest = (l1 + l2) * tick;
+          ctx.strokeStyle = rgba(ACCENT, 1);
+          ctx.lineWidth = 13;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(cx - 26, cy + 2);
+          const k1 = Math.min(1, rest / l1);
+          ctx.lineTo(cx - 26 + 18 * k1, cy + 2 + 19 * k1);
+          rest -= l1;
+          if (rest > 0) {
+            const k2 = Math.min(1, rest / l2);
+            ctx.lineTo(cx - 8 + 36 * k2, cy + 21 - 41 * k2);
+          }
+          ctx.stroke();
+        }
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} aria-hidden="true" className={props.className} />;
+}
