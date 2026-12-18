@@ -14,8 +14,6 @@ interface CrewListSheetProps {
   finder: CrewFinderView;
   /** En el orden de la lista (`sortMembers`). */
   entries: FinderEntry[];
-  /** "4 de 6 comparten". */
-  summary: string;
   /** Una línea arriba de la lista (buscando tu ubicación, ubicación negada, nadie comparte). */
   hint: string | null;
   /** Escritorio: va en la página, sin alturas ni arrastre. */
@@ -33,11 +31,14 @@ interface CrewListSheetProps {
  * Fondo sólido, sin blur (scrollea). La manija es un botón y también se arrastra, con umbral y salto a la altura más
  * cercana; solo responde al arrastre vertical, así no pelea con el gesto de volver. La lista también la mueve, como las
  * hojas de iOS (Mathi, 18/12: "se debe poder agarrar la bottom sheet sola"): baja, cualquier arrastre vertical mueve
- * la hoja; alta, arrastrar para abajo con la lista arriba de todo la baja, y si no, la lista scrollea.
+ * la hoja; alta, arrastrar para abajo con la lista arriba de todo la baja, y si no, la lista scrollea. Mientras se
+ * agarra, la barrita se pinta de lima con un brillo, igual que en `BottomSheet`.
  */
-export function CrewListSheet({ finder, entries, summary, hint, docked, lowTop, highTop, high, onHighChange, onSelect }: CrewListSheetProps) {
+export function CrewListSheet({ finder, entries, hint, docked, lowTop, highTop, high, onHighChange, onSelect }: CrewListSheetProps) {
   const offset = Math.max(0, lowTop - highTop);
   const [drag, setDrag] = useState<number | null>(null);
+  // Dedo apoyado en la manija o el encabezado: la barrita se pinta de lima, como en las demás hojas (`BottomSheet`).
+  const [grabbed, setGrabbed] = useState(false);
   const gesture = useRef<{ x: number; y: number; base: number; moved: boolean } | null>(null);
   const swallowClick = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -99,10 +100,22 @@ export function CrewListSheet({ finder, entries, summary, hint, docked, lowTop, 
     };
   }, [docked]);
 
+  // Se suelta en cualquier lado: un toque que se corre fuera de la manija no la deja pintada.
+  useEffect(() => {
+    if (!grabbed) return;
+    const release = () => setGrabbed(false);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, [grabbed]);
+
+  // Sin "N de M comparten" (Mathi, 18/12): se ve en la lista misma.
   const header = (
-    <div className="flex items-baseline justify-between gap-3 px-5 pb-2 pt-0.5">
+    <div className="px-5 pb-2 pt-0.5">
       <h2 className="m-0 text-[17px] font-bold">Tu crew</h2>
-      {summary && <span className="text-[13px] text-ink-2">{summary}</span>}
     </div>
   );
   const list = (
@@ -129,6 +142,7 @@ export function CrewListSheet({ finder, entries, summary, hint, docked, lowTop, 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     gesture.current = { x: event.clientX, y: event.clientY, base: high ? 0 : offset, moved: false };
+    setGrabbed(true);
   };
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
@@ -180,7 +194,13 @@ export function CrewListSheet({ finder, entries, summary, hint, docked, lowTop, 
           }}
           className="relative flex h-6 w-full items-center justify-center before:absolute before:inset-x-0 before:-bottom-5 before:top-0 before:content-[''] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
         >
-          <span aria-hidden="true" className="block h-[5px] w-10 rounded-full bg-white/[0.22]" />
+          <span
+            aria-hidden="true"
+            className={cn(
+              "block h-[5px] w-10 rounded-full transition-[background-color,box-shadow,scale] duration-150",
+              grabbed || drag !== null ? "scale-105 bg-accent shadow-[0_0_12px_rgba(212,255,0,0.4)]" : "bg-white/[0.22]",
+            )}
+          />
         </button>
         {header}
       </div>

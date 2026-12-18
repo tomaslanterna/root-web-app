@@ -449,7 +449,6 @@ function CrewView({ finder, entries, crewId, permissions, selectedId, onSelect, 
         <CrewListSheet
           finder={finder}
           entries={entries}
-          summary={`${sharingCount} de ${entries.length} ${sharingCount === 1 ? "comparte" : "comparten"}`}
           hint={hint}
           docked={desktop}
           lowTop={geometry.lowTop}
