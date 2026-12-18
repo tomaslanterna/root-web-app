@@ -22,6 +22,16 @@ import {
   type FinderReading,
   type UwbDiagnostics,
   type UwbReading,
+  shouldResetStalledUwb,
+  UWB_ARROW_FRESH_MS,
+  distanceMeters,
+  gpsUncertainty,
+  type UwbArrow,
+  freshestToken,
+  nearbyPayload,
+  NEARBY_SEEN_TTL_MS,
+  DIRECT_TOKEN_TTL_MS,
+  type TimedToken,
 } from "@/lib/crewFinder";
 import {
   RootFinder,
@@ -32,10 +42,13 @@ import {
   requestFinderCamera,
   requestCompassPermission,
   rootFinderAvailable,
+  startFinderNearby,
+  stopFinderNearby,
   watchHeading,
   type CameraPermission,
   type FinderBluetooth,
   type RootFinderCapabilities,
+  type RootFinderNearbyStateEvent,
 } from "@/lib/rootFinder";
 import { NativePedometer } from "@/hooks/usePedometer";
 import type { CrewFinderMember, CrewFinderState } from "@/types/crewFinder";
@@ -76,8 +89,15 @@ const UWB_SUSPENDED_RESET_MS = 6_000;
  * iPhone 15 con iOS 27.2.1, también después de reiniciarlo).
  */
 const UWB_SYSTEM_PAUSE_WAIT_MS = 120_000;
-/** La cámara se suma recién cuando UWB ya dio distancia hace menos que esto: la sesión con cámara falla más. */
-const UWB_RANGED_RECENTLY_MS = 10_000;
+/**
+ * Cuando alguien te manda su token por primera vez (te está buscando), el PUT va cada 1,5 s este rato para mandarle el
+ * tuyo y que conecten antes (antes, del lado del buscado, iba cada 4 s).
+ */
+const FINDER_FAST_INCOMING_MS = 20_000;
+/** La flecha del nativo (20 por segundo) se pasa a React como mucho cada tanto: el dibujo la lee directo (`liveArrow`). */
+const ARROW_STATE_MS = 150;
+/** "Visto por Bluetooth" se pasa a React como mucho cada tanto (el nativo avisa cada 15 s y con cada token). */
+const NEARBY_STATE_MS = 5000;
 /** Cuántos eventos del plugin se guardan por amigo para el diagnóstico. */
 const UWB_HISTORY = 6;
 /** Si el plugin nativo no responde, no trabar el ciclo: se reintenta en el próximo pedido. */
@@ -168,6 +188,11 @@ export interface CrewFinderView {
   capabilities: RootFinderCapabilities | null;
   /** Lectura combinada (UWB o GPS) por amigo. */
   readingFor: (member: CrewFinderMember) => FinderReading;
+  /**
+   * La flecha del nativo hacia ese amigo (grados, positivo a la derecha) si llegó hace menos de UWB_ARROW_FRESH_MS: gira
+   * con el giroscopio 20 veces por segundo. Para leer en cada cuadro del dibujo, sin re-render. null en builds viejos.
+   */
+  liveArrow: (userId: string) => number | null;
   uwbStatus: (userId: string) => "off" | "waiting" | "running" | "denied";
   convergence: (userId: string) => string[] | null;
   /** UWB: "above"/"below" si está en otro nivel (lectura fresca). */
@@ -210,6 +235,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   /** iPhone 14 y posteriores: la dirección hacia otro iPhone necesita la cámara. null hasta consultarlo. */
   const [cameraPermission, setCameraPermission] = useState<CameraPermission | null>(null);
   const [uwb, setUwb] = useState<Record<string, UwbReading>>({});
+  /** Flechas del nativo (giroscopio): el ref tiene la última (para el dibujo), el estado una cada ARROW_STATE_MS. */
+  const arrowsRef = useRef<Map<string, UwbArrow>>(new Map());
+  const [arrows, setArrows] = useState<Record<string, UwbArrow>>({});
+  const arrowStateAtRef = useRef(0);
   const [nativeStates, setNativeStates] = useState<Record<string, string>>({});
   const [convergences, setConvergences] = useState<Record<string, string[] | null>>({});
   const [uwbDenied, setUwbDenied] = useState(false);
@@ -226,16 +255,48 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const [nativeErrors, setNativeErrors] = useState<Record<string, string>>({});
   /** Sesiones con cámara que fallaron, por amigo: después de CAMERA_MAX_FAILURES se sigue sin cámara (solo distancia). */
   const cameraFailuresRef = useRef<Map<string, number>>(new Map());
+  /** Cuándo falló la última sesión con cámara, por amigo: la próxima va sin ella hasta que UWB mida. */
+  const cameraFailedAtRef = useRef<Map<string, number>>(new Map());
   const [cameraDisabled, setCameraDisabled] = useState<Record<string, boolean>>({});
+  /**
+   * Una sesión con cámara falló (iOS la invalidó o corrió sin ninguna lectura): la siguiente arranca sin cámara y la
+   * suma recién cuando UWB mida (así se sabe si era la cámara o la distancia). A la segunda, sigue sin ella.
+   */
+  const noteCameraFailure = useCallback((peerId: string) => {
+    const failures = (cameraFailuresRef.current.get(peerId) ?? 0) + 1;
+    cameraFailuresRef.current.set(peerId, failures);
+    cameraFailedAtRef.current.set(peerId, Date.now());
+    if (failures >= CAMERA_MAX_FAILURES) setCameraDisabled((prev) => ({ ...prev, [peerId]: true }));
+  }, []);
   const [samples, setSamples] = useState<Record<string, DistanceSample[]>>({});
   const [now, setNow] = useState(() => Date.now());
 
   const myFixRef = useRef<MyFix | null>(null);
+  /**
+   * Bluetooth directo (dic 2026): los tokens UWB también llegan por Bluetooth, sin pasar por el backend. Vale el más
+   * nuevo de los dos caminos (`freshestToken`): `serverTokensRef` guarda cuándo llegó cada valor del backend.
+   */
+  const directTokensRef = useRef<Map<string, TimedToken>>(new Map());
+  const serverTokensRef = useRef<Map<string, TimedToken>>(new Map());
+  /** Cuándo se vio por última vez a cada amigo por Bluetooth (tiene root abierto y está cerca). */
+  const nearbySeenRef = useRef<Map<string, number>>(new Map());
+  const [nearbySeen, setNearbySeen] = useState<Record<string, number>>({});
+  /** Cuándo llegó el último token por Bluetooth de cada amigo (para el diagnóstico). */
+  const [directTokenAt, setDirectTokenAt] = useState<Record<string, number>>({});
+  const [nearbyLink, setNearbyLink] = useState<{
+    started: boolean;
+    reason?: string;
+    state?: RootFinderNearbyStateEvent;
+  } | null>(null);
+  const stateRef = useRef<CrewFinderState | null>(null);
+  const syncUwbRef = useRef<((next: CrewFinderState) => Promise<void>) | null>(null);
   const tokensRef = useRef<Map<string, string>>(new Map());
   const startedRef = useRef<Map<string, string>>(new Map());
   const preparingRef = useRef<Set<string>>(new Set());
   const pollRef = useRef<(() => void) | null>(null);
   const fastUntilRef = useRef(0);
+  /** Con quién se está tratando de conectar rápido (PUT cada 1,5 s): a quien buscás y quien te empezó a buscar. */
+  const fastPeersRef = useRef<Set<string>>(new Set());
   const lastUwbAtRef = useRef<Map<string, number>>(new Map());
   /** Cuándo se arrancó (o rearmó) la sesión de cada amigo, para detectar las que corren sin lecturas. */
   const startedAtRef = useRef<Map<string, number>>(new Map());
@@ -422,6 +483,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     const tokens = tokensRef.current;
     const started = startedRef.current;
     const preparing = preparingRef.current;
+    const arrowMap = arrowsRef.current;
     const handles: Promise<{ remove: () => Promise<void> }>[] = [
       RootFinder.addListener("finderUpdate", (e) => {
         const at = Date.now();
@@ -464,9 +526,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
                 ? `reintento ${e.resumeAttempt}`
                 : e.state === "running" && e.cameraAssistance === undefined
                   ? "retomada por iOS"
-                  : e.cameraAssistance
-                    ? `${e.state} + cámara`
-                    : e.state;
+                  : `${e.state}${e.cameraAssistance ? " + cámara" : ""}${e.edm === "trying" || e.edm === "works" ? " + EDM" : e.edm === "paused" ? " sin EDM (prueba)" : ""}`;
         setUwbHistory((prev) => ({
           ...prev,
           [e.peerId]: [...(prev[e.peerId] ?? []), { state: label, at: Date.now() }].slice(-UWB_HISTORY),
@@ -478,11 +538,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (e.state === "running") setNativeErrors((prev) => ({ ...prev, [e.peerId]: "" }));
         if (e.state === "peerEnded" || e.state === "invalidated") setStartedPeers((prev) => ({ ...prev, [e.peerId]: false }));
         if (e.state === "invalidated" && startedRef.current.get(e.peerId)?.endsWith("|1")) {
-          // Falló con la cámara (ARKit): después de CAMERA_MAX_FAILURES se prueba sin ella, para tener al menos la
-          // distancia exacta.
-          const failures = (cameraFailuresRef.current.get(e.peerId) ?? 0) + 1;
-          cameraFailuresRef.current.set(e.peerId, failures);
-          if (failures >= CAMERA_MAX_FAILURES) setCameraDisabled((prev) => ({ ...prev, [e.peerId]: true }));
+          // Falló con la cámara (ARKit): ver noteCameraFailure.
+          noteCameraFailure(e.peerId);
         }
         if (e.state === "peerEnded" || e.state === "invalidated") {
           // El token de cualquiera de los dos ya no sirve: se arma una sesión nueva con el próximo pedido.
@@ -493,22 +550,64 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         // Se reintenta enseguida (sesión y token nuevos), sin esperar al próximo ciclo.
         if (e.state === "invalidated" && e.reason !== "permission") setTimeout(() => pollRef.current?.(), 500);
       }),
+      RootFinder.addListener("finderArrow", (e) => {
+        if (!Number.isFinite(e.angle)) return;
+        const at = Date.now();
+        arrowsRef.current.set(e.peerId, { angle: e.angle, at });
+        if (at - arrowStateAtRef.current >= ARROW_STATE_MS) {
+          arrowStateAtRef.current = at;
+          setArrows(Object.fromEntries(arrowsRef.current));
+        }
+      }),
       RootFinder.addListener("finderConvergence", (e) => {
         setConvergences((prev) => ({ ...prev, [e.peerId]: e.converged ? null : e.reasons }));
       }),
+      // Bluetooth directo: alguien de la crew con root abierto al alcance, y los tokens que llegan sin el backend.
+      RootFinder.addListener("finderNearby", (e) => {
+        const at = Date.now();
+        const before = nearbySeenRef.current.get(e.peerId) ?? 0;
+        nearbySeenRef.current.set(e.peerId, at);
+        if (at - before >= NEARBY_STATE_MS) setNearbySeen(Object.fromEntries(nearbySeenRef.current));
+        // Es a quien buscás y todavía no hay sesión: se arma ya, así el nativo le pasa el token por Bluetooth.
+        const current = stateRef.current;
+        if (current && e.peerId === targetIdRef.current && !tokensRef.current.has(e.peerId)) {
+          void syncUwbRef.current?.(current);
+        }
+      }),
+      RootFinder.addListener("finderDirectToken", (e) => {
+        if (!e.token) return;
+        const at = Date.now();
+        directTokensRef.current.set(e.peerId, { token: e.token, at });
+        nearbySeenRef.current.set(e.peerId, at);
+        setNearbySeen(Object.fromEntries(nearbySeenRef.current));
+        setDirectTokenAt((prev) => ({ ...prev, [e.peerId]: at }));
+        const current = stateRef.current;
+        if (current) void syncUwbRef.current?.(current);
+      }),
+      RootFinder.addListener("finderNearbyState", (e) => {
+        setNearbyLink((prev) => ({ started: prev?.started ?? true, reason: prev?.reason, state: e }));
+      }),
     ];
+    const directTokens = directTokensRef.current;
+    const nearbySeenMap = nearbySeenRef.current;
     return () => {
       for (const handle of handles) void handle.then((h) => h.remove());
+      arrowMap.clear();
+      directTokens.clear();
+      nearbySeenMap.clear();
+      // También apaga el Bluetooth directo.
       void RootFinder.stopAll().catch(() => undefined);
       tokens.clear();
       started.clear();
       preparing.clear();
     };
-  }, [active]);
+  }, [active, noteCameraFailure]);
 
   const targetIdRef = useRef(targetId);
   useEffect(() => {
     targetIdRef.current = targetId;
+    fastPeersRef.current.clear();
+    if (targetId) fastPeersRef.current.add(targetId);
     fastUntilRef.current = targetId ? Date.now() + FINDER_FAST_WINDOW_MS : 0;
     if (targetId) pollRef.current?.();
   }, [targetId]);
@@ -582,6 +681,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     setCameraPermission(value);
     if (value === "granted") {
       cameraFailuresRef.current.clear();
+      cameraFailedAtRef.current.clear();
       setCameraDisabled({});
       pollRef.current?.();
     }
@@ -594,9 +694,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       (cameraPermission === "granted" || cameraPermission === "unknown") &&
       peerId === targetId &&
       !cameraDisabled[peerId] &&
-      // Primero sin cámara: recién cuando UWB ya midió la distancia se suma la cámara para la dirección. Antes se
-      // arrancaba con cámara y en un iPhone 15 la sesión quedaba "suspended" sin ninguna lectura (dic 2026).
-      Date.now() - (lastUwbAtRef.current.get(peerId) ?? 0) < UWB_RANGED_RECENTLY_MS,
+      // Con cámara desde que arranca y sin sacarla: prenderla o apagarla obliga a iOS a reiniciar la sesión. Antes
+      // arrancaba sin cámara, la sumaba con la primera lectura y la sacaba tras 10 s sin lecturas: con una señal que
+      // iba y venía quedaba en un ida y vuelta que tardaba en conectar y perdía la señal (Mathi, 18/12). Solo después
+      // de una falla con cámara se espera a que UWB mida sin ella (noteCameraFailure).
+      (lastUwbAtRef.current.get(peerId) ?? 0) >= (cameraFailedAtRef.current.get(peerId) ?? 0),
     [cameraForDirection, cameraPermission, targetId, cameraDisabled],
   );
 
@@ -610,18 +712,66 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     );
   }, []);
 
-  /** Arma o corre las sesiones UWB según lo que dijo el backend. */
+  /**
+   * Los integrantes con lo que llegó por Bluetooth: el token más nuevo de los dos caminos y `live` también si está al
+   * alcance del Bluetooth (con datos caídos el backend puede decir que no tiene root abierto).
+   */
+  const withNearby = useCallback((list: CrewFinderMember[], nowMs: number): CrewFinderMember[] => {
+    return list.map((m) => {
+      // Un token del backend que todavía no se anotó (syncUwb no corrió, por ejemplo sin UWB) cuenta como recién llegado.
+      const tracked = serverTokensRef.current.get(m.userId);
+      const server = m.uwbToken ? (tracked?.token === m.uwbToken ? tracked : { token: m.uwbToken, at: nowMs }) : null;
+      const token = freshestToken(server, directTokensRef.current.get(m.userId) ?? null, nowMs);
+      const near = nowMs - (nearbySeenRef.current.get(m.userId) ?? 0) <= NEARBY_SEEN_TTL_MS;
+      if (token === m.uwbToken && (m.live || !near)) return m;
+      return { ...m, uwbToken: token, live: m.live || near };
+    });
+  }, []);
+
+  /** Anota cuándo llegó cada token nuevo del backend (para compararlo con los que llegan por Bluetooth). */
+  const trackServerTokens = useCallback((list: CrewFinderMember[], nowMs: number) => {
+    for (const m of list) {
+      if (!m.uwbToken) serverTokensRef.current.delete(m.userId);
+      else if (serverTokensRef.current.get(m.userId)?.token !== m.uwbToken) {
+        serverTokensRef.current.set(m.userId, { token: m.uwbToken, at: nowMs });
+      }
+    }
+  }, []);
+
+  /** Arma o corre las sesiones UWB según lo que dijo el backend (y lo que llegó por Bluetooth). */
   const syncUwb = useCallback(
     async (next: CrewFinderState) => {
       if (!capabilities?.supported || uwbDenied || !rootFinderAvailable() || !next.sharing) return;
       // Sesiones que corren sin ninguna lectura: se rearman (ver UWB_STALL_MS).
       const nowMs = Date.now();
+      trackServerTokens(next.members, nowMs);
+      const members = withNearby(next.members, nowMs);
       const resetNow = new Set<string>();
       for (const [peerId, key] of Array.from(startedRef.current.entries())) {
         const since = startedAtRef.current.get(peerId) ?? nowMs;
         const lastReading = lastUwbAtRef.current.get(peerId) ?? 0;
         const suspendedAt = suspendedAtRef.current.get(peerId);
-        const stalled = nowMs - since >= UWB_STALL_MS && nowMs - lastReading >= UWB_STALL_MS;
+        const friendForGps = members.find((m) => m.userId === peerId);
+        const me = myFixRef.current;
+        const gpsMinDistance =
+          me && friendForGps?.location
+            ? (() => {
+                const friendFix = {
+                  lat: friendForGps.location.lat,
+                  lng: friendForGps.location.lng,
+                  accuracy: friendForGps.location.accuracy,
+                  at: Date.parse(friendForGps.location.at),
+                };
+                return distanceMeters(me, friendFix) - gpsUncertainty(me, friendFix, nowMs);
+              })()
+            : null;
+        const stalled = shouldResetStalledUwb({
+          startedAt: since,
+          lastReadingAt: lastReading,
+          nowMs,
+          stallMs: UWB_STALL_MS,
+          gpsMinDistance,
+        });
         const systemPaused = (quickSuspendsRef.current.get(peerId) ?? 0) >= 2;
         const stuckSuspended =
           suspendedAt !== undefined && nowMs - suspendedAt >= UWB_SUSPENDED_RESET_MS && !isDocumentHidden() && !systemPaused;
@@ -630,17 +780,14 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (waitingForIos(peerId, nowMs)) continue;
         if (systemPaused && nowMs - since < 30_000) continue;
         if (!stalled && !stuckSuspended) continue;
-        const friend = next.members.find((m) => m.userId === peerId);
+        const friend = members.find((m) => m.userId === peerId);
         if (!friend?.live || !friend.uwbToken) continue;
         startedAtRef.current.set(peerId, nowMs);
         suspendedAtRef.current.delete(peerId);
         resetNow.add(peerId);
         setUwbResets((prev) => ({ ...prev, [peerId]: (prev[peerId] ?? 0) + 1 }));
-        if (key.endsWith("|1")) {
-          // Con cámara: se sigue sin ella (al menos la distancia exacta).
-          cameraFailuresRef.current.set(peerId, CAMERA_MAX_FAILURES);
-          setCameraDisabled((prev) => ({ ...prev, [peerId]: true }));
-        }
+        // Con cámara: la próxima va sin ella hasta que UWB mida (ver noteCameraFailure).
+        if (key.endsWith("|1")) noteCameraFailure(peerId);
         // Siempre sesión y token nuevos: re-correr la misma sesión no la sacaba de "suspended". El otro la rearma al
         // recibir el token nuevo.
         startedRef.current.delete(peerId);
@@ -651,7 +798,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       }
       // Con quién: el amigo que buscás y cualquiera que tenga la pantalla abierta y te haya mandado su token.
       const wanted = new Set(
-        next.members.filter((m) => m.live && (m.userId === targetId || m.uwbToken)).map((m) => m.userId),
+        members.filter((m) => m.live && (m.userId === targetId || m.uwbToken)).map((m) => m.userId),
       );
       let prepared = false;
       for (const peerId of wanted) {
@@ -669,15 +816,26 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
           preparingRef.current.delete(peerId);
         }
       }
-      for (const member of next.members) {
+      for (const member of members) {
         const token = member.uwbToken;
+        // Llegó por Bluetooth: el otro ya recibe el tuyo por ahí, no hacen falta PUT rápidos.
+        const direct = directTokensRef.current.get(member.userId);
+        const viaBluetooth = !!direct && direct.token === token && Date.now() - direct.at <= DIRECT_TOKEN_TTL_MS;
         // Recién rearmada sin cámara: arranca en el próximo ciclo, cuando wantsCamera ya lo sabe.
         if (!token || !tokensRef.current.has(member.userId) || resetNow.has(member.userId)) continue;
         // Esperando que iOS la retome: un token nuevo del otro la volvería a correr y reiniciaría la espera.
         if (waitingForIos(member.userId, Date.now())) continue;
+        // Hacia quien buscás en iPhone 14+: se espera a saber si hay permiso de cámara (tarda milisegundos) para
+        // arrancar directo con ella y no tener que reiniciar la sesión después.
+        if (member.userId === targetId && cameraForDirection && cameraPermission === null) continue;
         const camera = wantsCamera(member.userId);
         const key = `${token}|${camera ? 1 : 0}`;
         if (startedRef.current.get(member.userId) === key) continue;
+        // Un token nuevo: te está buscando (o rearmó). Unos segundos de PUT rápidos para que le llegue el tuyo.
+        if (!viaBluetooth && !startedRef.current.get(member.userId)?.startsWith(token)) {
+          fastPeersRef.current.add(member.userId);
+          fastUntilRef.current = Math.max(fastUntilRef.current, Date.now() + FINDER_FAST_INCOMING_MS);
+        }
         try {
           await withTimeout(
             RootFinder.start({ peerId: member.userId, token, cameraAssistance: camera }),
@@ -703,8 +861,57 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       // El otro necesita tu token cuanto antes: no se espera al próximo ciclo.
       if (prepared) pollRef.current?.();
     },
-    [capabilities, targetId, uwbDenied, waitingForIos, wantsCamera],
+    [
+      cameraForDirection,
+      cameraPermission,
+      capabilities,
+      noteCameraFailure,
+      targetId,
+      trackServerTokens,
+      uwbDenied,
+      waitingForIos,
+      wantsCamera,
+      withNearby,
+    ],
   );
+
+  useEffect(() => {
+    syncUwbRef.current = syncUwb;
+  }, [syncUwb]);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  // Bluetooth directo: con tus claves y las de la crew (vienen en el estado), el nativo anuncia y busca a la crew y le
+  // pasa los tokens sin el backend. Se vuelve a llamar solo si cambian las claves o quiénes están, o el Bluetooth.
+  const nearby = useMemo(() => nearbyPayload(state), [state]);
+  const nearbySignature = nearby?.signature ?? null;
+  const nearbyRef = useRef(nearby);
+  useEffect(() => {
+    nearbyRef.current = nearby;
+  }, [nearby]);
+  const nearbyStartedRef = useRef(false);
+  useEffect(() => {
+    if (!active || !capabilities?.supported || !rootFinderAvailable()) return;
+    const payload = nearbyRef.current;
+    if (!nearbySignature || !payload) {
+      if (nearbyStartedRef.current) {
+        nearbyStartedRef.current = false;
+        void stopFinderNearby();
+      }
+      return;
+    }
+    let cancelled = false;
+    void startFinderNearby(payload.keys, payload.peers).then((result) => {
+      if (cancelled) return;
+      nearbyStartedRef.current = result.started;
+      setNearbyLink((prev) => ({ started: result.started, reason: result.reason, state: prev?.state }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, bluetooth, capabilities, nearbySignature]);
 
   // El ciclo: PUT cada FINDER_POLL_MS con la pantalla visible.
   useEffect(() => {
@@ -749,10 +956,17 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       }
     };
     const nextPollDelay = () => {
-      const target = targetIdRef.current;
-      if (!target || Date.now() > fastUntilRef.current || !rootFinderAvailable()) return FINDER_POLL_MS;
-      const lastUwb = lastUwbAtRef.current.get(target) ?? 0;
-      return Date.now() - lastUwb < 3000 ? FINDER_POLL_MS : FINDER_FAST_POLL_MS;
+      const nowMs = Date.now();
+      if (nowMs > fastUntilRef.current || !rootFinderAvailable()) {
+        fastPeersRef.current.clear();
+        if (targetIdRef.current) fastPeersRef.current.add(targetIdRef.current);
+        return FINDER_POLL_MS;
+      }
+      // Rápido mientras alguno de esos todavía no tiene lecturas UWB recientes.
+      for (const peerId of fastPeersRef.current) {
+        if (nowMs - (lastUwbAtRef.current.get(peerId) ?? 0) >= 3000) return FINDER_FAST_POLL_MS;
+      }
+      return FINDER_POLL_MS;
     };
     pollRef.current = () => void tick();
     void tick();
@@ -773,10 +987,22 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       const friend = member.location
         ? { lat: member.location.lat, lng: member.location.lng, accuracy: member.location.accuracy, at: Date.parse(member.location.at) }
         : null;
-      return finderReading({ me: myFix, friend, heading, uwb: uwb[member.userId] ?? null, nowMs: now });
+      return finderReading({
+        me: myFix,
+        friend,
+        heading,
+        uwb: uwb[member.userId] ?? null,
+        arrow: arrows[member.userId] ?? null,
+        nowMs: Math.max(now, arrows[member.userId]?.at ?? 0),
+      });
     },
-    [heading, myFix, now, uwb],
+    [arrows, heading, myFix, now, uwb],
   );
+
+  const liveArrow = useCallback((userId: string): number | null => {
+    const arrow = arrowsRef.current.get(userId);
+    return arrow && Date.now() - arrow.at <= UWB_ARROW_FRESH_MS ? arrow.angle : null;
+  }, []);
 
   // Las vibraciones de la búsqueda (cambiar de lado, adelante, "Acá") las hace la pantalla Localizar (finderGuidance).
 
@@ -830,10 +1056,44 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         waitingForIosMs: waitingForIos(member.userId, now) ? now - (suspendedAtRef.current.get(member.userId) ?? now) : undefined,
         appSessions: tokensRef.current.size,
         bluetooth,
+        edm: reading?.edm ?? null,
+        gyroArrow: !!arrows[member.userId] && now - arrows[member.userId].at <= 2000,
+        azimuthSource: reading?.azimuthSource ?? null,
+        azimuthFlipped: !!reading?.azimuthFlipped,
         history: (uwbHistory[member.userId] ?? []).map((h) => `${h.state} hace ${Math.max(0, Math.round((now - h.at) / 1000))} s`),
+        nearby:
+          now - (directTokenAt[member.userId] ?? 0) <= DIRECT_TOKEN_TTL_MS
+            ? "token"
+            : now - (nearbySeen[member.userId] ?? 0) <= NEARBY_SEEN_TTL_MS
+              ? "seen"
+              : nearbyLink?.started
+                ? "on"
+                : "off",
+        nearbyReason: nearbyLink ? (nearbyLink.started ? null : nearbyLink.reason ?? null) : "keys",
       };
     },
-    [bluetooth, capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory, systemSuspended, waitingForIos],
+    [
+      arrows,
+      bluetooth,
+      capabilities,
+      cameraDisabled,
+      cameraPermission,
+      convergences,
+      directTokenAt,
+      nativeErrors,
+      nativeStates,
+      nearbyLink,
+      nearbySeen,
+      now,
+      preparedPeers,
+      startedPeers,
+      uwb,
+      uwbDenied,
+      uwbResets,
+      uwbHistory,
+      systemSuspended,
+      waitingForIos,
+    ],
   );
 
   const ping = useCallback(
@@ -857,9 +1117,15 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
 
   const pingedRecently = useCallback((userId: string) => now - (pings[userId] ?? 0) < PING_COOLDOWN_MS, [now, pings]);
 
+  // La pantalla ve también lo que llegó por Bluetooth: con datos caídos, el amigo cerca sigue "con root abierto".
+  const viewState = useMemo(
+    () => (state ? { ...state, members: withNearby(state.members, now) } : null),
+    [now, state, withNearby],
+  );
+
   return useMemo(
     () => ({
-      state,
+      state: viewState,
       loading,
       error,
       active,
@@ -874,6 +1140,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       heading,
       capabilities,
       readingFor,
+      liveArrow,
       uwbStatus,
       convergence,
       uwbVertical,
@@ -892,6 +1159,6 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       uwbPaused,
       retryLocation,
     }),
-    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
+    [viewState, state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, liveArrow, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
   );
 }

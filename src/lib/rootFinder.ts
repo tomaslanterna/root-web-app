@@ -19,12 +19,23 @@ export interface RootFinderCapabilities {
 
 export type RootFinderState = "running" | "suspended" | "timeout" | "peerEnded" | "invalidated";
 
+/**
+ * Distancia extendida (EDM, iOS 17+, los dos iPhone 15 o posteriores; builds desde dic 2026): "trying" activa y
+ * esperando la primera lectura, "works" ya midió con ella, "paused" se está probando sin ella (no midió en 10 s),
+ * "broken" sin ella midió y con ella no (apagada para ese amigo), "unsupported" alguno de los dos no la tiene.
+ */
+export type FinderEdm = "unsupported" | "trying" | "works" | "paused" | "broken";
+
 export interface RootFinderStateEvent {
   peerId: string;
   state: RootFinderState;
   cameraAssistance?: boolean;
-  /** Con "invalidated": permission (no lo permitieron), timeout, limit o error. */
-  reason?: "permission" | "timeout" | "limit" | "error";
+  edm?: FinderEdm;
+  /**
+   * Con "invalidated": permission (no lo permitieron), timeout, limit, sessionFailed, invalidConfiguration, edmLimit
+   * (demasiadas sesiones con distancia extendida: la próxima va sin ella) o error.
+   */
+  reason?: "permission" | "timeout" | "limit" | "sessionFailed" | "invalidConfiguration" | "edmLimit" | "error";
   message?: string;
   /** Con "suspended" (builds desde dic 2026): para saber por qué iOS la suspendió. */
   appState?: "active" | "inactive" | "background" | "unknown";
@@ -39,6 +50,18 @@ export interface RootFinderStateEvent {
 
 export interface RootFinderUpdateEvent extends UwbReading {
   peerId: string;
+}
+
+/**
+ * La flecha hacia un amigo, 20 veces por segundo (builds desde dic 2026): la última dirección UWB pasada a un rumbo fijo
+ * con la gravedad y el giroscopio, así gira al instante con el teléfono y sigue hasta 3 s sin lecturas nuevas.
+ */
+export interface RootFinderArrowEvent {
+  peerId: string;
+  /** Grados, 0 = hacia donde apunta el teléfono, positivo a la derecha. */
+  angle: number;
+  /** Ms desde la última lectura con dirección. */
+  age: number;
 }
 
 export interface RootFinderConvergenceEvent {
@@ -64,10 +87,46 @@ export interface RootFinderBluetoothEvent {
   bluetooth: FinderBluetooth;
 }
 
+/** Una clave del día (UTC) para reconocerse por Bluetooth (la da el backend; ver `CREW_FINDER.md`). */
+export interface NearbyKey {
+  day: string;
+  key: string;
+}
+
+/**
+ * Bluetooth directo (builds desde dic 2026): por qué no arrancó. "permission": root no tiene el permiso de Bluetooth
+ * (nunca se pide acá); "unsupported": iPhone sin UWB; "keys": el backend no mandó claves; "unavailable": build viejo.
+ */
+export type NearbyStartReason = "permission" | "unsupported" | "keys" | "unavailable";
+
+/** Alguien de la crew con la pantalla abierta está al alcance del Bluetooth. */
+export interface RootFinderNearbyEvent {
+  peerId: string;
+}
+
+/** Llegó por Bluetooth, firmado, el token UWB que ese amigo generó para este teléfono. */
+export interface RootFinderDirectTokenEvent {
+  peerId: string;
+  token: string;
+}
+
+/** Estado del Bluetooth directo, para el diagnóstico. */
+export interface RootFinderNearbyStateEvent {
+  central: "on" | "off" | "denied" | "unsupported" | "stopped" | "unknown";
+  peripheral: "on" | "off" | "denied" | "unsupported" | "stopped" | "unknown";
+  advertising: boolean;
+  links: number;
+  peers: string[];
+}
+
 interface RootFinderPlugin {
   getCapabilities(): Promise<RootFinderCapabilities>;
   prepare(options: { peerId: string }): Promise<{ peerId: string; token: string }>;
-  start(options: { peerId: string; token: string; cameraAssistance?: boolean }): Promise<{ running: boolean; cameraAssistance?: boolean }>;
+  start(options: {
+    peerId: string;
+    token: string;
+    cameraAssistance?: boolean;
+  }): Promise<{ running: boolean; cameraAssistance?: boolean; edm?: FinderEdm }>;
   stop(options: { peerId: string }): Promise<void>;
   stopAll(): Promise<void>;
   startHeading(): Promise<{ started: boolean }>;
@@ -76,11 +135,20 @@ interface RootFinderPlugin {
   requestCameraPermission(): Promise<{ camera: CameraPermission }>;
   checkBluetooth(): Promise<{ bluetooth: FinderBluetooth }>;
   requestBluetooth(): Promise<{ bluetooth: FinderBluetooth }>;
+  startNearby(options: {
+    keys: NearbyKey[];
+    peers: { userId: string; keys: NearbyKey[] }[];
+  }): Promise<{ started: boolean; reason?: NearbyStartReason }>;
+  stopNearby(): Promise<void>;
   addListener(event: "finderUpdate", fn: (e: RootFinderUpdateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderState", fn: (e: RootFinderStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderConvergence", fn: (e: RootFinderConvergenceEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderHeading", fn: (e: RootFinderHeadingEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderBluetooth", fn: (e: RootFinderBluetoothEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderArrow", fn: (e: RootFinderArrowEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderNearby", fn: (e: RootFinderNearbyEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderDirectToken", fn: (e: RootFinderDirectTokenEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderNearbyState", fn: (e: RootFinderNearbyStateEvent) => void): Promise<PluginListenerHandle>;
 }
 
 export const RootFinder = registerPlugin<RootFinderPlugin>("RootFinder");
@@ -201,4 +269,25 @@ export async function requestCompassPermission(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Prende (o actualiza) el Bluetooth directo con tus claves y las de la crew. Nunca pide permisos: sin el de Bluetooth
+ * responde `permission` y todo sigue por el backend. En builds viejos, `unavailable`.
+ */
+export async function startFinderNearby(
+  keys: NearbyKey[],
+  peers: { userId: string; keys: NearbyKey[] }[],
+): Promise<{ started: boolean; reason?: NearbyStartReason }> {
+  if (!rootFinderAvailable()) return { started: false, reason: "unavailable" };
+  try {
+    return await RootFinder.startNearby({ keys, peers });
+  } catch {
+    return { started: false, reason: "unavailable" };
+  }
+}
+
+export async function stopFinderNearby(): Promise<void> {
+  if (!rootFinderAvailable()) return;
+  await RootFinder.stopNearby().catch(() => undefined);
 }

@@ -4,6 +4,8 @@ import Capacitor
 import CoreLocation
 import AVFoundation
 import CoreBluetooth
+import CoreMotion
+import CryptoKit
 import NearbyInteraction
 import simd
 
@@ -22,7 +24,20 @@ import simd
 /// - Bluetooth: con el Bluetooth apagado iOS suspende toda sesión UWB apenas arranca, sin avisar por qué (iPhone 15 con
 ///   iOS 27.2.1, dic 2026). La página lo consulta para pedir que lo prendan (`checkBluetooth` / `requestBluetooth`).
 ///
-/// Eventos para la página: `finderUpdate`, `finderState`, `finderConvergence`, `finderHeading`, `finderBluetooth`.
+/// - Distancia extendida (EDM, iOS 17+): entre dos iPhone 15 o posteriores se activa sola. Es lo que usa Encontrar con
+///   amigos (unas 3 veces más alcance). Hay reportes de EDM que arranca y nunca da distancia (iOS 26, iPhone con Watch):
+///   si en `edmTrial` no llega ninguna lectura se sigue sin EDM y, si así sí mide, queda apagada para ese amigo.
+/// - Flecha con el giroscopio (dic 2026): la dirección UWB se pasa al plano horizontal con la gravedad (antes se
+///   desviaba con el teléfono inclinado) y se guarda como rumbo fijo en el mundo; entre lecturas la flecha gira con el
+///   giroscopio al instante (`finderArrow`, 20 por segundo), como en Encontrar. Antes era la última lectura tal cual:
+///   al girar el teléfono, o si faltaba una lectura, quedaba apuntando para donde estaba.
+///
+/// - Bluetooth directo (dic 2026): además del backend, los iPhone de la crew se pasan los tokens por Bluetooth
+///   (`RootNearbyLink`, al final del archivo). Conecta antes y anda aunque en la fiesta no haya datos. Solo con la app
+///   abierta y con el permiso de Bluetooth ya dado (nunca lo pide: lo pide la hoja de permisos de la página).
+///
+/// Eventos para la página: `finderUpdate`, `finderState`, `finderConvergence`, `finderHeading`, `finderBluetooth`,
+/// `finderArrow`, `finderNearby`, `finderDirectToken`, `finderNearbyState`.
 @objc(RootFinderPlugin)
 public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, CLLocationManagerDelegate, CBCentralManagerDelegate {
     public let identifier = "RootFinderPlugin"
@@ -39,6 +54,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         CAPPluginMethod(name: "requestCameraPermission", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "checkBluetooth", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestBluetooth", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startNearby", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopNearby", returnType: CAPPluginReturnPromise),
     ]
 
     /// Una sesión por amigo (peerId = id de usuario del backend).
@@ -49,8 +66,54 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         var running = false
         /// Veces que se volvió a correr después de que iOS la suspendiera (se vuelve a 0 con una lectura o un token nuevo).
         var resumeAttempts = 0
+        /// Distancia extendida (ver `Edm`).
+        var edm: Edm = .unsupported
+        /// Cuándo se corrió la configuración actual y cuándo llegó la última lectura (epoch, s).
+        var ranAt: TimeInterval = 0
+        var lastReadingAt: TimeInterval = 0
+        /// Rumbo del amigo en el marco del giroscopio (rad, antihorario visto desde arriba), filtrado. No cambia al girar
+        /// el teléfono: la flecha es `yaw - bearing`.
+        var bearing: Double?
+        var bearingAt: TimeInterval = 0
+        /// Una medición que saltó lejos del rumbo: se acepta recién si la siguiente coincide con ella (rebotes).
+        var outlier: Double?
+        /// El discovery token de esta sesión archivado (lo que se manda al otro, por el backend o por Bluetooth).
+        var archivedToken: Data?
         init(session: NISession) { self.session = session }
     }
+
+    /// Distancia extendida: `trying` (activa, esperando la primera lectura), `works` (ya midió con ella), `paused`
+    /// (`edmTrial` sin lecturas: se prueba sin ella por `edmRetry`), `broken` (sin ella midió y con ella no: queda
+    /// apagada para ese amigo hasta salir de la pantalla), `unsupported` (alguno de los dos no la tiene).
+    private enum Edm: String { case unsupported, trying, works, paused, broken }
+
+    private static let edmTrial: TimeInterval = 10
+    private static let edmRetry: TimeInterval = 25
+    /// Cuánto sigue la flecha (girando con el giroscopio) sin una lectura de dirección nueva.
+    private static let bearingHold: TimeInterval = 3
+    /// Cuánto pesa cada lectura nueva en el rumbo filtrado (las lecturas UWB tiemblan 10–20°).
+    private static let bearingGain = 0.35
+    private static let outlierRad = 70 * Double.pi / 180
+
+    /// Amigos con los que EDM no anduvo en esta visita (también si iOS dijo que hay demasiadas sesiones con EDM).
+    private var edmBroken: Set<String> = []
+
+    // Giroscopio y gravedad para la flecha (sin permisos: Core Motion solo pide permiso para actividad y podómetro).
+    private let motionManager = CMMotionManager()
+    /// "Arriba" en el marco del teléfono (x a la derecha, y hacia arriba de la pantalla, z hacia la persona).
+    private var gravityUp: simd_double3?
+    /// Giro acumulado del teléfono alrededor de la vertical (rad, antihorario visto desde arriba).
+    private var yaw: Double = 0
+    private var lastMotionTimestamp: TimeInterval?
+    private var lastArrowAt: TimeInterval = 0
+
+    /// Apple no documenta el signo de `horizontalAngle` (llega con la cámara, iPhone 14+). Se confirma con el giroscopio:
+    /// al girar el teléfono a la izquierda el amigo tiene que quedar más a la derecha. Si las lecturas giran al revés, se
+    /// invierte (y se recuerda en el teléfono).
+    private var signAnchor: [String: (value: Double, yaw: Double, at: TimeInterval)] = [:]
+    private var signVotes: [String: Int] = [:]
+    private var signFlip: [String: Bool] = [:]
+    private static let signFlipKey = "root.finder.signFlip."
 
     private var peers: [String: Peer] = [:]
     private lazy var headingManager: CLLocationManager = {
@@ -214,11 +277,14 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         DispatchQueue.main.async {
             let peer = self.peers[peerId] ?? self.makePeer(peerId)
             guard let token = peer.session.discoveryToken,
-                  let data = try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true) else {
+                  let data = peer.archivedToken ?? (try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true)) else {
                 self.discard(peerId)
                 call.reject("No se pudo generar el token", "TOKEN")
                 return
             }
+            peer.archivedToken = data
+            // Si ese amigo está al alcance del Bluetooth, le llega ya, sin esperar al backend.
+            self.nearby?.offerAgain(peerId)
             call.resolve(["peerId": peerId, "token": data.base64EncodedString()])
         }
     }
@@ -239,6 +305,62 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     private func discard(_ peerId: String) {
         guard let peer = peers.removeValue(forKey: peerId) else { return }
         peer.session.invalidate()
+        stopMotionIfIdle()
+    }
+
+    /// Los dos iPhone tienen distancia extendida (iPhone 15 o posteriores, iOS 17+).
+    private func edmCapable(_ token: NIDiscoveryToken) -> Bool {
+        if #available(iOS 17.0, *) {
+            return NISession.deviceCapabilities.supportsExtendedDistanceMeasurement
+                && token.deviceCapabilities.supportsExtendedDistanceMeasurement
+        }
+        return false
+    }
+
+    /// La configuración de la sesión según cámara y distancia extendida, con el token del otro iPhone.
+    private func configuration(for peer: Peer) -> NINearbyPeerConfiguration? {
+        guard let remote = peer.remoteToken, let data = Data(base64Encoded: remote),
+              let token = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: data) else { return nil }
+        let config = NINearbyPeerConfiguration(peerToken: token)
+        if #available(iOS 16.0, *) { config.isCameraAssistanceEnabled = peer.cameraAssistance }
+        if #available(iOS 17.0, *) {
+            config.isExtendedDistanceMeasurementEnabled = peer.edm == .trying || peer.edm == .works
+        }
+        return config
+    }
+
+    /// Corre (o vuelve a correr con otra configuración) la sesión de peerId. Re-correr la misma sesión no cambia el token.
+    private func runSession(_ peerId: String, _ peer: Peer) {
+        guard let config = configuration(for: peer) else { return }
+        peer.running = true
+        peer.ranAt = Date().timeIntervalSince1970
+        peer.session.run(config)
+        startMotion()
+        if peer.edm == .trying || peer.edm == .paused { scheduleEdmCheck(peerId, peer) }
+    }
+
+    /// Sin ninguna lectura con EDM en `edmTrial`: se prueba sin EDM. Sin lecturas tampoco en `edmRetry`, quizás estaban
+    /// lejos: EDM otra vez. Una lectura en cualquiera de los dos corta la prueba (ver `session(_:didUpdate:)`).
+    private func scheduleEdmCheck(_ peerId: String, _ peer: Peer) {
+        let ranAt = peer.ranAt
+        let state = peer.edm
+        let wait = state == .trying ? Self.edmTrial : Self.edmRetry
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, let current = self.peers[peerId], current === peer, current.running,
+                  current.ranAt == ranAt, current.edm == state, current.lastReadingAt < ranAt else { return }
+            current.edm = state == .trying ? .paused : .trying
+            self.runSession(peerId, current)
+            self.notifyRunning(peerId, current)
+        }
+    }
+
+    private func notifyRunning(_ peerId: String, _ peer: Peer) {
+        notifyListeners("finderState", data: [
+            "peerId": peerId,
+            "state": "running",
+            "cameraAssistance": peer.cameraAssistance,
+            "edm": peer.edm.rawValue,
+        ])
     }
 
     /// Corre la sesión de peerId con el token que generó el otro iPhone. Si ya corre con ese token no hace nada.
@@ -262,7 +384,6 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
                 call.reject("Token inválido", "TOKEN")
                 return
             }
-            let config = NINearbyPeerConfiguration(peerToken: token)
             var camera = false
             // Sin permiso de cámara, ARKit no arranca y la sesión entera falla (NIERROR_SESSION_FAILED): sin cámara al
             // menos queda la distancia exacta. El permiso lo pide antes la página (requestCameraPermission).
@@ -271,21 +392,20 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
                 // Una sola sesión con cámara a la vez (ARKit corre una sola sesión): se la saca a las demás.
                 for (otherId, other) in self.peers where otherId != peerId && other.cameraAssistance {
                     other.cameraAssistance = false
-                    if let remote = other.remoteToken, let otherData = Data(base64Encoded: remote),
-                       let otherToken = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: otherData) {
-                        other.session.run(NINearbyPeerConfiguration(peerToken: otherToken))
-                    }
+                    if other.remoteToken != nil { self.runSession(otherId, other) }
                 }
-                config.isCameraAssistanceEnabled = true
                 camera = true
+            }
+            // Token nuevo del otro: se vuelve a probar la distancia extendida (salvo que ya haya fallado en esta visita).
+            if peer.remoteToken != tokenString {
+                peer.edm = !self.edmCapable(token) ? .unsupported : self.edmBroken.contains(peerId) ? .broken : .trying
             }
             peer.remoteToken = tokenString
             peer.cameraAssistance = camera
-            peer.running = true
             peer.resumeAttempts = 0
-            peer.session.run(config)
-            self.notifyListeners("finderState", data: ["peerId": peerId, "state": "running", "cameraAssistance": camera])
-            call.resolve(["running": true, "cameraAssistance": camera])
+            self.runSession(peerId, peer)
+            self.notifyRunning(peerId, peer)
+            call.resolve(["running": true, "cameraAssistance": camera, "edm": peer.edm.rawValue])
         }
     }
 
@@ -303,31 +423,110 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     @objc func stopAll(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             for id in Array(self.peers.keys) { self.discard(id) }
+            self.edmBroken.removeAll()
             self.headingManager.stopUpdatingHeading()
             self.bluetoothManager?.delegate = nil
             self.bluetoothManager = nil
+            self.nearby?.stop()
+            self.nearby = nil
             call.resolve()
         }
+    }
+
+    // MARK: - Bluetooth directo (tokens sin pasar por el backend)
+
+    private var nearby: RootNearbyLink?
+
+    private static func dayKeys(_ items: [JSObject]?) -> [RootNearbyLink.DayKey] {
+        (items ?? []).compactMap { item in
+            guard let day = item["day"] as? String, let key = item["key"] as? String,
+                  let data = Data(base64Encoded: key), data.count >= 16 else { return nil }
+            return RootNearbyLink.DayKey(day: day, key: SymmetricKey(data: data))
+        }
+    }
+
+    /// Prende (o actualiza) el Bluetooth directo con tus claves y las de la crew: `{keys: [{day, key}], peers: [{userId,
+    /// keys}]}`. Solo con el permiso de Bluetooth ya dado: sin él responde `{started: false, reason: "permission"}` y la
+    /// página sigue solo con el backend.
+    @objc func startNearby(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.uwbSupported else {
+                call.resolve(["started": false, "reason": "unsupported"])
+                return
+            }
+            guard CBManager.authorization == .allowedAlways else {
+                call.resolve(["started": false, "reason": "permission"])
+                return
+            }
+            let mine = Self.dayKeys(call.getArray("keys", JSObject.self))
+            guard !mine.isEmpty else {
+                call.resolve(["started": false, "reason": "keys"])
+                return
+            }
+            var friends: [String: [RootNearbyLink.DayKey]] = [:]
+            for item in call.getArray("peers", JSObject.self) ?? [] {
+                guard let userId = item["userId"] as? String, !userId.isEmpty else { continue }
+                let keys = Self.dayKeys(item["keys"] as? [JSObject])
+                if !keys.isEmpty { friends[userId] = keys }
+            }
+            let link = self.nearby ?? self.makeNearby()
+            link.update(myKeys: mine, friends: friends)
+            call.resolve(["started": true])
+        }
+    }
+
+    @objc func stopNearby(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.nearby?.stop()
+            self.nearby = nil
+            call.resolve()
+        }
+    }
+
+    private func makeNearby() -> RootNearbyLink {
+        let link = RootNearbyLink()
+        link.tokenFor = { [weak self] peerId in self?.peers[peerId]?.archivedToken }
+        link.onSeen = { [weak self] peerId in
+            self?.notifyListeners("finderNearby", data: ["peerId": peerId])
+        }
+        link.onToken = { [weak self] peerId, token in
+            self?.notifyListeners("finderDirectToken", data: ["peerId": peerId, "token": token])
+        }
+        link.onState = { [weak self] state in
+            self?.notifyListeners("finderNearbyState", data: state)
+        }
+        nearby = link
+        return link
     }
 
     // MARK: - NISessionDelegate
 
     public func session(_ session: NISession, didUpdate nearbyObjects: [NINearbyObject]) {
-        guard let peerId = peerId(for: session), let object = nearbyObjects.first else { return }
-        peers[peerId]?.resumeAttempts = 0
-        var data: [String: Any] = ["peerId": peerId, "at": Date().timeIntervalSince1970 * 1000]
+        guard let peerId = peerId(for: session), let peer = peers[peerId], let object = nearbyObjects.first else { return }
+        let now = Date().timeIntervalSince1970
+        peer.resumeAttempts = 0
+        peer.lastReadingAt = now
+        switch peer.edm {
+        case .trying: peer.edm = .works
+        case .paused:
+            // Con EDM no midió nunca y sin EDM sí: queda apagada para este amigo en esta visita.
+            peer.edm = .broken
+            edmBroken.insert(peerId)
+        default: break
+        }
+        var data: [String: Any] = ["peerId": peerId, "at": now * 1000, "edm": peer.edm.rawValue]
         if let distance = object.distance { data["distance"] = Double(distance) }
+        var measured: (value: Double, source: String)?
         if let direction = object.direction {
-            // Marco del teléfono: x a la derecha, y hacia arriba de la pantalla, -z hacia atrás del teléfono.
-            // "Adelante" es -z con el teléfono parado y +y con el teléfono acostado; y - z sirve para los dos.
-            data["azimuth"] = Double(atan2(direction.x, direction.y - direction.z))
-            data["elevation"] = Double(asin(max(-1, min(1, direction.y))))
             data["direction"] = [Double(direction.x), Double(direction.y), Double(direction.z)]
+            data["elevation"] = elevation(direction)
+            if let azimuth = horizontalAzimuth(direction) { measured = (azimuth, "direction") }
         }
         if #available(iOS 16.0, *) {
-            // Con la cámara, a veces llega solo el ángulo horizontal (sin el vector 3D).
-            if object.direction == nil, let angle = object.horizontalAngle, !angle.isNaN {
+            // Con la cámara (iPhone 14+) muchas veces llega solo el ángulo horizontal, sin el vector 3D.
+            if let angle = object.horizontalAngle, !angle.isNaN {
                 data["horizontalAngle"] = Double(angle)
+                if measured == nil { measured = (Double(angle), "horizontalAngle") }
             }
             switch object.verticalDirectionEstimate {
             case .same: data["vertical"] = "same"
@@ -337,20 +536,151 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             default: data["vertical"] = "unknown"
             }
         }
+        if let measured {
+            let azimuth = calibrated(measured.value, source: measured.source, at: now)
+            data["azimuth"] = azimuth
+            data["azimuthSource"] = measured.source
+            if signFlip[measured.source] == true { data["azimuthFlipped"] = true }
+            updateBearing(peer, azimuth: azimuth, at: now)
+        }
         notifyListeners("finderUpdate", data: data)
+    }
+
+    // MARK: - Flecha (gravedad + giroscopio)
+
+    private func wrapAngle(_ angle: Double) -> Double { atan2(sin(angle), cos(angle)) }
+
+    /// Ángulo hacia el amigo en el plano horizontal (rad, 0 = hacia donde apunta el teléfono, positivo a la derecha).
+    /// "Adelante" es hacia donde apunta la parte de arriba del teléfono acostado o la parte de atrás del teléfono
+    /// parado: la proyección horizontal de (y − z). Antes era `atan2(x, y − z)` en el marco del teléfono, que con el
+    /// teléfono inclinado (como se lo lleva al caminar) achicaba los ángulos y no tenía en cuenta la diferencia de
+    /// altura. nil si el amigo está casi justo arriba o abajo (no hay rumbo).
+    private func horizontalAzimuth(_ direction: simd_float3) -> Double? {
+        let v = simd_double3(Double(direction.x), Double(direction.y), Double(direction.z))
+        guard let up = gravityUp else { return atan2(v.x, v.y - v.z) }
+        var forward = simd_double3(0, 1, -1)
+        forward -= simd_dot(forward, up) * up
+        let right = simd_cross(forward, up)
+        let flat = v - simd_dot(v, up) * up
+        guard simd_length(forward) > 0.2, simd_length(flat) > 0.2 else { return nil }
+        return atan2(simd_dot(flat, right), simd_dot(flat, forward))
+    }
+
+    /// Cuánto más arriba (positivo) o abajo está el amigo, en rad, respecto del horizonte (o de la pantalla sin gravedad).
+    private func elevation(_ direction: simd_float3) -> Double {
+        let v = simd_normalize(simd_double3(Double(direction.x), Double(direction.y), Double(direction.z)))
+        let up = gravityUp ?? simd_double3(0, 1, 0)
+        return asin(max(-1, min(1, simd_dot(v, up))))
+    }
+
+    /// Ver `signFlip`: compara cuánto giró el teléfono (giroscopio) con cuánto cambió el ángulo medido, en pares de
+    /// lecturas separadas 0,4 a 1,5 s con un giro de más de 17°. Hacen falta 4 votos netos en contra para invertirlo.
+    private func calibrated(_ raw: Double, source: String, at now: TimeInterval) -> Double {
+        if signFlip[source] == nil { signFlip[source] = UserDefaults.standard.bool(forKey: Self.signFlipKey + source) }
+        let value = signFlip[source] == true ? -raw : raw
+        guard gravityUp != nil else { return value }
+        if let anchor = signAnchor[source], now - anchor.at <= 1.5 {
+            guard now - anchor.at >= 0.4 else { return value }
+            let turned = wrapAngle(yaw - anchor.yaw)
+            let moved = wrapAngle(value - anchor.value)
+            if abs(turned) > 0.3, abs(moved) > 0.15 {
+                let votes = max(-5, min(5, (signVotes[source] ?? 0) + (turned * moved > 0 ? 1 : -1)))
+                if votes <= -4 {
+                    let flipped = !(signFlip[source] ?? false)
+                    signFlip[source] = flipped
+                    UserDefaults.standard.set(flipped, forKey: Self.signFlipKey + source)
+                    signVotes[source] = 0
+                    signAnchor[source] = nil
+                    return -value
+                }
+                signVotes[source] = votes
+            }
+        }
+        signAnchor[source] = (value, yaw, now)
+        return value
+    }
+
+    /// Pasa la lectura a un rumbo fijo en el mundo (no cambia al girar el teléfono) y lo filtra: los rebotes sueltos no
+    /// mueven la flecha y el temblor de 10–20° de cada lectura se promedia.
+    private func updateBearing(_ peer: Peer, azimuth: Double, at now: TimeInterval) {
+        let measured = wrapAngle(yaw - azimuth)
+        guard let current = peer.bearing, now - peer.bearingAt <= Self.bearingHold else {
+            peer.bearing = measured
+            peer.bearingAt = now
+            peer.outlier = nil
+            return
+        }
+        let diff = wrapAngle(measured - current)
+        if abs(diff) > Self.outlierRad {
+            if let pending = peer.outlier, abs(wrapAngle(measured - pending)) < Self.outlierRad / 2 {
+                peer.bearing = measured
+                peer.bearingAt = now
+                peer.outlier = nil
+            } else {
+                peer.outlier = measured
+            }
+            return
+        }
+        peer.outlier = nil
+        peer.bearing = wrapAngle(current + diff * Self.bearingGain)
+        peer.bearingAt = now
+    }
+
+    private func startMotion() {
+        guard motionManager.isDeviceMotionAvailable, !motionManager.isDeviceMotionActive else { return }
+        lastMotionTimestamp = nil
+        motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
+        motionManager.startDeviceMotionUpdates(to: OperationQueue.main) { [weak self] motion, _ in
+            guard let self, let motion else { return }
+            self.handleMotion(motion)
+        }
+    }
+
+    private func stopMotionIfIdle() {
+        guard peers.isEmpty, motionManager.isDeviceMotionActive else { return }
+        motionManager.stopDeviceMotionUpdates()
+        gravityUp = nil
+        lastMotionTimestamp = nil
+    }
+
+    /// Gravedad para el plano horizontal y giro alrededor de la vertical (giroscopio): no depende de la brújula, que
+    /// adentro y cerca de metales se va.
+    private func handleMotion(_ motion: CMDeviceMotion) {
+        let g = simd_double3(motion.gravity.x, motion.gravity.y, motion.gravity.z)
+        let length = simd_length(g)
+        guard length > 0.1 else { return }
+        let up = -g / length
+        if let last = lastMotionTimestamp {
+            let dt = min(max(motion.timestamp - last, 0), 0.1)
+            let rate = simd_double3(motion.rotationRate.x, motion.rotationRate.y, motion.rotationRate.z)
+            yaw = wrapAngle(yaw + simd_dot(rate, up) * dt)
+        }
+        lastMotionTimestamp = motion.timestamp
+        gravityUp = up
+        emitArrows(now: Date().timeIntervalSince1970)
+    }
+
+    /// La flecha de cada amigo con dirección reciente, 20 veces por segundo: `yaw - bearing` (grados, 0 = adelante,
+    /// positivo a la derecha). `age`: ms desde la última lectura con dirección.
+    private func emitArrows(now: TimeInterval) {
+        guard now - lastArrowAt >= 0.05 else { return }
+        lastArrowAt = now
+        for (peerId, peer) in peers {
+            guard let bearing = peer.bearing, now - peer.bearingAt <= Self.bearingHold else { continue }
+            notifyListeners("finderArrow", data: [
+                "peerId": peerId,
+                "angle": wrapAngle(yaw - bearing) * 180 / Double.pi,
+                "age": (now - peer.bearingAt) * 1000,
+            ])
+        }
     }
 
     public func session(_ session: NISession, didRemove nearbyObjects: [NINearbyObject], reason: NINearbyObject.RemovalReason) {
         guard let peerId = peerId(for: session), let peer = peers[peerId] else { return }
         switch reason {
         case .timeout:
-            // Se alejó o algo tapa la señal: se vuelve a correr y sigue intentando.
-            if let remote = peer.remoteToken, let data = Data(base64Encoded: remote),
-               let token = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: data) {
-                let config = NINearbyPeerConfiguration(peerToken: token)
-                if #available(iOS 16.0, *) { config.isCameraAssistanceEnabled = peer.cameraAssistance }
-                session.run(config)
-            }
+            // Se alejó o algo tapa la señal: se vuelve a correr (misma cámara y distancia extendida) y sigue intentando.
+            runSession(peerId, peer)
             notifyListeners("finderState", data: ["peerId": peerId, "state": "timeout"])
         case .peerEnded:
             // El otro cerró la pantalla: su token ya no sirve. La página espera uno nuevo del backend.
@@ -429,6 +759,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     public func session(_ session: NISession, didInvalidateWith error: Error) {
         guard let peerId = peerId(for: session) else { return }
         peers.removeValue(forKey: peerId)
+        stopMotionIfIdle()
         let nsError = error as NSError
         // iOS a veces devuelve la clave sin traducir: se suma el código para el diagnóstico.
         var data: [String: Any] = [
@@ -437,7 +768,11 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             "message": "\(error.localizedDescription) (\(nsError.code))",
             "code": nsError.code,
         ]
-        if let niError = error as? NIError {
+        if #available(iOS 17.0, *), (error as? NIError)?.code == .activeExtendedDistanceSessionsLimitExceeded {
+            // Demasiadas sesiones con distancia extendida en el teléfono: la próxima sesión con este amigo va sin ella.
+            edmBroken.insert(peerId)
+            data["reason"] = "edmLimit"
+        } else if let niError = error as? NIError {
             switch niError.code {
             case .userDidNotAllow: data["reason"] = "permission"
             case .resourceUsageTimeout: data["reason"] = "timeout"
@@ -508,4 +843,493 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     }
 
     public func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { true }
+}
+
+// MARK: - Bluetooth directo
+
+/// Los iPhone de la crew con la pantalla abierta se pasan los tokens UWB por Bluetooth, además de por el backend
+/// (dic 2026): conecta antes, sin esperar el ida y vuelta con el servidor, y sigue andando si en la fiesta se caen los
+/// datos. Protocolo en `CREW_FINDER.md` del backend ("Bluetooth directo").
+///
+/// - Cada teléfono anuncia el servicio y, al leerlo, da una etiqueta que cambia cada 5 minutos (HMAC con su clave del
+///   día). Solo quien tiene esa clave (la crew que comparte, se la da el backend) sabe de quién es.
+/// - Cada teléfono también busca el servicio: se conecta, lee la etiqueta y, si es alguien de la crew para quien ya
+///   hay una sesión UWB armada, le escribe su token con una firma (HMAC con su clave) que prueba quién lo manda.
+/// - Sin modos de segundo plano: con la app cerrada o el teléfono bloqueado iOS deja de anunciar y de buscar.
+final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralManagerDelegate, CBPeripheralDelegate {
+    static let serviceUUID = CBUUID(string: "D2B12E02-D90E-427E-8A76-99D3916C4245")
+    static let helloUUID = CBUUID(string: "A28071C6-ED83-4DA6-9BE8-862DB12912EB")
+    static let offerUUID = CBUUID(string: "48434997-D069-482F-B8E3-DA663D36971C")
+    private static let version: UInt8 = 1
+    /// Cada cuánto cambia la etiqueta (segundos).
+    private static let window: TimeInterval = 300
+    private static let tagBytes = 16
+    private static let maxMessage = 4096
+    /// Cada cuánto se vuelve a leer la etiqueta de alguien conectado (y se le reenvía el token).
+    private static let refreshEvery: TimeInterval = 15
+    /// Un teléfono que no es de la crew no se vuelve a mirar por un rato.
+    private static let ignoreFor: TimeInterval = 120
+    private static let connectTimeout: TimeInterval = 8
+    private static let maxLinks = 6
+    /// Buscar de nuevo cada tanto: iOS informa cada teléfono una sola vez por búsqueda.
+    private static let rescanEvery: TimeInterval = 20
+
+    struct DayKey {
+        let day: String
+        let key: SymmetricKey
+    }
+
+    /// El token archivado que este teléfono generó para ese amigo (nil si todavía no hay sesión con él).
+    var tokenFor: ((String) -> Data?)?
+    /// Alguien de la crew con la pantalla abierta está al alcance del Bluetooth.
+    var onSeen: ((String) -> Void)?
+    /// Llegó, firmado, el token que ese amigo generó para este teléfono (base64).
+    var onToken: ((String, String) -> Void)?
+    /// Estado del Bluetooth directo, para el diagnóstico.
+    var onState: (([String: Any]) -> Void)?
+
+    private var myKeys: [DayKey] = []
+    private var friendKeys: [String: [DayKey]] = [:]
+    private var central: CBCentralManager?
+    private var peripheralManager: CBPeripheralManager?
+    private var serviceAdded = false
+    private var timer: Timer?
+    private var lastScanAt: TimeInterval = 0
+
+    private final class Link {
+        let peripheral: CBPeripheral
+        let createdAt: TimeInterval
+        var connected = false
+        var hello: CBCharacteristic?
+        var offer: CBCharacteristic?
+        var peerId: String?
+        var remoteTag: Data?
+        var helloAt: TimeInterval = 0
+        var reading = false
+        var offeredToken: Data?
+        var offeredAt: TimeInterval = 0
+        var pending: [Data] = []
+        var writing = false
+        init(peripheral: CBPeripheral, createdAt: TimeInterval) {
+            self.peripheral = peripheral
+            self.createdAt = createdAt
+        }
+    }
+
+    private var links: [UUID: Link] = [:]
+    private var ignoredUntil: [UUID: TimeInterval] = [:]
+    /// Partes de un mensaje que va escribiendo cada teléfono que se conectó a este.
+    private var inbox: [UUID: Data] = [:]
+    /// Último token entregado a la página por amigo (para no repetirlo en cada reenvío).
+    private var delivered: [String: (token: Data, at: TimeInterval)] = [:]
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private static func now() -> TimeInterval { Date().timeIntervalSince1970 }
+
+    // MARK: Claves y etiquetas
+
+    private static func windowIndex(_ at: TimeInterval) -> UInt64 { UInt64(max(0, at) / window) }
+
+    private static func hmac(_ key: SymmetricKey, _ message: Data) -> Data {
+        Data(Data(HMAC<SHA256>.authenticationCode(for: message, using: key)).prefix(tagBytes))
+    }
+
+    /// `HMAC-SHA256(clave, "root-hello" || ventana en 8 bytes big endian)`, primeros 16 bytes.
+    private static func tag(_ key: SymmetricKey, window: UInt64) -> Data {
+        var message = Data("root-hello".utf8)
+        withUnsafeBytes(of: window.bigEndian) { message.append(contentsOf: $0) }
+        return hmac(key, message)
+    }
+
+    /// `HMAC-SHA256(clave de quien manda, "root-offer" || etiqueta de quien recibe || token)`, primeros 16 bytes.
+    private static func mac(_ key: SymmetricKey, recipientTag: Data, token: Data) -> Data {
+        var message = Data("root-offer".utf8)
+        message.append(recipientTag)
+        message.append(token)
+        return hmac(key, message)
+    }
+
+    private static func sameBytes(_ a: Data, _ b: Data) -> Bool {
+        guard a.count == b.count else { return false }
+        var diff: UInt8 = 0
+        for (x, y) in zip(a, b) { diff |= x ^ y }
+        return diff == 0
+    }
+
+    private static func nearbyWindows(_ at: TimeInterval) -> [UInt64] {
+        let w = windowIndex(at)
+        return w > 0 ? [w, w - 1, w + 1] : [w, w + 1]
+    }
+
+    /// Tu clave de hoy (UTC); si el backend no la mandó, la primera que haya.
+    private func myKey() -> SymmetricKey? {
+        let today = Self.dayFormatter.string(from: Date())
+        return (myKeys.first { $0.day == today } ?? myKeys.first)?.key
+    }
+
+    /// De quién es una etiqueta (ventana actual ± 1, cualquiera de sus claves).
+    private func identify(_ tag: Data, at: TimeInterval) -> (peerId: String, key: SymmetricKey)? {
+        let windows = Self.nearbyWindows(at)
+        for (peerId, keys) in friendKeys {
+            for dayKey in keys {
+                for window in windows where Self.sameBytes(Self.tag(dayKey.key, window: window), tag) {
+                    return (peerId, dayKey.key)
+                }
+            }
+        }
+        return nil
+    }
+
+    // MARK: Ciclo
+
+    func update(myKeys: [DayKey], friends: [String: [DayKey]]) {
+        // Alguien nuevo en la lista: los teléfonos descartados por "no es de la crew" se vuelven a mirar.
+        if !Set(friends.keys).isSubset(of: Set(friendKeys.keys)) { ignoredUntil.removeAll() }
+        self.myKeys = myKeys
+        friendKeys = friends
+        if central == nil {
+            central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+            peripheralManager = CBPeripheralManager(
+                delegate: self,
+                queue: .main,
+                options: [CBPeripheralManagerOptionShowPowerAlertKey: false]
+            )
+            timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
+        }
+        // Quien ya no está en la lista (dejó de compartir o se fue de la crew): se corta.
+        for (id, link) in links {
+            if let peerId = link.peerId, friendKeys[peerId] == nil { drop(id) }
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        if let central {
+            if central.state == .poweredOn { central.stopScan() }
+            for link in links.values { central.cancelPeripheralConnection(link.peripheral) }
+        }
+        if let peripheralManager {
+            peripheralManager.stopAdvertising()
+            peripheralManager.removeAllServices()
+        }
+        central?.delegate = nil
+        peripheralManager?.delegate = nil
+        central = nil
+        peripheralManager = nil
+        serviceAdded = false
+        links.removeAll()
+        inbox.removeAll()
+        delivered.removeAll()
+        ignoredUntil.removeAll()
+    }
+
+    /// Hay una sesión (o un token) nuevo para ese amigo: se le manda ya si está conectado.
+    func offerAgain(_ peerId: String) {
+        for link in links.values where link.peerId == peerId {
+            link.offeredToken = nil
+            refresh(link)
+        }
+    }
+
+    private func tick() {
+        let now = Self.now()
+        if now - lastScanAt >= Self.rescanEvery { scan() }
+        for (id, link) in links {
+            if !link.connected {
+                if now - link.createdAt > Self.connectTimeout { drop(id) }
+                continue
+            }
+            guard let peerId = link.peerId else { continue }
+            let tokenChanged = tokenFor?(peerId).map { $0 != link.offeredToken } ?? false
+            if tokenChanged || now - link.helloAt >= Self.refreshEvery { refresh(link) }
+        }
+        ignoredUntil = ignoredUntil.filter { $0.value > now }
+    }
+
+    private func reportState() {
+        var state: [String: Any] = [
+            "central": Self.stateName(central?.state),
+            "peripheral": Self.stateName(peripheralManager?.state),
+            "advertising": peripheralManager?.isAdvertising ?? false,
+            "links": links.count,
+        ]
+        state["peers"] = links.values.compactMap { $0.peerId }
+        onState?(state)
+    }
+
+    private static func stateName(_ state: CBManagerState?) -> String {
+        switch state {
+        case .poweredOn: return "on"
+        case .poweredOff: return "off"
+        case .unauthorized: return "denied"
+        case .unsupported: return "unsupported"
+        case nil: return "stopped"
+        default: return "unknown"
+        }
+    }
+
+    private func drop(_ id: UUID) {
+        guard let link = links.removeValue(forKey: id) else { return }
+        central?.cancelPeripheralConnection(link.peripheral)
+    }
+
+    // MARK: Anunciar (los demás leen la etiqueta y escriben su token)
+
+    func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+        guard peripheral === peripheralManager else { return }
+        if peripheral.state == .poweredOn {
+            // Al apagar el Bluetooth iOS descarta el servicio: se vuelve a publicar cada vez que se prende.
+            peripheral.removeAllServices()
+            serviceAdded = false
+            let hello = CBMutableCharacteristic(type: Self.helloUUID, properties: [.read], value: nil, permissions: [.readable])
+            let offer = CBMutableCharacteristic(type: Self.offerUUID, properties: [.write], value: nil, permissions: [.writeable])
+            let service = CBMutableService(type: Self.serviceUUID, primary: true)
+            service.characteristics = [hello, offer]
+            peripheral.add(service)
+        } else {
+            serviceAdded = false
+            inbox.removeAll()
+        }
+        reportState()
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: Error?) {
+        guard peripheral === peripheralManager, error == nil else { return }
+        serviceAdded = true
+        if !peripheral.isAdvertising {
+            peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [Self.serviceUUID]])
+        }
+    }
+
+    func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
+        reportState()
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
+        guard request.characteristic.uuid == Self.helloUUID, let key = myKey() else {
+            peripheral.respond(to: request, withResult: .requestNotSupported)
+            return
+        }
+        var value = Data([Self.version])
+        value.append(Self.tag(key, window: Self.windowIndex(Self.now())))
+        guard request.offset <= value.count else {
+            peripheral.respond(to: request, withResult: .invalidOffset)
+            return
+        }
+        request.value = value.subdata(in: request.offset..<value.count)
+        peripheral.respond(to: request, withResult: .success)
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        guard let first = requests.first else { return }
+        // Se responde una sola vez, a la primera: si alguna no sirve, no se procesa ninguna.
+        for request in requests {
+            guard request.characteristic.uuid == Self.offerUUID, request.offset == 0, let value = request.value, !value.isEmpty else {
+                peripheral.respond(to: first, withResult: .requestNotSupported)
+                return
+            }
+        }
+        for request in requests {
+            guard let value = request.value, let flags = value.first else { continue }
+            let sender = request.central.identifier
+            let isFirst = flags & 1 != 0
+            let isLast = flags & 2 != 0
+            guard isFirst || inbox[sender] != nil else { continue }
+            var buffer = isFirst ? Data() : (inbox[sender] ?? Data())
+            buffer.append(value.dropFirst())
+            if buffer.count > Self.maxMessage {
+                inbox[sender] = nil
+                continue
+            }
+            if isLast {
+                inbox[sender] = nil
+                receive(buffer)
+            } else {
+                inbox[sender] = buffer
+            }
+        }
+        peripheral.respond(to: first, withResult: .success)
+    }
+
+    /// `versión || etiqueta de quien manda || mac || token`: se acepta solo si la etiqueta es de alguien de la crew y la
+    /// firma es suya y para este teléfono.
+    private func receive(_ message: Data) {
+        let bytes = [UInt8](message)
+        let header = 1 + Self.tagBytes * 2
+        guard bytes.count > header, bytes[0] == Self.version else { return }
+        let senderTag = Data(bytes[1..<(1 + Self.tagBytes)])
+        let mac = Data(bytes[(1 + Self.tagBytes)..<header])
+        let token = Data(bytes[header...])
+        let now = Self.now()
+        guard let sender = identify(senderTag, at: now) else { return }
+        let windows = Self.nearbyWindows(now)
+        let signedForMe = myKeys.contains { dayKey in
+            windows.contains { window in
+                Self.sameBytes(Self.mac(sender.key, recipientTag: Self.tag(dayKey.key, window: window), token: token), mac)
+            }
+        }
+        guard signedForMe,
+              (try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: token)) != nil else { return }
+        onSeen?(sender.peerId)
+        if let last = delivered[sender.peerId], last.token == token, now - last.at < 10 { return }
+        delivered[sender.peerId] = (token, now)
+        onToken?(sender.peerId, token.base64EncodedString())
+    }
+
+    // MARK: Buscar (leer la etiqueta de los demás y escribirles el token)
+
+    private func scan() {
+        lastScanAt = Self.now()
+        guard let central, central.state == .poweredOn else { return }
+        central.stopScan()
+        central.scanForPeripherals(withServices: [Self.serviceUUID], options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+    }
+
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        guard central === self.central else { return }
+        if central.state == .poweredOn {
+            scan()
+        } else {
+            links.removeAll()
+        }
+        reportState()
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        let id = peripheral.identifier
+        let now = Self.now()
+        guard links[id] == nil, (ignoredUntil[id] ?? 0) <= now, links.count < Self.maxLinks else { return }
+        links[id] = Link(peripheral: peripheral, createdAt: now)
+        peripheral.delegate = self
+        central.connect(peripheral, options: nil)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard let link = links[peripheral.identifier] else {
+            central.cancelPeripheralConnection(peripheral)
+            return
+        }
+        link.connected = true
+        peripheral.discoverServices([Self.serviceUUID])
+    }
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        links[peripheral.identifier] = nil
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        let hadPeer = links[peripheral.identifier]?.peerId != nil
+        links[peripheral.identifier] = nil
+        if hadPeer { reportState() }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let service = peripheral.services?.first(where: { $0.uuid == Self.serviceUUID }) else {
+            drop(peripheral.identifier)
+            return
+        }
+        peripheral.discoverCharacteristics([Self.helloUUID, Self.offerUUID], for: service)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard let link = links[peripheral.identifier] else { return }
+        link.hello = service.characteristics?.first { $0.uuid == Self.helloUUID }
+        link.offer = service.characteristics?.first { $0.uuid == Self.offerUUID }
+        guard link.hello != nil, link.offer != nil else {
+            drop(peripheral.identifier)
+            return
+        }
+        refresh(link)
+    }
+
+    /// Vuelve a leer la etiqueta (cambia cada 5 min) y, si hace falta, le manda el token.
+    private func refresh(_ link: Link) {
+        guard link.connected, let hello = link.hello, !link.reading, !link.writing else { return }
+        link.reading = true
+        link.peripheral.readValue(for: hello)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard characteristic.uuid == Self.helloUUID, let link = links[peripheral.identifier] else { return }
+        link.reading = false
+        let now = Self.now()
+        guard error == nil, let value = characteristic.value, value.count == 1 + Self.tagBytes, value.first == Self.version else {
+            drop(peripheral.identifier)
+            return
+        }
+        let tag = Data(value.dropFirst())
+        guard let match = identify(tag, at: now) else {
+            // No es de la crew (o dejó de compartir): no se lo vuelve a mirar por un rato.
+            ignoredUntil[peripheral.identifier] = now + Self.ignoreFor
+            drop(peripheral.identifier)
+            return
+        }
+        let isNew = link.peerId == nil
+        link.peerId = match.peerId
+        link.remoteTag = tag
+        link.helloAt = now
+        onSeen?(match.peerId)
+        if isNew { reportState() }
+        sendOffer(link, now: now)
+    }
+
+    private func sendOffer(_ link: Link, now: TimeInterval) {
+        guard let peerId = link.peerId, let remoteTag = link.remoteTag, link.offer != nil, !link.writing,
+              let token = tokenFor?(peerId), let key = myKey() else { return }
+        // Mismo token hace poco: no hace falta (se reenvía cada `refreshEvery` por si el otro rearmó su sesión).
+        if link.offeredToken == token && now - link.offeredAt < Self.refreshEvery - 1 { return }
+        var message = Data([Self.version])
+        message.append(Self.tag(key, window: Self.windowIndex(now)))
+        message.append(Self.mac(key, recipientTag: remoteTag, token: token))
+        message.append(token)
+        // Cada parte entra en un solo paquete (así quien recibe nunca ve escrituras largas con offset).
+        let size = max(20, link.peripheral.maximumWriteValueLength(for: .withoutResponse)) - 1
+        var chunks: [Data] = []
+        var offset = 0
+        while offset < message.count {
+            let end = min(offset + size, message.count)
+            var flags: UInt8 = 0
+            if offset == 0 { flags |= 1 }
+            if end == message.count { flags |= 2 }
+            var chunk = Data([flags])
+            chunk.append(message.subdata(in: offset..<end))
+            chunks.append(chunk)
+            offset = end
+        }
+        link.pending = chunks
+        link.writing = true
+        link.offeredToken = token
+        link.offeredAt = now
+        writeNext(link)
+    }
+
+    private func writeNext(_ link: Link) {
+        guard let offer = link.offer, !link.pending.isEmpty else {
+            link.writing = false
+            return
+        }
+        let chunk = link.pending.removeFirst()
+        link.peripheral.writeValue(chunk, for: offer, type: .withResponse)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let link = links[peripheral.identifier] else { return }
+        if error != nil {
+            // Se reintenta en el próximo `tick`.
+            link.pending.removeAll()
+            link.writing = false
+            link.offeredToken = nil
+            return
+        }
+        writeNext(link)
+    }
 }

@@ -90,7 +90,7 @@
 	<string
     >Necesitamos acceso a tu cámara para verificaciones, subir fotos y apuntar la flecha hacia tu crew en la fiesta.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Root revisa que el Bluetooth esté prendido: sin él, iOS apaga la ubicación exacta para encontrar a tu crew en la fiesta.</string>
+	<string>Root usa Bluetooth para conectarse con los teléfonos de tu crew que están cerca y encontrarse en la fiesta. Sin Bluetooth, iOS también apaga la ubicación exacta.</string>
 	<key>NSNearbyInteractionUsageDescription</key>
 	<string>Root mide la distancia y la dirección hasta los iPhone de tu crew para que se encuentren en la fiesta.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

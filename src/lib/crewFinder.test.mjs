@@ -288,3 +288,73 @@ test("uwbBlocker: el Bluetooth apagado (era la causa de la pausa en el iPhone 15
   // Corriendo sin lecturas: el del otro puede estar apagado.
   assert.match(f.uwbBlocker(base), /los dos tengan el Bluetooth prendido/);
 });
+
+test("la flecha del giroscopio manda sobre el ángulo de la lectura", () => {
+  const now = 1_000_000;
+  const uwb = { distance: 4, azimuth: Math.PI / 6, at: now - 300 };
+  // Sin flecha: el ángulo de la lectura (30°).
+  assert.ok(Math.abs(f.finderReading({ me: null, friend: null, heading: null, uwb, nowMs: now }).angle - 30) < 1e-9);
+  // Con flecha fresca: la del nativo, aunque la lectura diga otra cosa (el teléfono giró desde entonces).
+  const live = f.finderReading({ me: null, friend: null, heading: null, uwb, arrow: { angle: -75, at: now - 100 }, nowMs: now });
+  assert.equal(live.mode, "uwb");
+  assert.equal(live.angle, -75);
+  // Fuera de rango se normaliza a (-180, 180].
+  assert.equal(f.finderReading({ me: null, friend: null, heading: null, uwb, arrow: { angle: 270, at: now }, nowMs: now }).angle, -90);
+  // Vieja (la app se pausó o se perdió la dirección): vuelve a la lectura.
+  const stale = f.finderReading({ me: null, friend: null, heading: null, uwb, arrow: { angle: -75, at: now - 2000 }, nowMs: now });
+  assert.ok(Math.abs(stale.angle - 30) < 1e-9);
+  // Sin distancia UWB fresca no hay modo UWB, aunque haya flecha.
+  const noUwb = f.finderReading({ me: null, friend: null, heading: null, uwb: { ...uwb, at: now - 5000 }, arrow: { angle: 10, at: now }, nowMs: now });
+  assert.equal(noUwb.mode, "none");
+});
+
+test("una sesión UWB se rearma solo si nunca midió y pueden estar en alcance", () => {
+  const base = { startedAt: 0, nowMs: 20_000, stallMs: 15_000, gpsMinDistance: null };
+  // Nunca midió desde que arrancó: se rearma.
+  assert.equal(f.shouldResetStalledUwb({ ...base, lastReadingAt: 0 }), true);
+  assert.equal(f.shouldResetStalledUwb({ ...base, startedAt: 5_000, lastReadingAt: 1_000 }), true);
+  // Todavía no pasó el tiempo.
+  assert.equal(f.shouldResetStalledUwb({ ...base, nowMs: 10_000, lastReadingAt: 0 }), false);
+  // Ya midió y perdió la señal: sigue corriendo (antes se rearmaba con token nuevo y sin cámara).
+  assert.equal(f.shouldResetStalledUwb({ ...base, lastReadingAt: 1_000 }), false);
+  // El GPS dice que están lejos para UWB: rearmarla no sirve.
+  assert.equal(f.shouldResetStalledUwb({ ...base, lastReadingAt: 0, gpsMinDistance: 45 }), false);
+  assert.equal(f.shouldResetStalledUwb({ ...base, lastReadingAt: 0, gpsMinDistance: 12 }), true);
+});
+
+test("el token que vale es el más nuevo entre el backend y el Bluetooth", () => {
+  const now = 100_000;
+  const server = { token: "B1", at: now - 20_000 };
+  // Solo uno de los dos.
+  assert.equal(f.freshestToken(null, null, now), null);
+  assert.equal(f.freshestToken(server, null, now), "B1");
+  assert.equal(f.freshestToken(null, { token: "D1", at: now - 1_000 }, now), "D1");
+  // Por Bluetooth llegó uno más nuevo (rearmó la sesión): ese.
+  assert.equal(f.freshestToken(server, { token: "D2", at: now - 1_000 }, now), "D2");
+  // El del backend cambió después del último que llegó por Bluetooth (se alejó y rearmó): el del backend.
+  assert.equal(f.freshestToken({ token: "B2", at: now - 500 }, { token: "D1", at: now - 5_000 }, now), "B2");
+  // Por Bluetooth hace mucho: ya no vale.
+  assert.equal(f.freshestToken(null, { token: "D1", at: now - f.DIRECT_TOKEN_TTL_MS - 1 }, now), null);
+  assert.equal(f.freshestToken(server, { token: "D1", at: now - f.DIRECT_TOKEN_TTL_MS - 1 }, now), "B1");
+});
+
+test("las claves del Bluetooth directo salen del estado y su firma no cambia si son las mismas", () => {
+  const keys = [{ day: "2026-12-18", key: "a" }, { day: "2026-12-19", key: "b" }];
+  const members = [
+    { userId: "u2", nearbyKeys: [{ day: "2026-12-18", key: "c" }] },
+    { userId: "u3" },
+    { userId: "u1", nearbyKeys: [{ day: "2026-12-18", key: "d" }] },
+  ];
+  assert.equal(f.nearbyPayload(null), null);
+  // Sin compartir o con un backend viejo (sin claves): nada.
+  assert.equal(f.nearbyPayload({ sharing: false, nearby: { keys }, members }), null);
+  assert.equal(f.nearbyPayload({ sharing: true, members }), null);
+  const payload = f.nearbyPayload({ sharing: true, nearby: { keys }, members });
+  assert.deepEqual(payload.peers.map((p) => p.userId), ["u2", "u1"]);
+  // El orden de la lista (cambia con cada ubicación) no cambia la firma.
+  const reordered = f.nearbyPayload({ sharing: true, nearby: { keys }, members: [members[2], members[0], members[1]] });
+  assert.equal(reordered.signature, payload.signature);
+  // Una clave nueva (otro día) sí.
+  const nextDay = f.nearbyPayload({ sharing: true, nearby: { keys: [keys[1], { day: "2026-12-20", key: "e" }] }, members });
+  assert.notEqual(nextDay.signature, payload.signature);
+});
