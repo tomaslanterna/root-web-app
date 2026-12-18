@@ -25,6 +25,15 @@ export interface CrewFinderMember {
   lastSeenAt: string | null;
   /** Activó "compartir en las fiestas" en esta crew (backends viejos no lo mandan). */
   autoShare?: boolean;
+  /**
+   * Tiene el teléfono bloqueado (o root en segundo plano) en una fiesta con "Compartir en las fiestas": la app de iOS
+   * sigue con UWB y su token llega en `uwbToken`. Backends viejos no lo mandan.
+   */
+  reachable?: boolean;
+  /** Te está buscando ahora (tiene Localizar abierto hacia vos). Backends viejos no lo mandan. */
+  searchingYou?: boolean;
+  /** Solo en la app: `live` vale por `reachable` (teléfono bloqueado), no por tener la pantalla abierta. */
+  lockedOnly?: boolean;
   /** Sus claves para reconocerlo por Bluetooth (solo si los dos comparten; backends viejos no las mandan). */
   nearbyKeys?: CrewFinderNearbyKey[];
 }
@@ -52,6 +61,8 @@ export interface CrewFinderShareInput {
   accuracy?: number;
   observedAt?: string;
   uwb?: { userId: string; token: string }[];
+  /** A quién buscás ahora (Localizar abierto); "" deja de buscar. Le avisa a su app con el teléfono bloqueado. */
+  searching?: string;
 }
 
 export interface CrewFinderAutoShareInput {

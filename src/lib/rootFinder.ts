@@ -119,6 +119,30 @@ export interface RootFinderNearbyStateEvent {
   peers: string[];
 }
 
+/**
+ * Lo que hizo la app con el teléfono bloqueado (`RootFinderBackground.swift`), para la prueba en TestFlight. Las horas
+ * son epoch en ms. Queda guardado en el teléfono hasta "Borrar".
+ */
+export interface FinderBackgroundDiagnostics {
+  backgroundPolls: number;
+  backgroundReadings: number;
+  backgroundStarts: number;
+  wakes: number;
+  peers: number;
+  searching: string[];
+  owned: number;
+  liveActivityNow: boolean;
+  enteredBackgroundAt?: number;
+  liveActivityAtBackground?: boolean;
+  lastBackgroundPollAt?: number;
+  lastBackgroundReadingAt?: number;
+  lastBackgroundDistance?: number;
+  lastBackgroundStartAt?: number;
+  lastWakeAt?: number;
+  lastError?: string;
+  active?: boolean;
+}
+
 interface RootFinderPlugin {
   getCapabilities(): Promise<RootFinderCapabilities>;
   prepare(options: { peerId: string }): Promise<{ peerId: string; token: string }>;
@@ -140,6 +164,8 @@ interface RootFinderPlugin {
     peers: { userId: string; keys: NearbyKey[] }[];
   }): Promise<{ started: boolean; reason?: NearbyStartReason }>;
   stopNearby(): Promise<void>;
+  getBackgroundDiagnostics(): Promise<FinderBackgroundDiagnostics>;
+  resetBackgroundDiagnostics(): Promise<void>;
   addListener(event: "finderUpdate", fn: (e: RootFinderUpdateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderState", fn: (e: RootFinderStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderConvergence", fn: (e: RootFinderConvergenceEvent) => void): Promise<PluginListenerHandle>;
@@ -290,4 +316,19 @@ export async function startFinderNearby(
 export async function stopFinderNearby(): Promise<void> {
   if (!rootFinderAvailable()) return;
   await RootFinder.stopNearby().catch(() => undefined);
+}
+
+/** Diagnóstico de segundo plano; null en la web, Android o builds sin el método. */
+export async function getFinderBackgroundDiagnostics(): Promise<FinderBackgroundDiagnostics | null> {
+  if (!rootFinderAvailable()) return null;
+  try {
+    return await RootFinder.getBackgroundDiagnostics();
+  } catch {
+    return null;
+  }
+}
+
+export async function resetFinderBackgroundDiagnostics(): Promise<void> {
+  if (!rootFinderAvailable()) return;
+  await RootFinder.resetBackgroundDiagnostics().catch(() => undefined);
 }

@@ -56,7 +56,15 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         CAPPluginMethod(name: "requestBluetooth", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startNearby", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopNearby", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getBackgroundDiagnostics", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "resetBackgroundDiagnostics", returnType: CAPPluginReturnPromise),
     ]
+
+    /// Con el teléfono bloqueado (`RootFinderBackground.swift`): el nativo avisa al backend y mantiene las sesiones.
+    override public func load() {
+        RootFinderBackground.shared.plugin = self
+        RootFinderBackground.shared.start()
+    }
 
     /// Una sesión por amigo (peerId = id de usuario del backend).
     private final class Peer {
@@ -275,6 +283,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             return
         }
         DispatchQueue.main.async {
+            RootFinderBackground.shared.pageActiveAt = Date().timeIntervalSince1970
             let peer = self.peers[peerId] ?? self.makePeer(peerId)
             guard let token = peer.session.discoveryToken,
                   let data = peer.archivedToken ?? (try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true)) else {
@@ -372,6 +381,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         }
         let wantsCamera = call.getBool("cameraAssistance") ?? false
         DispatchQueue.main.async {
+            RootFinderBackground.shared.pageActiveAt = Date().timeIntervalSince1970
             guard let peer = self.peers[peerId] else {
                 call.reject("Primero llamá a prepare", "NOT_PREPARED")
                 return
@@ -516,6 +526,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         }
         var data: [String: Any] = ["peerId": peerId, "at": now * 1000, "edm": peer.edm.rawValue]
         if let distance = object.distance { data["distance"] = Double(distance) }
+        RootFinderBackground.shared.noteReading(peerId: peerId, distance: object.distance.map { Double($0) })
         var measured: (value: Double, source: String)?
         if let direction = object.direction {
             data["direction"] = [Double(direction.x), Double(direction.y), Double(direction.z)]
@@ -1331,5 +1342,69 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
             return
         }
         writeNext(link)
+    }
+}
+
+// MARK: - Con el teléfono bloqueado
+
+/// Lo que usa `RootFinderBackground` (mismo archivo para llegar a las sesiones). Todo en el hilo principal.
+extension RootFinderPlugin {
+    /// El token de la sesión con peerId en base64 (nil si todavía no hay sesión).
+    func backgroundToken(_ peerId: String) -> String? {
+        peers[peerId]?.archivedToken?.base64EncodedString()
+    }
+
+    /// Crea (o reutiliza) la sesión con peerId y devuelve su token, igual que `prepare`.
+    @discardableResult
+    func backgroundPrepare(_ peerId: String) -> String? {
+        guard uwbSupported else { return nil }
+        let peer = peers[peerId] ?? makePeer(peerId)
+        if peer.archivedToken == nil, let token = peer.session.discoveryToken {
+            peer.archivedToken = try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true)
+        }
+        guard let data = peer.archivedToken else {
+            discard(peerId)
+            return nil
+        }
+        nearby?.offerAgain(peerId)
+        return data.base64EncodedString()
+    }
+
+    /// Ya corre con ese token del otro.
+    func backgroundRunning(_ peerId: String, token: String) -> Bool {
+        guard let peer = peers[peerId] else { return false }
+        return peer.running && peer.remoteToken == token
+    }
+
+    /// Corre la sesión con el token del otro, sin cámara (bloqueado no hay ARKit: se mide la distancia).
+    func backgroundStart(_ peerId: String, token: String) -> Bool {
+        guard let peer = peers[peerId], let data = Data(base64Encoded: token),
+              let remote = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: data) else { return false }
+        if peer.running && peer.remoteToken == token { return true }
+        if peer.remoteToken != token {
+            peer.edm = !edmCapable(remote) ? .unsupported : edmBroken.contains(peerId) ? .broken : .trying
+        }
+        peer.remoteToken = token
+        peer.cameraAssistance = false
+        peer.resumeAttempts = 0
+        runSession(peerId, peer)
+        notifyRunning(peerId, peer)
+        return true
+    }
+
+    func backgroundStop(_ peerId: String) {
+        discard(peerId)
+    }
+
+    /// Para la prueba: qué pasó en segundo plano (ver `RootFinderBackground.snapshot`).
+    @objc func getBackgroundDiagnostics(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(RootFinderBackground.shared.snapshot()) }
+    }
+
+    @objc func resetBackgroundDiagnostics(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            RootFinderBackground.shared.resetStats()
+            call.resolve()
+        }
     }
 }
