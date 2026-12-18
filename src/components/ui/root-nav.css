@@ -24,7 +24,8 @@
   --root-solid-bg: #141419;
 
   /* Píldora de selección: más oscura que el vidrio (como la tab bar de WhatsApp). Mathi (2026-12-18): quieta, más
-     oscura todavía; al cambiar de pestaña se vuelve vidrio translúcido y los íconos se ven a través teñidos del color de atrás (data-traveling, .root-nav__lens). */
+     oscura todavía. En la barra de abajo es la burbuja de useTabBubble (ver "Burbuja" más abajo); la cápsula de
+     escritorio sigue con .root-nav__pill. */
   --root-pill-bg: rgba(0, 0, 0, 0.6);
   --root-pill-edges: inset 0 0.5px 0 rgba(255, 255, 255, 0.1),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.05);
@@ -104,7 +105,7 @@
   right: calc(50% - var(--root-nav-compact-w) / 2);
   height: 46px;
 }
-.root-nav__item span {
+.root-nav__label {
   max-height: var(--root-label-line);
   transition: opacity 240ms ease, max-height 420ms ease-out;
 }
@@ -112,13 +113,10 @@
   height: 38px;
   gap: 0;
 }
-.root-nav[data-compact] .root-nav__item span {
+.root-nav[data-compact] .root-nav__label {
   max-height: 0;
   opacity: 0;
   overflow: hidden;
-}
-.root-nav[data-compact] .root-nav__pill::before {
-  inset: 4px 3px;
 }
 
 /* Root: en desktop navega la cápsula de arriba. */
@@ -163,15 +161,15 @@
   background: var(--root-pill-bg);
   box-shadow: var(--root-pill-edges);
 }
-.root-nav[data-moving] .root-nav__pill {
-  scale: 1.14 0.92;
-  transition: translate var(--root-dur-pill) var(--root-spring),
-    scale var(--root-dur-stretch) ease-out;
+/* Root: en una pantalla que no es de ninguna pestaña (mensajes, ajustes…) no hay burbuja ni lima. Con visibility, porque
+   la opacidad la escribe useTabBubble en cada cuadro. */
+.root-nav[data-idle] .root-nav__skin,
+.root-nav[data-idle] .root-nav__shadow,
+.root-nav[data-idle] [data-tint-on] {
+  visibility: hidden;
 }
-
-/* Root: en una pantalla que no es de ninguna pestaña (mensajes, ajustes…) no hay píldora. */
-.root-nav[data-idle] .root-nav__pill {
-  opacity: 0;
+.root-nav[data-idle] [data-tint-off] {
+  opacity: 1 !important;
 }
 
 .root-nav__item {
@@ -192,16 +190,42 @@
   font: 600 var(--root-label-size) / var(--root-label-line) var(--root-font);
   white-space: nowrap;
   text-shadow: var(--root-label-shadow);
-  transition: color var(--root-dur-color) ease;
   -webkit-tap-highlight-color: transparent;
   text-decoration: none; /* Root: son links del router */
+  transform-origin: 50% 50%;
 }
-.root-nav__item svg {
+/* Cada pestaña tiene el ícono de línea blanco y el relleno lima uno encima del otro, y la etiqueta dos veces (blanca y
+   lima): useTabBubble cruza sus opacidades (data-tint-off / data-tint-on) en vez de animar el color. */
+.root-nav__glyph {
+  position: relative;
+  display: block;
   width: var(--root-icon-size);
   height: var(--root-icon-size);
 }
-.root-nav__item[aria-current="page"] {
+.root-nav__glyph svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.root-nav__label {
+  position: relative;
+  display: block;
+}
+.root-nav__label [data-tint-on] {
+  position: absolute;
+  inset: 0;
+}
+.root-nav__item [data-tint-on] {
   color: var(--root-lime);
+  opacity: 0;
+}
+/* Antes del primer cuadro de useTabBubble: la pestaña actual ya en lima. */
+.root-nav__item[aria-current="page"] [data-tint-on] {
+  opacity: 1;
+}
+.root-nav__item[aria-current="page"] [data-tint-off] {
+  opacity: 0;
 }
 .root-nav__item:focus-visible {
   outline: 2px solid var(--root-lime);
@@ -228,7 +252,7 @@
   }
   /* Root: al esconderse en pantallas internas solo se desvanece; al achicarse cambia de tamaño sin animación. */
   .root-nav,
-  .root-nav__item span {
+  .root-nav__label {
     transition: opacity 200ms ease-out;
   }
   .root-nav[data-hidden] {
@@ -242,10 +266,20 @@
     backdrop-filter: none;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), var(--root-glass-shadow);
   }
-  .root-nav__lens {
+  .root-nav__rim {
     display: none;
   }
-  .root-nav__rim {
+  /* Burbuja opaca: asentada #2a2b31 y al moverse #3a3b42, sin vidrio ni brillos (useTabBubble les da opacidad 1). */
+  .root-nav__skin--dark .root-nav__cap::before,
+  .root-nav__skin--dark .root-nav__mid {
+    background: var(--root-pill-solid-bg);
+  }
+  .root-nav__skin--fill .root-nav__cap::before,
+  .root-nav__skin--fill .root-nav__mid {
+    background: #3a3b42;
+  }
+  .root-nav__skin--edge,
+  .root-nav__shadow {
     display: none;
   }
   .root-nav__pill::before {
@@ -511,24 +545,13 @@
 }
 
 /* Root: como en WhatsApp (video de referencia de Emil, 2026-12-03). Mantener apretado la barra, o deslizar desde la
-   pestaña activa, agarra la píldora (useTabDrag):
-   - la barra entera se agranda un poco;
-   - la píldora oscura se vuelve una lupa de vidrio claro, más grande que la barra (sobresale arriba y abajo), con el
-     borde brillante y neutro (sin colores, Mathi 2026-12-18);
-   - la lupa es un solo elemento que sigue al dedo sin transición (useTabDrag escribe --drag-x una vez por cuadro);
-   - la pestaña que queda debajo de la lupa se ve aumentada y en lima;
-   - al soltar, en ~150 ms (como WhatsApp) la lupa vuelve a la pestaña elegida, se achica y se oscurece, y la barra
-     recupera su tamaño. */
+   pestaña activa, agarra la burbuja (useTabDrag): la barra entera se agranda un poco y la burbuja, levantada y de
+   vidrio, sigue al dedo (useTabBubble); al soltar se apoya en la pestaña más cercana y la barra recupera su tamaño. */
 .root-nav {
   touch-action: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
-  --root-lens-bg: rgba(255, 255, 255, 0.07);
-  --root-lens-edges: inset 0 1px 1px rgba(255, 255, 255, 0.5),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.14),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.28),
-    0 6px 20px rgba(0, 0, 0, 0.35);
 }
 .root-nav[data-dragging] {
   scale: 1.035;
@@ -542,177 +565,103 @@
 .root-nav__pill::before {
   transition: inset 160ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
 }
-/* Al soltar la lupa, la píldora llega a su pestaña en ~180 ms en vez del spring largo de los toques. */
-.root-nav[data-choosing]:not([data-dragging]) .root-nav__pill {
-  transition: translate 180ms cubic-bezier(0.2, 0.9, 0.3, 1), scale 160ms ease-out;
-}
-.root-nav[data-dragging] .root-nav__pill {
-  translate: var(--drag-x) 0;
-  scale: 1;
-  /* pegada al dedo: cualquier transición acá la hace ir detrás y parece que se traba o se duplica */
-  transition: none;
-  will-change: translate;
-}
-.root-nav[data-dragging] .root-nav__pill::before {
-  inset: -5px -4px;
-  background: var(--root-lens-bg);
-  box-shadow: var(--root-lens-edges);
-}
-.root-nav[data-compact][data-dragging] .root-nav__pill::before {
-  inset: -4px -2px;
-}
-
-/* Cambio de pestaña y arrastre (Mathi, 2026-12-18, como WhatsApp; GIF aprobado en tabbar/ de los archivos del proyecto):
-   quieta, la píldora es casi negra; mientras viaja o se arrastra se vuelve vidrio claro y translúcido, sin borde de
-   colores. Lo que queda debajo se ve a través de una lente (`.root-nav__lens`): los íconos apenas aumentados y teñidos
-   con el color que hay detrás de cada pestaña (--tint-0…3, los mide BottomNav con src/lib/navTint.ts: rosa sobre un
-   afiche rosa, verde sobre uno verde). Al llegar la lente se desvanece y queda el lima de root. */
-.root-nav[data-traveling]:not([data-dragging]) .root-nav__pill::before {
-  inset: calc(var(--root-pill-inset-y) - 3px) calc(var(--root-pill-inset-x) - 2px);
-  background: var(--root-lens-bg);
-  box-shadow: var(--root-lens-edges);
-}
-
-/* La lente se mueve exactamente como la píldora (mismo translate, escala y transiciones), pero va por encima de los
-   íconos. Adentro, una copia de la fila de íconos se corre al revés, así cada ícono queda sobre el suyo. */
-.root-nav__lens {
-  --lens-iy: var(--root-pill-inset-y);
-  --lens-ix: var(--root-pill-inset-x);
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  bottom: 0;
-  left: var(--root-nav-pad);
-  width: calc((100% - 2 * var(--root-nav-pad)) / 4);
-  pointer-events: none;
-  translate: calc(var(--i, 0) * 100%) 0;
-  transition: translate var(--root-dur-pill) var(--root-spring),
-    scale var(--root-dur-squash) var(--root-squash);
-}
-.root-nav[data-compact] .root-nav__lens {
-  --lens-iy: 4px;
-  --lens-ix: 3px;
-}
-.root-nav[data-traveling]:not([data-dragging]) .root-nav__lens {
-  --lens-iy: calc(var(--root-pill-inset-y) - 3px);
-  --lens-ix: calc(var(--root-pill-inset-x) - 2px);
-}
-.root-nav[data-dragging] .root-nav__lens {
-  --lens-iy: -5px;
-  --lens-ix: -4px;
-}
-.root-nav[data-compact][data-dragging] .root-nav__lens {
-  --lens-iy: -4px;
-  --lens-ix: -2px;
-}
-.root-nav[data-moving] .root-nav__lens {
-  scale: 1.14 0.92;
-  transition: translate var(--root-dur-pill) var(--root-spring),
-    scale var(--root-dur-stretch) ease-out;
-}
-.root-nav[data-choosing]:not([data-dragging]) .root-nav__lens {
-  transition: translate 180ms cubic-bezier(0.2, 0.9, 0.3, 1), scale 160ms ease-out;
-}
-.root-nav[data-dragging] .root-nav__lens {
-  translate: var(--drag-x) 0;
-  scale: 1;
-  transition: none;
-  will-change: translate;
-}
-.root-nav__lens-glass {
-  position: absolute;
-  inset: var(--lens-iy) var(--lens-ix);
-  border-radius: var(--root-radius-pill);
-  overflow: hidden;
-  opacity: 0;
-  /* Desenfoca los íconos de verdad que quedan debajo: se ven como un resplandor y encima la copia nítida. */
-  -webkit-backdrop-filter: blur(5px) saturate(160%);
-  backdrop-filter: blur(5px) saturate(160%);
-  transition: opacity 150ms ease-out;
-}
-.root-nav[data-traveling] .root-nav__lens-glass,
-.root-nav[data-dragging] .root-nav__lens-glass {
-  opacity: 1;
-  transition: opacity 90ms ease-out;
-}
-.root-nav__lens-row {
-  position: absolute;
-  top: calc(-1 * var(--lens-iy));
-  left: calc(-1 * var(--lens-ix));
-  width: calc((100% + 2 * var(--lens-ix)) * 4);
-  height: calc(100% + 2 * var(--lens-iy));
-  display: flex;
-  align-items: center;
-  translate: calc(var(--i, 0) * -25%) 0;
-  transition: translate var(--root-dur-pill) var(--root-spring);
-}
-.root-nav[data-choosing]:not([data-dragging]) .root-nav__lens-row {
-  transition: translate 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
-}
-.root-nav[data-dragging] .root-nav__lens-row {
-  translate: calc(-1 * var(--drag-x)) 0;
-  transition: none;
-}
-.root-nav__lens .root-nav__item {
-  /* Translúcido del color de atrás: el tinte mezclado con blanco, con un resplandor del mismo color. */
-  color: color-mix(in srgb, var(--tint, #fff) 78%, #fff);
-  text-shadow: none;
-  scale: 1.06;
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tint, #fff) 75%, transparent));
-}
-.root-nav[data-idle] .root-nav__lens {
-  opacity: 0;
-}
-.root-nav__item svg,
-.root-nav__item span {
-  transition: scale 140ms ease-out, opacity 240ms ease, max-height 420ms ease-out;
-}
-.root-nav[data-dragging] .root-nav__item[data-drag-target] svg,
-.root-nav[data-dragging] .root-nav__item[data-drag-target] span {
-  scale: 1.15;
-}
-.root-nav[data-choosing] .root-nav__item[aria-current="page"] {
-  color: var(--root-label-idle);
-}
-.root-nav[data-choosing] .root-nav__item[data-drag-target] {
-  color: var(--root-lime);
-}
 @media (prefers-reduced-motion: reduce) {
   .root-nav[data-dragging] {
     scale: 1;
   }
-  .root-nav[data-dragging] .root-nav__lens,
-  .root-nav[data-moving] .root-nav__lens {
-    scale: 1;
-    transition: none;
-  }
-  .root-nav__lens,
-  .root-nav__lens-row {
-    transition: none;
-  }
   .root-nav[data-dragging],
   .root-nav:not([data-dragging]),
-  .root-nav__item span {
+  .root-nav__label {
     transition: opacity 200ms ease-out;
   }
-  .root-nav[data-dragging] .root-nav__pill {
-    scale: 1;
-    transition: none;
-  }
-  .root-nav__pill::before,
-  .root-nav__item svg {
-    transition: none;
-  }
-  .root-nav[data-dragging] .root-nav__item[data-drag-target] svg,
-  .root-nav[data-dragging] .root-nav__item[data-drag-target] span {
-    scale: 1;
-  }
 }
-@media (prefers-reduced-transparency: reduce) {
-  .root-nav[data-dragging] .root-nav__pill::before {
-    background: #3a3b42;
-    box-shadow: none;
-  }
+
+/* ── Burbuja de la barra de abajo, como WhatsApp en iOS 26 (Mathi, 18/12; diseño, GIF y spec en
+   tabbar/rediseno-whatsapp/ de los archivos del proyecto) ─────────────────────────────────────────────────────────
+   Al tocar otra pestaña la burbuja se levanta (crece, sobresale de la barra y pasa de negra a vidrio claro), viaja
+   estirándose como una gota y deja ver agrandados los íconos que pisa, y al llegar rebota y se vuelve a apoyar negra
+   con el lima. Arrastrando, la burbuja agrandada sigue al dedo y al soltar se apoya en la pestaña más cercana.
+   El movimiento sale de src/lib/tabbarMotion.ts y lo pinta useTabBubble con un requestAnimationFrame que solo escribe
+   transform y opacity en estas piezas: nada de width, left, inset ni backdrop-filter que se recalcule por cuadro.
+   Cada "piel" tiene tapa izquierda, centro y tapa derecha: las tapas se escalan parejo (las puntas siguen redondas) y
+   el centro solo se estira. La opacidad va en la piel entera, así las uniones de las piezas no se notan. */
+.root-nav__skin {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.root-nav__skin--dark {
+  z-index: 1;
+  opacity: 0.6;
+}
+.root-nav__skin--fill {
+  z-index: 3;
+  opacity: 0;
+}
+.root-nav__skin--edge {
+  z-index: 4;
+  opacity: 0;
+}
+.root-nav__cap,
+.root-nav__mid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 48px;
+  transform-origin: 0 0;
+}
+/* Tapa: media circunferencia (un círculo de 48 px dentro de una caja de 24 px). */
+.root-nav__cap {
+  width: 24px;
+  overflow: hidden;
+}
+.root-nav__cap::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+.root-nav__cap--end::before {
+  left: auto;
+  right: 0;
+}
+.root-nav__mid {
+  width: 1px;
+}
+.root-nav__skin--dark .root-nav__cap::before,
+.root-nav__skin--dark .root-nav__mid {
+  background: #000;
+}
+.root-nav__skin--fill .root-nav__cap::before,
+.root-nav__skin--fill .root-nav__mid {
+  background: #fff;
+}
+/* Borde del vidrio: hilo de luz arriba, uno tenue abajo y un aro fino. Tapas y centro dibujan las mismas líneas. */
+.root-nav__skin--edge .root-nav__cap::before {
+  box-shadow: inset 0 1.2px 0 rgba(255, 255, 255, 0.7), inset 0 -1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 0.6px rgba(255, 255, 255, 0.3);
+}
+.root-nav__skin--edge .root-nav__mid {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.7) 0 1.2px, rgba(255, 255, 255, 0.3) 1.2px 1.8px,
+    transparent 1.8px calc(100% - 1.6px), rgba(255, 255, 255, 0.3) calc(100% - 1.6px) calc(100% - 1px),
+    rgba(255, 255, 255, 0.2) calc(100% - 1px));
+}
+/* Sombra de la burbuja levantada: mide 80 × 48 y useTabBubble la escala entera. */
+.root-nav__shadow {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 80px;
+  height: 48px;
+  border-radius: var(--root-radius-pill);
+  transform-origin: 0 0;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38), 0 1px 4px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  pointer-events: none;
 }
 
 /* Root: escritorio a la par de la barra de abajo (2026-12-03). El mouse no tiene "mantener apretado y arrastrar", así

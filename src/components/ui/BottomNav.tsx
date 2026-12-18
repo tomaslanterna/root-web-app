@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -25,8 +25,8 @@ import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
 import { scrollScreenToTop } from "@/lib/scrollToTop";
-import { paintNavTints } from "@/lib/navTint";
 import { useSlidingPill } from "@/hooks/useSlidingPill";
+import { useTabBubble } from "@/hooks/useTabBubble";
 import { useTabDrag } from "@/hooks/useTabDrag";
 import "./root-nav.css";
 
@@ -164,8 +164,11 @@ export function BottomNav() {
     return () => clearTimeout(timer);
   }, [pendingIndex]);
 
-  // Píldoras de selección (root-nav.css): una para la barra de abajo y otra para la cápsula de escritorio.
-  const { pillIndex, isMoving: isPillMoving, isTraveling: isPillTraveling } = useSlidingPill(pendingIndex ?? activeMobileIndex);
+  // Burbuja de la barra de abajo, como la de WhatsApp (useTabBubble + src/lib/tabbarMotion.ts): se levanta, viaja
+  // estirándose y se asienta con un rebote. La cápsula de escritorio sigue con su píldora (useSlidingPill).
+  const navRef = useRef<HTMLElement>(null);
+  const tabCount = visibleMobileItems.length;
+  const bubble = useTabBubble(navRef, pendingIndex ?? activeMobileIndex, tabCount, mounted && !isAuthOrOnboarding);
   // Escritorio, igual que el toque en la barra de abajo: al apretar una pestaña la píldora va ahí en el acto, sin
   // esperar a que cargue la ruta. Se descarta cuando la ruta llega o si la navegación no termina.
   const [desktopPendingIndex, setDesktopPendingIndex] = useState<number | null>(null);
@@ -197,16 +200,10 @@ export function BottomNav() {
       router.push(visibleMobileItems[index].href);
     },
     onReselect: () => backToTop(),
+    onGrab: bubble.grab,
+    onMove: bubble.dragTo,
+    onRelease: bubble.release,
   });
-
-  // Lente de la píldora (root-nav.css): al empezar a viajar o a arrastrar, cada ícono se tiñe con el color que hay
-  // detrás de su pestaña. Se mide una vez por viaje, antes de pintar el primer cuadro.
-  const navRef = useRef<HTMLElement>(null);
-  const isDragging = drag !== null;
-  const tabCount = visibleMobileItems.length;
-  useLayoutEffect(() => {
-    if ((isPillTraveling || isDragging) && navRef.current) paintNavTints(navRef.current, tabCount);
-  }, [isPillTraveling, isDragging, tabCount]);
 
   // Si la ruta cambia con el gesto a medio hacer (o el navegador nunca avisó que se soltó), la lupa no queda colgada.
   useEffect(() => {
@@ -332,49 +329,22 @@ export function BottomNav() {
         data-hidden={hideOnMobile ? "" : undefined}
         // Como Instagram: al scrollear hacia abajo se achica (solo íconos, centrada); al subir vuelve a su tamaño.
         data-compact={!isVisible ? "" : undefined}
-        data-moving={isPillMoving ? "" : undefined}
-        data-traveling={isPillTraveling ? "" : undefined}
         data-idle={activeMobileIndex < 0 && !drag ? "" : undefined}
         data-dragging={drag ? "" : undefined}
         data-choosing={drag || pendingIndex !== null ? "" : undefined}
         // El gesto lateral entre pestañas (TabSwipe) no tiene que dispararse al arrastrar la píldora.
         data-no-swipe=""
         className="root-nav"
-        style={
-          {
-            "--i": pillIndex,
-          } as CSSProperties
-        }
         {...dragHandlers}
       >
-        <div className="root-nav__pill" aria-hidden="true" />
-        {/* Lente: copia de la fila de íconos que se ve a través de la píldora mientras viaja o se arrastra. */}
-        <div className="root-nav__lens" aria-hidden="true">
-          <div className="root-nav__lens-glass">
-            <div className="root-nav__lens-row">
-              {visibleMobileItems.map((item, index) => {
-                const isActive = index === activeMobileIndex;
-                const isHighlighted = drag ? index === drag.index : pendingIndex !== null ? index === pendingIndex : isActive;
-                const Glyph = isHighlighted ? item.IconFill : item.Icon;
-                return (
-                  <span
-                    key={item.label}
-                    className="root-nav__item"
-                    style={{ "--tint": `var(--tint-${index}, #fff)` } as CSSProperties}
-                  >
-                    <Glyph aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        {/* Burbuja en 3 piezas (tapa, centro, tapa) por piel: useTabBubble las mueve solo con transform, así al
+            estirarse las puntas siguen redondas. La negra va debajo de los íconos; el vidrio y su borde, encima. */}
+        <BubbleSkin kind="dark" />
+        <div className="root-nav__shadow" aria-hidden="true" />
         {visibleMobileItems.map((item, index) => {
           const isActive = index === activeMobileIndex;
           // Mientras se arrastra, se marca la pestaña que quedaría elegida al soltar.
           const isHighlighted = drag ? index === drag.index : pendingIndex !== null ? index === pendingIndex : isActive;
-          const Glyph = isHighlighted ? item.IconFill : item.Icon;
 
           return (
             // Precarga completa (no solo hasta loading.tsx): así cambiar de pestaña, tocando o deslizando, no espera al
@@ -398,11 +368,22 @@ export function BottomNav() {
               }}
               className="root-nav__item"
             >
-              <Glyph aria-hidden="true" />
-              <span>{item.label}</span>
+              {/* Blanco de línea y lima relleno, uno encima del otro: la burbuja cruza sus opacidades. */}
+              <span className="root-nav__glyph" aria-hidden="true">
+                <item.Icon data-tint-off="" />
+                <item.IconFill data-tint-on="" />
+              </span>
+              <span className="root-nav__label">
+                <span data-tint-off="">{item.label}</span>
+                <span data-tint-on="" aria-hidden="true">
+                  {item.label}
+                </span>
+              </span>
             </Link>
           );
         })}
+        <BubbleSkin kind="fill" />
+        <BubbleSkin kind="edge" />
         <div className="root-nav__rim" aria-hidden="true" />
       </nav>
 
@@ -411,5 +392,16 @@ export function BottomNav() {
         onClose={() => {}}
       />
     </>
+  );
+}
+
+/** Una piel de la burbuja: tapa izquierda, centro y tapa derecha (ver root-nav.css y useTabBubble). */
+function BubbleSkin({ kind }: { kind: "dark" | "fill" | "edge" }) {
+  return (
+    <div className={`root-nav__skin root-nav__skin--${kind}`} data-skin={kind} aria-hidden="true">
+      <span className="root-nav__cap" />
+      <span className="root-nav__mid" />
+      <span className="root-nav__cap root-nav__cap--end" />
+    </div>
   );
 }

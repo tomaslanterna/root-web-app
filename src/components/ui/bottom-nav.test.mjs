@@ -18,11 +18,16 @@ test("tabs follow the design order and TabSwipe uses the same order", () => {
   assert.match(tabSwipe, /\["\/events", "\/communities", "\/match", `\/profile\/\$\{user\.username\}`\]/);
 });
 
-test("the pill slides by tab index and stretches while moving", () => {
-  assert.match(nav, /"--i": pillIndex/);
-  assert.match(nav, /data-moving=\{isPillMoving \? "" : undefined\}/);
-  assert.match(css, /translate: calc\(var\(--i, 0\) \* 100%\) 0;/);
-  assert.match(css, /\.root-nav\[data-moving\] \.root-nav__pill \{\s*scale: 1\.14 0\.92;/);
+test("the mobile bubble is drawn by useTabBubble from the spring model, only with transform and opacity", () => {
+  const bubble = fs.readFileSync(new URL("../../hooks/useTabBubble.ts", import.meta.url), "utf8");
+  assert.match(nav, /useTabBubble\(navRef, pendingIndex \?\? activeMobileIndex, tabCount,/);
+  assert.match(nav, /<BubbleSkin kind="dark" \/>[\s\S]*?root-nav__item[\s\S]*?<BubbleSkin kind="fill" \/>\s*<BubbleSkin kind="edge" \/>/);
+  assert.match(bubble, /from "@\/lib\/tabbarMotion"/);
+  assert.doesNotMatch(bubble, /style\.(left|width|height|top)\s*=/);
+  assert.match(bubble, /requestAnimationFrame\(loop\)/);
+  assert.match(bubble, /ResizeObserver/);
+  // La barra de abajo ya no usa la píldora de CSS ni la lente con copia de íconos.
+  assert.doesNotMatch(nav, /root-nav__lens|data-traveling|paintNavTints/);
 });
 
 test("glass material keeps the design values and the WebKit prefix first", () => {
@@ -51,36 +56,32 @@ test("like Instagram, the mobile bar shrinks while scrolling down and grows back
   assert.match(nav, /else if \(delta < -8\) \{\s*setIsVisible\(true\);/);
   assert.match(nav, /data-compact=\{!isVisible \? "" : undefined\}/);
   assert.match(css, /\.root-nav\[data-compact\] \{\s*left: calc\(50% - var\(--root-nav-compact-w\) \/ 2\);/);
-  assert.match(css, /\.root-nav\[data-compact\] \.root-nav__item span \{\s*max-height: 0;\s*opacity: 0;/);
+  assert.match(css, /\.root-nav\[data-compact\] \.root-nav__label \{\s*max-height: 0;\s*opacity: 0;/);
 });
 
-test("final style: darker pill, white labels, no halos", () => {
+test("final style: darker settled bubble, white labels, lime on the chosen tab, no halos", () => {
   assert.match(css, /--root-pill-bg: rgba\(0, 0, 0, 0\.6\);/);
   assert.match(css, /--root-label-idle: #ffffff;/);
   assert.match(css, /--root-label-size: 10.5px;/);
   assert.match(css, /--root-rim: linear-gradient\(90deg,/);
-  assert.doesNotMatch(css, /halo/);
-  // El único resplandor es el del tinte en la lente, mientras la píldora viaja (Mathi, 2026-12-18).
-  assert.equal(css.match(/drop-shadow/g)?.length, 1);
-  assert.match(css, /\.root-nav__lens \.root-nav__item \{[^}]*drop-shadow/);
+  assert.match(css, /\.root-nav__item \[data-tint-on\] \{\s*color: var\(--root-lime\);/);
+  assert.doesNotMatch(css, /halo|drop-shadow/);
 });
 
-test("like WhatsApp, a long press grabs the pill and releasing on a tab navigates", () => {
+test("like WhatsApp, a long press grabs the bubble and releasing on a tab navigates", () => {
   const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
   assert.match(drag, /const LONG_PRESS_MS = 350;/);
   assert.match(drag, /if \(index !== activeIndex\) onSelect\(index\);/);
   assert.match(nav, /data-dragging=\{drag \? "" : undefined\}/);
   assert.match(nav, /router\.push\(visibleMobileItems\[index\]\.href\);/);
-  assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill \{\s*translate: var\(--drag-x\) 0;/);
+  assert.match(nav, /onGrab: bubble\.grab,\s*onMove: bubble\.dragTo,\s*onRelease: bubble\.release,/);
 });
 
-test("WhatsApp lens: the bar grows, the pill turns into clear glass, magnifies and stays on the chosen tab", () => {
+test("while dragging the bar grows a little and the chosen tab is kept until the route changes", () => {
   const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
   assert.match(drag, /const ACTIVE_DRAG_START_PX = 8;/);
   assert.match(css, /\.root-nav\[data-dragging\] \{\s*scale: 1\.035;/);
-  assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill::before \{\s*inset: -5px -4px;/);
   assert.match(nav, /setPendingIndex\(index\);/);
-  assert.match(nav, /useSlidingPill\(pendingIndex \?\? activeMobileIndex\)/);
 });
 
 test("releasing the lens is fast like WhatsApp and never leaves it hanging", () => {
@@ -89,16 +90,14 @@ test("releasing the lens is fast like WhatsApp and never leaves it hanging", () 
   assert.doesNotMatch(css, /data-settling/);
   assert.match(drag, /onTouchEnd,/);
   assert.match(drag, /if \(dragging\.current\) finish\(event\.currentTarget, event\.clientX\);/);
-  assert.match(css, /transition: inset 160ms ease-out/);
   assert.match(nav, /cancelDrag\(\);/);
 });
 
-test("the lens follows the finger as one element: rAF, no React re-render per move, no transition", () => {
+test("the bubble follows the finger without a React re-render per move", () => {
   const drag = fs.readFileSync(new URL("../../hooks/useTabDrag.ts", import.meta.url), "utf8");
   assert.match(drag, /requestAnimationFrame\(paint\)/);
-  assert.match(drag, /node\.style\.setProperty\("--drag-x"/);
-  assert.doesNotMatch(nav, /--drag-x|--mag|--drag-stretch/);
-  assert.match(css, /\.root-nav\[data-dragging\] \.root-nav__pill \{\s*translate: var\(--drag-x\) 0;\s*scale: 1;\s*[^}]*transition: none;/);
+  assert.match(drag, /bubble\.current\.onMove\?\.\(/);
+  assert.doesNotMatch(drag + nav + css, /--drag-x/);
 });
 
 test("a plain tap navigates on pointerup without waiting for the click", () => {
@@ -123,11 +122,9 @@ test("tapping the current tab, also with the compact bar, scrolls the screen bac
   assert.match(nav, /scrollScreenToTop\(\);\s*setIsVisible\(true\);/);
 });
 
-test("al cambiar de pestaña la píldora se vuelve vidrio y los íconos se ven teñidos del color de atrás", () => {
-  assert.doesNotMatch(css, /\.root-nav__pill::after/);
-  assert.match(css, /\.root-nav\[data-traveling\] \.root-nav__lens-glass/);
-  assert.match(css, /\.root-nav__lens \.root-nav__item \{[^}]*var\(--tint/);
-  assert.match(nav, /data-traveling=\{isPillTraveling/);
-  assert.match(nav, /paintNavTints\(/);
-  assert.match(nav, /"--tint": `var\(--tint-\$\{index\}/);
+test("al cambiar de pestaña la burbuja se vuelve vidrio sin teñir los íconos con el color de atrás", () => {
+  assert.equal(fs.existsSync(new URL("../../lib/navTint.ts", import.meta.url)), false);
+  assert.doesNotMatch(nav + css, /--tint|navTint/);
+  assert.match(css, /\.root-nav__skin--fill/);
+  assert.match(css, /\.root-nav__skin--edge/);
 });
