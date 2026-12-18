@@ -27,3 +27,24 @@ export function setNavDirection(direction: "forward" | "back") {
     delete document.documentElement.dataset.navDir;
   }, 900);
 }
+
+/**
+ * Tocar una pestaña de la barra cambia de pantalla al instante, sin el swipe lateral (como la barra de pestañas de
+ * iOS o Instagram). El swipe obliga al navegador a sacar una foto de las dos pantallas enteras (la home de eventos
+ * mide miles de píxeles) y a esperar a que la nueva termine de montar antes de moverse: en iPhone se trababa.
+ * El swipe queda para entrar y volver de una pantalla (evento, perfil, chat) y para el gesto entre pestañas.
+ * PageTransition lo lee al renderizar la navegación y lo borra apenas se confirma.
+ */
+let tabSwitchUntil = 0;
+
+export function markTabSwitch(now = Date.now()) {
+  tabSwitchUntil = now + 5000;
+}
+
+export function isTabSwitchPending(now = Date.now()) {
+  return now < tabSwitchUntil;
+}
+
+export function clearTabSwitch() {
+  tabSwitchUntil = 0;
+}

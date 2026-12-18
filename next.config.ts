@@ -101,9 +101,13 @@ const nextConfig: NextConfig = {
     // Reusar por 60 s las pantallas dinámicas ya abiertas (detalle de evento, crew, comunidad) en vez de volver a
     // pedírselas al servidor. Es seguro porque el servidor no arma nada por usuario: las pantallas traen sus datos
     // desde el cliente (la sesión vive en localStorage). Las pestañas se precargan enteras (`prefetch` en BottomNav)
-    // y esas usan el tiempo `static` (5 min por defecto).
+    // y esas usan el tiempo `static`.
     staleTimes: {
       dynamic: 60,
+      // Pestañas precargadas (prefetch en BottomNav) y pantallas estáticas: 1 h en vez de 5 min. Pasados los 5 min,
+      // tocar una pestaña esperaba al servidor antes de cambiar, y en iOS, al volver a la app, esa primera conexión
+      // suele estar muerta: la pestaña se quedaba trabada o recargaba la página entera (dic 2026).
+      static: 3600,
     },
   },
   env: {

@@ -101,7 +101,10 @@ const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:gr
   * nuevo: con esto se ve al instante lo que ya se tenía y se actualiza por detrás, en vez de repetir los skeletons.
   */
  let eventsSnapshot: { userId: string; country: EventCountry; events: Event[]; hasMore: boolean } | null = null;
- const snapshotFor = (userId: string | undefined, country: EventCountry | null) =>
+ /** La lista que llegó es igual a la que ya está en pantalla (mismos eventos con los mismos datos). */
+const sameEvents = (current: Event[], next: Event[]) =>
+  current.length === next.length && JSON.stringify(current) === JSON.stringify(next);
+const snapshotFor = (userId: string | undefined, country: EventCountry | null) =>
    eventsSnapshot && eventsSnapshot.userId === (userId ?? "") && eventsSnapshot.country === country
      ? eventsSnapshot
      : null;
@@ -353,7 +356,10 @@ const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:gr
        onSuccess: (response, variables) => {
          if (loadKey(variables) !== lastLoadRef.current) return;
          setEvents((current) => {
-           if (!variables.append) return response.data;
+           // Al volver a la pestaña se vuelve a pedir la lista (con cacheComponents los efectos corren de nuevo). Si no
+          // cambió nada se deja la misma: con un arreglo nuevo se redibujaba la lista entera justo al llegar y el
+          // scroll se trababa.
+          if (!variables.append) return sameEvents(current, response.data) ? current : response.data;
            const existingIds = new Set(current.map((ev) => ev.id));
            const uniqueNew = response.data.filter((ev) => !existingIds.has(ev.id));
            return [...current, ...uniqueNew];

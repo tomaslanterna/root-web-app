@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
-import { setNavDirection } from "@/lib/navDirection";
+import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
 import { scrollScreenToTop } from "@/lib/scrollToTop";
 import { useSlidingPill } from "@/hooks/useSlidingPill";
 import { useTabDrag } from "@/hooks/useTabDrag";
@@ -191,6 +191,7 @@ export function BottomNav() {
     activeIndex: activeMobileIndex,
     onSelect: (index) => {
       setNavDirection(index < activeMobileIndex ? "back" : "forward");
+      markTabSwitch();
       setPendingIndex(index);
       router.push(visibleMobileItems[index].href);
     },
@@ -359,6 +360,7 @@ export function BottomNav() {
                   return;
                 }
                 setNavDirection(index < activeMobileIndex ? "back" : "forward");
+                markTabSwitch();
               }}
               className="root-nav__item"
             >
