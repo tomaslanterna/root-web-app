@@ -63,8 +63,16 @@ import type { CrewFinderMember, CrewFinderState } from "@/types/crewFinder";
 
 /** Una request cada 4 s por persona con la pantalla abierta (solo crews, máximo 10 personas). */
 export const FINDER_POLL_MS = 4000;
-/** Una lectura de GPS más vieja que esto no se manda. */
+/** Una lectura nueva mucho peor que una de hace menos de esto no la pisa. */
 const FIX_MAX_AGE_MS = 30_000;
+/**
+ * Hasta cuánto se sigue mandando la última lectura, con su hora real (el backend acepta 10 min y el error del GPS crece
+ * con la edad). Antes era 30 s: con el teléfono quieto adentro iOS casi no manda lecturas nuevas y la crew lo veía como
+ * "Comparte, sin señal de GPS todavía" para siempre (iPhone 11 de Mathi, 18/12).
+ */
+const FIX_SEND_MAX_AGE_MS = 9 * 60_000;
+/** Si la última lectura tiene más que esto, se pide una puntual para tener una de ahora (teléfono quieto). */
+const FIX_REFRESH_AFTER_MS = 15_000;
 const CONSENT_KEY = "root.crewFinder.consent";
 const PING_COOLDOWN_MS = 3 * 60_000;
 /**
@@ -465,8 +473,25 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         else watchId = id;
       })
       .catch(() => setLocationPermission("denied"));
+    // Con el teléfono quieto iOS casi no llama a watchPosition: cada 10 s, si la última lectura es vieja, se pide una
+    // puntual para que la crew vea una ubicación de ahora.
+    let refreshing = false;
+    const refresh = setInterval(() => {
+      const last = myFixRef.current;
+      if (disposed || refreshing || isDocumentHidden() || (last && Date.now() - last.at < FIX_REFRESH_AFTER_MS)) return;
+      refreshing = true;
+      void Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 })
+        .then((position) => {
+          if (!disposed && position) accept(position);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          refreshing = false;
+        });
+    }, 10_000);
     return () => {
       disposed = true;
+      clearInterval(refresh);
       if (watchId) void Geolocation.clearWatch({ id: watchId });
     };
   }, [active, locationEpoch]);
@@ -939,7 +964,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       inFlight = true;
       clearTimeout(timer);
       const fix = myFixRef.current;
-      const fresh = fix && Date.now() - fix.at <= FIX_MAX_AGE_MS ? fix : null;
+      const fresh = fix && Date.now() - fix.at <= FIX_SEND_MAX_AGE_MS ? fix : null;
       const uwbOffers = Array.from(tokensRef.current.entries()).map(([userId, token]) => ({ userId, token }));
       // A quién buscás: en cada envío mientras Localizar está abierto (el backend lo olvida a los 30 s), y "" una sola
       // vez al dejar de buscar. Así la app de esa persona, con el teléfono bloqueado, sabe que tiene que medir rápido.
