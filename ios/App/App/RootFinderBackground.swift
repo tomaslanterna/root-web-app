@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import UIKit
 
@@ -12,7 +13,13 @@ import UIKit
 ///
 /// - Solo con "compartir en las fiestas" activado: si no, el backend responde `active: false` y no se vuelve a
 ///   preguntar hasta dentro de 10 min (o hasta volver a abrir la app).
-/// - Nunca ubicación (el GPS en segundo plano es otra etapa) ni permisos nuevos.
+/// - GPS con el teléfono bloqueado (segunda etapa, Mathi 18/12): en esa misma ventana, si el permiso de ubicación
+///   "Cuando se usa la app" ya está dado (nunca se pide acá ni se pide "Siempre"), `RootFinderLocation` sigue leyendo el
+///   GPS en segundo plano (modo `location`, iOS muestra el indicador azul) y cada aviso manda la última lectura, así la
+///   crew te ve moverte en el radar. Arranca solo con la app abierta (iOS no deja empezarlo bloqueado con ese permiso)
+///   y se corta al terminar la ventana, al apagar el interruptor o al cerrar sesión. La Live Activity dice
+///   "Compartiendo con tu crew" mientras tanto.
+/// - Ningún permiso nuevo.
 /// - Mientras la pantalla de búsqueda está abierta, las sesiones las maneja la página (`RootFinderPlugin`): acá solo
 ///   se avisa y se pasan tokens.
 /// - Con el teléfono bloqueado la sesión va sin cámara: bloqueado se mide la distancia, no la dirección.
@@ -25,8 +32,10 @@ final class RootFinderBackground {
 
     weak var plugin: RootFinderPlugin?
 
-    /// Desde cuánto antes del inicio de la fiesta (igual que `CrewFinderPartyLead` del backend).
+    /// Desde cuánto antes del inicio y hasta cuánto después del fin de la fiesta (igual que `CrewFinderPartyLead` y
+    /// `CrewFinderPartyTail` del backend).
     private static let partyLead: TimeInterval = 2 * 3600
+    private static let partyTail: TimeInterval = 3600
     private static let defaultPoll: TimeInterval = 30
     private static let idlePoll: TimeInterval = 10 * 60
     private static let minPoll: TimeInterval = 3
@@ -58,6 +67,9 @@ final class RootFinderBackground {
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     private var wakeCompletions: [() -> Void] = []
     var pageActiveAt: TimeInterval = 0
+    /// El backend dijo `active: true` en el último aviso (fiesta en la ventana y el interruptor prendido).
+    private var sharingActive = false
+    private let location = RootFinderLocation()
 
     private let session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -82,6 +94,14 @@ final class RootFinderBackground {
         var lastWakeAt: Double?
         var lastError: String?
         var active: Bool?
+        // GPS con el teléfono bloqueado.
+        var locationStartedAt: Double?
+        var locationStopReason: String?
+        var backgroundFixesSent = 0
+        var backgroundFixesSaved = 0
+        var lastBackgroundFixAt: Double?
+        var lastBackgroundFixAccuracy: Double?
+        var lastBackgroundFixStill: Bool?
     }
 
     private static let statsKey = "root.finder.background.stats"
@@ -99,6 +119,11 @@ final class RootFinderBackground {
             "searching": peers.values.filter { $0.searchingYou }.map { $0.name },
             "owned": owned.count,
             "liveActivityNow": liveActivityPresent(),
+            "backgroundFixesSent": stats.backgroundFixesSent,
+            "backgroundFixesSaved": stats.backgroundFixesSaved,
+            "locationRunning": location.running,
+            "locationPermission": location.permission,
+            "locationBackgroundMode": RootFinderLocation.backgroundModeDeclared,
         ]
         func put(_ key: String, _ value: Any?) { if let value { out[key] = value } }
         put("enteredBackgroundAt", stats.enteredBackgroundAt)
@@ -110,6 +135,12 @@ final class RootFinderBackground {
         put("lastWakeAt", stats.lastWakeAt)
         put("lastError", stats.lastError)
         put("active", stats.active)
+        put("locationStartedAt", stats.locationStartedAt)
+        put("locationStopReason", stats.locationStopReason)
+        put("lastBackgroundFixAt", stats.lastBackgroundFixAt)
+        put("lastBackgroundFixAccuracy", stats.lastBackgroundFixAccuracy)
+        put("lastBackgroundFixStill", stats.lastBackgroundFixStill)
+        put("locationError", location.lastError)
         return out
     }
 
@@ -143,10 +174,13 @@ final class RootFinderBackground {
         !isBackground && Self.nowSec() - pageActiveAt < Self.pageOwnsFor
     }
 
-    /// Una fiesta con "voy" desde 2 h antes del inicio hasta el fin (las que guardó el bootstrap nativo o la página).
+    /// Una fiesta con "voy" desde 2 h antes del inicio hasta 1 h después del fin (las que guardó el bootstrap nativo o
+    /// la página), la misma ventana que usa el backend.
     private func inPartyWindow() -> Bool {
         let nowMs = Self.nowSec() * 1000
-        return RootNativeStore.armedEvents.contains { nowMs >= $0.startMs - Self.partyLead * 1000 && nowMs <= $0.endMs }
+        return RootNativeStore.armedEvents.contains {
+            nowMs >= $0.startMs - Self.partyLead * 1000 && nowMs <= $0.endMs + Self.partyTail * 1000
+        }
     }
 
     private func liveActivityPresent() -> Bool {
@@ -210,6 +244,8 @@ final class RootFinderBackground {
 
     private func poll() {
         guard !unsupported, plugin != nil, inPartyWindow(), let auth = RootSessionStore.shared.load() else {
+            sharingActive = false
+            stopLocation(unsupported ? "backend sin el endpoint" : (inPartyWindow() ? "sin sesión" : "terminó la ventana"))
             clearCrewLine()
             finishWakes()
             endBackgroundTask()
@@ -228,7 +264,16 @@ final class RootFinderBackground {
         request.httpMethod = "POST"
         request.setValue("Bearer \(auth.token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try? JSONSerialization.data(withJSONObject: ["uwb": offers])
+        var body: [String: Any] = ["uwb": offers]
+        // La ubicación va solo con el teléfono bloqueado o en otra app: con root abierta la manda la página.
+        let sentFix = isBackground && sharingActive ? location.currentFix() : nil
+        if let fix = sentFix {
+            body["lat"] = fix.latitude
+            body["lng"] = fix.longitude
+            body["accuracy"] = fix.accuracy
+            body["observedAt"] = ISO8601DateFormatter().string(from: fix.observedAt)
+        }
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         let wasBackground = isBackground
         session.dataTask(with: request) { data, response, error in
             DispatchQueue.main.async {
@@ -238,6 +283,12 @@ final class RootFinderBackground {
                     self.stats.backgroundPolls += 1
                     self.stats.lastBackgroundPollAt = Self.nowSec() * 1000
                 }
+                if let sentFix {
+                    self.stats.backgroundFixesSent += 1
+                    self.stats.lastBackgroundFixAt = Self.nowSec() * 1000
+                    self.stats.lastBackgroundFixAccuracy = sentFix.accuracy
+                    self.stats.lastBackgroundFixStill = sentFix.still
+                }
                 var delay = self.nextPoll
                 if status == 404 {
                     // Backend sin el endpoint: no se insiste en esta apertura de la app.
@@ -245,6 +296,9 @@ final class RootFinderBackground {
                     self.stats.lastError = "backend sin /v1/finder/background"
                 } else if status == 401 {
                     self.stats.lastError = "sesión vencida"
+                    self.sharingActive = false
+                    self.stopLocation("sesión vencida")
+                    self.clearCrewLine()
                     delay = Self.idlePoll
                 } else if status == 200, let data,
                           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
@@ -261,12 +315,16 @@ final class RootFinderBackground {
                     delay = min(delay, 0.5)
                 }
                 if self.unsupported {
+                    self.sharingActive = false
+                    self.stopLocation("backend sin el endpoint")
+                    self.clearCrewLine()
                     self.endBackgroundTask()
                     return
                 }
                 // Con jitter, para que no avisen todos los teléfonos de la fiesta en el mismo segundo.
                 self.schedule(after: delay * Double.random(in: 1.0...1.2))
-                // Ya avisó una vez: si iOS deja la app viva es por la sesión UWB y la Live Activity, no por esta tarea.
+                // Ya avisó una vez: si iOS deja la app viva es por el GPS de la fiesta o por la sesión UWB con la Live
+                // Activity, no por esta tarea.
                 self.endBackgroundTask()
             }
         }.resume()
@@ -276,11 +334,14 @@ final class RootFinderBackground {
     private func apply(_ json: [String: Any]) -> TimeInterval {
         let active = json["active"] as? Bool ?? false
         stats.active = active
+        sharingActive = active
+        if json["locationSaved"] as? Bool == true { stats.backgroundFixesSaved += 1 }
         let pollMs = (json["nextPollMs"] as? NSNumber)?.doubleValue ?? Self.defaultPoll * 1000
         nextPoll = max(Self.minPoll, pollMs / 1000)
         guard active else {
             peers.removeAll()
             releaseOwned(all: true)
+            stopLocation("el backend dice que no comparte (sin fiesta o sin el interruptor)")
             clearCrewLine()
             return nextPoll
         }
@@ -320,6 +381,7 @@ final class RootFinderBackground {
             }
             releaseOwned(all: false)
         }
+        updateLocation()
         updateCrewLine()
         // Un token nuevo tuyo: el otro lo necesita cuanto antes.
         return prepared ? 1 : nextPoll
@@ -340,6 +402,30 @@ final class RootFinderBackground {
         }
     }
 
+    // MARK: - GPS con el teléfono bloqueado
+
+    /// Con la fiesta y el interruptor activos: arranca el GPS si se puede (solo con la app abierta) y lo pone preciso
+    /// mientras alguien te busca.
+    private func updateLocation() {
+        guard sharingActive, inPartyWindow() else {
+            stopLocation("terminó la ventana")
+            return
+        }
+        location.precise = peers.values.contains { $0.searchingYou }
+        if !location.running, location.start() {
+            stats.locationStartedAt = Self.nowSec() * 1000
+            stats.locationStopReason = nil
+            saveStats()
+        }
+    }
+
+    private func stopLocation(_ reason: String) {
+        guard location.running else { return }
+        location.stop()
+        stats.locationStopReason = reason
+        saveStats()
+    }
+
     // MARK: - Lecturas y Live Activity
 
     /// Lo llama el plugin con cada lectura UWB.
@@ -357,19 +443,32 @@ final class RootFinderBackground {
 
     private var shownLine: String?
 
+    /// Con la fiesta y el interruptor activos, la Live Activity dice "Compartiendo con tu crew" (la crew te puede
+    /// encontrar aunque tengas el teléfono bloqueado). Si alguien te busca, "X te está buscando · N m" con el link a
+    /// Localizar hacia esa persona.
+    private static let sharingLine = "Compartiendo con tu crew"
+
     private func updateCrewLine() {
         guard let (peerId, peer) = peers.first(where: { $0.value.searchingYou }) else {
-            clearCrewLine()
+            if sharingActive, inPartyWindow() {
+                showCrewLine(Self.sharingLine, link: nil)
+            } else {
+                clearCrewLine()
+            }
             return
         }
         var line = "\(peer.name) te está buscando"
         if let reading = lastDistance[peerId], Self.nowSec() - reading.at <= Self.readingFresh {
             line += " · " + Self.formatDistance(reading.meters)
         }
-        guard line != shownLine else { return }
-        shownLine = line
         var link: String?
         if !peer.crewId.isEmpty { link = "root://crews/\(peer.crewId)/find?u=\(peerId)" }
+        showCrewLine(line, link: link)
+    }
+
+    private func showCrewLine(_ line: String, link: String?) {
+        guard line != shownLine else { return }
+        shownLine = line
         if #available(iOS 16.2, *) {
             Task { await RootLiveActivityStore.shared.setCrewLine(line, link: link) }
         }
@@ -387,5 +486,139 @@ final class RootFinderBackground {
         if meters < 1 { return "menos de 1 m" }
         if meters < 10 { return String(format: "%.0f m", meters.rounded()) }
         return "\(Int((meters / 5).rounded() * 5)) m"
+    }
+}
+
+/// GPS con el teléfono bloqueado para "Buscar a la crew" (segunda etapa, dic 2026). Lo maneja `RootFinderBackground`:
+/// solo durante la ventana de una fiesta con "voy" y con "compartir en las fiestas" activado.
+///
+/// - Permiso "Cuando se usa la app" ya dado (lo pide la página al compartir). Nunca pide permisos ni "Siempre".
+/// - Arranca solo con la app abierta: con ese permiso iOS deja seguir en segundo plano lo que empezó adelante (modo
+///   `location` en `UIBackgroundModes`, `allowsBackgroundLocationUpdates`) y muestra el indicador azul
+///   (`showsBackgroundLocationIndicator`). En iOS 17+ además abre una `CLBackgroundActivitySession`, la forma que
+///   recomienda Apple para eso.
+/// - Sin la ubicación precisa (el usuario eligió "aproximada") no arranca: no serviría para encontrar a nadie.
+/// - Normalmente a ~10 m (`kCLLocationAccuracyNearestTenMeters`, menos batería); mientras alguien te busca, la mejor.
+/// - Con el teléfono quieto iOS casi no manda lecturas nuevas (avisa cuando te movés más que `distanceFilter`): si la
+///   última tiene más de `stillAfter`, se manda como actual con `stillMargin` más de error (`Fix.still`).
+final class RootFinderLocation: NSObject, CLLocationManagerDelegate {
+    struct Fix {
+        let latitude: Double
+        let longitude: Double
+        let accuracy: Double
+        let observedAt: Date
+        /// La lectura es vieja y se manda como actual (teléfono quieto).
+        let still: Bool
+    }
+
+    private static let distanceFilter: CLLocationDistance = 5
+    private static let stillAfter: TimeInterval = 30
+    private static let stillMargin: Double = 10
+    /// Igual que `CrewFinderMaxAccuracyMeters` del backend: peor que esto no se manda.
+    private static let maxAccuracy: Double = 250
+
+    private let manager = CLLocationManager()
+    private var activitySession: AnyObject?
+    private var last: CLLocation?
+    private(set) var running = false
+    private(set) var lastError: String?
+
+    var precise = false {
+        didSet { if precise != oldValue { applyAccuracy() } }
+    }
+
+    /// El build declara el modo `location` (sin él, `allowsBackgroundLocationUpdates = true` cierra la app).
+    static let backgroundModeDeclared: Bool = {
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
+        return modes.contains("location")
+    }()
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.activityType = .other
+        manager.pausesLocationUpdatesAutomatically = false
+        manager.distanceFilter = Self.distanceFilter
+        applyAccuracy()
+    }
+
+    /// Para el diagnóstico: "granted", "reduced" (aproximada), "prompt" o "denied".
+    var permission: String {
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            return manager.accuracyAuthorization == .fullAccuracy ? "granted" : "reduced"
+        case .notDetermined:
+            return "prompt"
+        default:
+            return "denied"
+        }
+    }
+
+    private var canRun: Bool {
+        permission == "granted" && Self.backgroundModeDeclared && CLLocationManager.locationServicesEnabled()
+    }
+
+    private func applyAccuracy() {
+        manager.desiredAccuracy = precise ? kCLLocationAccuracyBest : kCLLocationAccuracyNearestTenMeters
+    }
+
+    /// Arranca las lecturas. Solo con la app abierta; devuelve si quedó corriendo.
+    @discardableResult
+    func start() -> Bool {
+        if running { return true }
+        guard UIApplication.shared.applicationState == .active, canRun else { return false }
+        manager.allowsBackgroundLocationUpdates = true
+        manager.showsBackgroundLocationIndicator = true
+        if #available(iOS 17.0, *) { activitySession = CLBackgroundActivitySession() }
+        applyAccuracy()
+        manager.startUpdatingLocation()
+        running = true
+        lastError = nil
+        return true
+    }
+
+    func stop() {
+        guard running else { return }
+        manager.stopUpdatingLocation()
+        manager.allowsBackgroundLocationUpdates = false
+        if #available(iOS 17.0, *) { (activitySession as? CLBackgroundActivitySession)?.invalidate() }
+        activitySession = nil
+        running = false
+        last = nil
+    }
+
+    /// La lectura para el aviso al backend (nil si no hay una que sirva).
+    func currentFix(now: Date = Date()) -> Fix? {
+        guard running, let last, last.horizontalAccuracy > 0 else { return nil }
+        let age = now.timeIntervalSince(last.timestamp)
+        let still = age > Self.stillAfter
+        let accuracy = last.horizontalAccuracy + (still ? Self.stillMargin : 0)
+        guard accuracy <= Self.maxAccuracy else { return nil }
+        return Fix(
+            latitude: last.coordinate.latitude,
+            longitude: last.coordinate.longitude,
+            accuracy: accuracy,
+            observedAt: still ? now : last.timestamp,
+            still: still
+        )
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last(where: { $0.horizontalAccuracy > 0 }) else { return }
+        if let last, location.timestamp < last.timestamp { return }
+        last = location
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        lastError = error.localizedDescription
+        // Sin permiso no hay nada que hacer hasta que la persona lo vuelva a dar (y abra la app).
+        if (error as? CLError)?.code == .denied { stop() }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if running, permission != "granted" {
+            lastError = "permiso de ubicación cambiado: \(permission)"
+            stop()
+        }
     }
 }

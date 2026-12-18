@@ -106,6 +106,24 @@ struct RootLiveEventLockScreenView: View {
             .opacity(isRefreshing ? 0 : 1)
     }
 
+    /// "Buscar a la crew" con el teléfono bloqueado: "X te está buscando · N m" en lima (con link a Localizar) o, mientras
+    /// la app comparte tu ubicación con la crew durante la fiesta, "Compartiendo con tu crew" más tenue (sin link).
+    @ViewBuilder
+    private var crewLineView: some View {
+        if let crewLine = state.crewLine, !crewLine.isEmpty {
+            let searching = state.crewLink?.isEmpty == false
+            HStack(spacing: 5) {
+                Image(systemName: searching ? "dot.radiowaves.left.and.right" : "location.fill")
+                    .font(.system(size: searching ? 11 : 9, weight: .bold))
+                Text(crewLine)
+                    .font(.system(size: searching ? 13 : 12, weight: searching ? .bold : .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundColor(searching ? limeAcid : subtitleGray)
+        }
+    }
+
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
             // 1. Flyer cuadrado compacto. En la fiesta (iOS 17+) es el botón para actualizar los pasos.
@@ -134,21 +152,11 @@ struct RootLiveEventLockScreenView: View {
 
                     RootEventTitle(text: attributes.eventTitle)
 
-                    // Alguien de la crew te está localizando (con el teléfono bloqueado sigue midiendo UWB).
-                    if let crewLine = state.crewLine, !crewLine.isEmpty {
-                        HStack(spacing: 5) {
-                            Image(systemName: "dot.radiowaves.left.and.right")
-                                .font(.system(size: 11, weight: .bold))
-                            Text(crewLine)
-                                .font(.system(size: 13, weight: .bold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        .foregroundColor(limeAcid)
-                    }
+                    crewLineView
                 } else if state.mode == "started_away" {
                     // Estado 2 (Ya arrancó pero no está ahí): solo el nombre del evento (sin hora, sin textos debajo)
                     RootEventTitle(text: attributes.eventTitle)
+                    crewLineView
                 } else {
                     // Estado 1 (Antes de ir a la fiesta): hora tal cual está ahora y abajo el nombre
                     HStack(spacing: 6) {
@@ -161,6 +169,7 @@ struct RootLiveEventLockScreenView: View {
                     }
 
                     RootEventTitle(text: attributes.eventTitle)
+                    crewLineView
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -146,6 +146,33 @@ function BackgroundRows() {
     ["En fiesta (backend)", bg.active === undefined ? "?" : bg.active ? "sí" : "no"],
   ];
   if (bg.lastError) rows.push(["Error bloqueado", bg.lastError]);
+  // GPS con el teléfono bloqueado (segunda etapa): solo en builds que lo traen.
+  if (bg.locationBackgroundMode !== undefined) {
+    const permission: Record<string, string> = {
+      granted: "dado",
+      reduced: "aproximada (no sirve)",
+      prompt: "sin preguntar",
+      denied: "negado",
+    };
+    rows.push(
+      [
+        "GPS bloqueado",
+        !bg.locationBackgroundMode
+          ? "este build no tiene el modo de ubicación"
+          : bg.locationRunning
+            ? `activo desde ${ago(bg.locationStartedAt, nowMs)}`
+            : `apagado${bg.locationStopReason ? ` (${bg.locationStopReason})` : ""}`,
+      ],
+      ["Permiso de ubicación", permission[bg.locationPermission ?? ""] ?? bg.locationPermission ?? "?"],
+      [
+        "Ubicaciones enviadas",
+        `${bg.backgroundFixesSent ?? 0} (guardadas ${bg.backgroundFixesSaved ?? 0}) · última ${ago(bg.lastBackgroundFixAt, nowMs)}${
+          typeof bg.lastBackgroundFixAccuracy === "number" ? ` · ±${Math.round(bg.lastBackgroundFixAccuracy)} m` : ""
+        }${bg.lastBackgroundFixStill ? " · quieto" : ""}`,
+      ],
+    );
+    if (bg.locationError) rows.push(["Error GPS", bg.locationError]);
+  }
   return (
     <div className="mt-3 border-t border-line pt-2">
       <div className="flex items-center justify-between">
