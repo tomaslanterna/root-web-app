@@ -71,8 +71,12 @@ const FIX_MAX_AGE_MS = 30_000;
  * "Comparte, sin señal de GPS todavía" para siempre (iPhone 11 de Mathi, 18/12).
  */
 const FIX_SEND_MAX_AGE_MS = 9 * 60_000;
-/** Si la última lectura tiene más que esto, se pide una puntual para tener una de ahora (teléfono quieto). */
-const FIX_REFRESH_AFTER_MS = 15_000;
+/**
+ * Si la última lectura tiene más que esto, se pide una puntual para tener una de ahora (teléfono quieto). Cada 5 s
+ * (Mathi, 18/12): es GPS del teléfono, no suma pedidos al backend (el PUT sigue cada 4 s).
+ */
+const FIX_REFRESH_AFTER_MS = 5000;
+const FIX_REFRESH_EVERY_MS = 5000;
 const CONSENT_KEY = "root.crewFinder.consent";
 const PING_COOLDOWN_MS = 3 * 60_000;
 /**
@@ -473,7 +477,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         else watchId = id;
       })
       .catch(() => setLocationPermission("denied"));
-    // Con el teléfono quieto iOS casi no llama a watchPosition: cada 10 s, si la última lectura es vieja, se pide una
+    // Con el teléfono quieto iOS casi no llama a watchPosition: cada 5 s, si la última lectura es vieja, se pide una
     // puntual para que la crew vea una ubicación de ahora.
     let refreshing = false;
     const refresh = setInterval(() => {
@@ -488,7 +492,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         .finally(() => {
           refreshing = false;
         });
-    }, 10_000);
+    }, FIX_REFRESH_EVERY_MS);
     return () => {
       disposed = true;
       clearInterval(refresh);
