@@ -370,6 +370,59 @@ export interface UwbDiagnostics {
   /** De dónde sale el ángulo y si el nativo lo tuvo que invertir. */
   azimuthSource?: "direction" | "horizontalAngle" | null;
   azimuthFlipped?: boolean;
+  /**
+   * Bluetooth directo (builds desde dic 2026): "token" llegó su token por Bluetooth, "seen" está al alcance, "on"
+   * buscando, "off" no arrancó (`nearbyReason` dice por qué).
+   */
+  nearby?: "token" | "seen" | "on" | "off";
+  nearbyReason?: string | null;
+}
+
+/** Un token que llegó por Bluetooth vale esto sin renovarse (el nativo lo reenvía cada 15 s mientras están cerca). */
+export const DIRECT_TOKEN_TTL_MS = 45_000;
+/** Visto por Bluetooth hace menos que esto: tiene la pantalla abierta y está cerca. */
+export const NEARBY_SEEN_TTL_MS = 40_000;
+
+export interface TimedToken {
+  token: string;
+  /** Cuándo llegó ese valor por primera vez (backend) o la última vez (Bluetooth). */
+  at: number;
+}
+
+/**
+ * El token UWB que vale para un amigo: el del backend o el que llegó directo por Bluetooth, el más nuevo. Si el otro
+ * rearmó su sesión, el token nuevo llega primero por un camino y el viejo puede seguir un rato por el otro.
+ */
+export function freshestToken(server: TimedToken | null, direct: TimedToken | null, nowMs: number): string | null {
+  const directOk = direct && nowMs - direct.at <= DIRECT_TOKEN_TTL_MS ? direct : null;
+  if (!server) return directOk?.token ?? null;
+  if (!directOk) return server.token;
+  return directOk.at >= server.at ? directOk.token : server.token;
+}
+
+export interface NearbyPayload {
+  keys: { day: string; key: string }[];
+  peers: { userId: string; keys: { day: string; key: string }[] }[];
+  /** Cambia solo si cambian las claves o quiénes están: así no se vuelve a llamar al nativo en cada pedido. */
+  signature: string;
+}
+
+/** Lo que necesita el Bluetooth directo, o null si el backend no mandó claves (o no compartís). */
+export function nearbyPayload(state: {
+  sharing: boolean;
+  nearby?: { keys: { day: string; key: string }[] };
+  members: { userId: string; nearbyKeys?: { day: string; key: string }[] }[];
+} | null): NearbyPayload | null {
+  if (!state?.sharing || !state.nearby?.keys?.length) return null;
+  const keys = state.nearby.keys;
+  const peers = state.members
+    .filter((m) => m.nearbyKeys && m.nearbyKeys.length > 0)
+    .map((m) => ({ userId: m.userId, keys: m.nearbyKeys ?? [] }));
+  const signature = [
+    keys.map((k) => `${k.day}:${k.key}`).join(","),
+    ...peers.map((p) => `${p.userId}=${p.keys.map((k) => `${k.day}:${k.key}`).join(",")}`).sort(),
+  ].join("|");
+  return { keys, peers, signature };
 }
 
 /**

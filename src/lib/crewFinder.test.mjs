@@ -321,3 +321,40 @@ test("una sesión UWB se rearma solo si nunca midió y pueden estar en alcance",
   assert.equal(f.shouldResetStalledUwb({ ...base, lastReadingAt: 0, gpsMinDistance: 45 }), false);
   assert.equal(f.shouldResetStalledUwb({ ...base, lastReadingAt: 0, gpsMinDistance: 12 }), true);
 });
+
+test("el token que vale es el más nuevo entre el backend y el Bluetooth", () => {
+  const now = 100_000;
+  const server = { token: "B1", at: now - 20_000 };
+  // Solo uno de los dos.
+  assert.equal(f.freshestToken(null, null, now), null);
+  assert.equal(f.freshestToken(server, null, now), "B1");
+  assert.equal(f.freshestToken(null, { token: "D1", at: now - 1_000 }, now), "D1");
+  // Por Bluetooth llegó uno más nuevo (rearmó la sesión): ese.
+  assert.equal(f.freshestToken(server, { token: "D2", at: now - 1_000 }, now), "D2");
+  // El del backend cambió después del último que llegó por Bluetooth (se alejó y rearmó): el del backend.
+  assert.equal(f.freshestToken({ token: "B2", at: now - 500 }, { token: "D1", at: now - 5_000 }, now), "B2");
+  // Por Bluetooth hace mucho: ya no vale.
+  assert.equal(f.freshestToken(null, { token: "D1", at: now - f.DIRECT_TOKEN_TTL_MS - 1 }, now), null);
+  assert.equal(f.freshestToken(server, { token: "D1", at: now - f.DIRECT_TOKEN_TTL_MS - 1 }, now), "B1");
+});
+
+test("las claves del Bluetooth directo salen del estado y su firma no cambia si son las mismas", () => {
+  const keys = [{ day: "2026-12-18", key: "a" }, { day: "2026-12-19", key: "b" }];
+  const members = [
+    { userId: "u2", nearbyKeys: [{ day: "2026-12-18", key: "c" }] },
+    { userId: "u3" },
+    { userId: "u1", nearbyKeys: [{ day: "2026-12-18", key: "d" }] },
+  ];
+  assert.equal(f.nearbyPayload(null), null);
+  // Sin compartir o con un backend viejo (sin claves): nada.
+  assert.equal(f.nearbyPayload({ sharing: false, nearby: { keys }, members }), null);
+  assert.equal(f.nearbyPayload({ sharing: true, members }), null);
+  const payload = f.nearbyPayload({ sharing: true, nearby: { keys }, members });
+  assert.deepEqual(payload.peers.map((p) => p.userId), ["u2", "u1"]);
+  // El orden de la lista (cambia con cada ubicación) no cambia la firma.
+  const reordered = f.nearbyPayload({ sharing: true, nearby: { keys }, members: [members[2], members[0], members[1]] });
+  assert.equal(reordered.signature, payload.signature);
+  // Una clave nueva (otro día) sí.
+  const nextDay = f.nearbyPayload({ sharing: true, nearby: { keys: [keys[1], { day: "2026-12-20", key: "e" }] }, members });
+  assert.notEqual(nextDay.signature, payload.signature);
+});

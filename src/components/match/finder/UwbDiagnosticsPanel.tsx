@@ -31,8 +31,9 @@ export function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: 
   ];
   if (d.cameraAssistance && !d.direction) {
     const permission = d.cameraPermission === "granted" ? "permiso ok" : d.cameraPermission === "denied" ? "sin permiso" : d.cameraPermission === "prompt" ? "sin preguntar" : "permiso ?";
-    // Sin fallas la cámara no arranca con la sesión: se suma recién cuando UWB ya midió la distancia ("+ cámara" en Eventos).
-    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "se suma con la distancia"} · ${permission}`]);
+    // Desde el 18/12 arranca con la sesión hacia quien buscás y no se saca ("+ cámara" en Eventos); tras una falla, la
+    // siguiente va sin ella hasta que UWB mida.
+    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló dos veces)" : "con la sesión hacia quien buscás"} · ${permission}`]);
   }
   if (d.edm) {
     const edm = {
@@ -50,6 +51,21 @@ export function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: 
       "Flecha",
       `${d.gyroArrow ? "con giroscopio" : "última lectura (build sin giroscopio)"} · ${source}${d.azimuthFlipped ? " · signo invertido" : ""}`,
     ]);
+  }
+  if (d.nearby) {
+    const reasons: Record<string, string> = {
+      permission: "sin permiso de Bluetooth",
+      unsupported: "este teléfono no tiene UWB",
+      keys: "el backend no mandó claves",
+      unavailable: "build sin Bluetooth directo",
+    };
+    const nearby = {
+      token: "su token llegó por Bluetooth",
+      seen: "cerca, con root abierto",
+      on: "buscando",
+      off: `apagado${d.nearbyReason ? ` (${reasons[d.nearbyReason] ?? d.nearbyReason})` : ""}`,
+    }[d.nearby];
+    rows.push(["Bluetooth directo", nearby]);
   }
   if (typeof d.appSessions === "number") rows.push(["Sesiones UWB de root", `${d.appSessions} en este teléfono`]);
   if (d.history?.length) rows.push(["Eventos", d.history.join(" → ")]);

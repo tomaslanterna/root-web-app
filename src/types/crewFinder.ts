@@ -25,6 +25,14 @@ export interface CrewFinderMember {
   lastSeenAt: string | null;
   /** Activó "compartir en las fiestas" en esta crew (backends viejos no lo mandan). */
   autoShare?: boolean;
+  /** Sus claves para reconocerlo por Bluetooth (solo si los dos comparten; backends viejos no las mandan). */
+  nearbyKeys?: CrewFinderNearbyKey[];
+}
+
+/** Una clave del día (UTC) para el Bluetooth directo (16 bytes en base64). */
+export interface CrewFinderNearbyKey {
+  day: string;
+  key: string;
 }
 
 export interface CrewFinderState {
@@ -34,6 +42,8 @@ export interface CrewFinderState {
   autoShare?: boolean;
   members: CrewFinderMember[];
   serverTime: string;
+  /** Tus claves para el Bluetooth directo (solo si compartís; backends viejos no las mandan). */
+  nearby?: { keys: CrewFinderNearbyKey[] };
 }
 
 export interface CrewFinderShareInput {

@@ -87,6 +87,38 @@ export interface RootFinderBluetoothEvent {
   bluetooth: FinderBluetooth;
 }
 
+/** Una clave del día (UTC) para reconocerse por Bluetooth (la da el backend; ver `CREW_FINDER.md`). */
+export interface NearbyKey {
+  day: string;
+  key: string;
+}
+
+/**
+ * Bluetooth directo (builds desde dic 2026): por qué no arrancó. "permission": root no tiene el permiso de Bluetooth
+ * (nunca se pide acá); "unsupported": iPhone sin UWB; "keys": el backend no mandó claves; "unavailable": build viejo.
+ */
+export type NearbyStartReason = "permission" | "unsupported" | "keys" | "unavailable";
+
+/** Alguien de la crew con la pantalla abierta está al alcance del Bluetooth. */
+export interface RootFinderNearbyEvent {
+  peerId: string;
+}
+
+/** Llegó por Bluetooth, firmado, el token UWB que ese amigo generó para este teléfono. */
+export interface RootFinderDirectTokenEvent {
+  peerId: string;
+  token: string;
+}
+
+/** Estado del Bluetooth directo, para el diagnóstico. */
+export interface RootFinderNearbyStateEvent {
+  central: "on" | "off" | "denied" | "unsupported" | "stopped" | "unknown";
+  peripheral: "on" | "off" | "denied" | "unsupported" | "stopped" | "unknown";
+  advertising: boolean;
+  links: number;
+  peers: string[];
+}
+
 interface RootFinderPlugin {
   getCapabilities(): Promise<RootFinderCapabilities>;
   prepare(options: { peerId: string }): Promise<{ peerId: string; token: string }>;
@@ -103,12 +135,20 @@ interface RootFinderPlugin {
   requestCameraPermission(): Promise<{ camera: CameraPermission }>;
   checkBluetooth(): Promise<{ bluetooth: FinderBluetooth }>;
   requestBluetooth(): Promise<{ bluetooth: FinderBluetooth }>;
+  startNearby(options: {
+    keys: NearbyKey[];
+    peers: { userId: string; keys: NearbyKey[] }[];
+  }): Promise<{ started: boolean; reason?: NearbyStartReason }>;
+  stopNearby(): Promise<void>;
   addListener(event: "finderUpdate", fn: (e: RootFinderUpdateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderState", fn: (e: RootFinderStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderConvergence", fn: (e: RootFinderConvergenceEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderHeading", fn: (e: RootFinderHeadingEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderBluetooth", fn: (e: RootFinderBluetoothEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderArrow", fn: (e: RootFinderArrowEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderNearby", fn: (e: RootFinderNearbyEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderDirectToken", fn: (e: RootFinderDirectTokenEvent) => void): Promise<PluginListenerHandle>;
+  addListener(event: "finderNearbyState", fn: (e: RootFinderNearbyStateEvent) => void): Promise<PluginListenerHandle>;
 }
 
 export const RootFinder = registerPlugin<RootFinderPlugin>("RootFinder");
@@ -229,4 +269,25 @@ export async function requestCompassPermission(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Prende (o actualiza) el Bluetooth directo con tus claves y las de la crew. Nunca pide permisos: sin el de Bluetooth
+ * responde `permission` y todo sigue por el backend. En builds viejos, `unavailable`.
+ */
+export async function startFinderNearby(
+  keys: NearbyKey[],
+  peers: { userId: string; keys: NearbyKey[] }[],
+): Promise<{ started: boolean; reason?: NearbyStartReason }> {
+  if (!rootFinderAvailable()) return { started: false, reason: "unavailable" };
+  try {
+    return await RootFinder.startNearby({ keys, peers });
+  } catch {
+    return { started: false, reason: "unavailable" };
+  }
+}
+
+export async function stopFinderNearby(): Promise<void> {
+  if (!rootFinderAvailable()) return;
+  await RootFinder.stopNearby().catch(() => undefined);
 }

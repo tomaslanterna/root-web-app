@@ -5,6 +5,7 @@ import CoreLocation
 import AVFoundation
 import CoreBluetooth
 import CoreMotion
+import CryptoKit
 import NearbyInteraction
 import simd
 
@@ -31,8 +32,12 @@ import simd
 ///   giroscopio al instante (`finderArrow`, 20 por segundo), como en Encontrar. Antes era la última lectura tal cual:
 ///   al girar el teléfono, o si faltaba una lectura, quedaba apuntando para donde estaba.
 ///
+/// - Bluetooth directo (dic 2026): además del backend, los iPhone de la crew se pasan los tokens por Bluetooth
+///   (`RootNearbyLink`, al final del archivo). Conecta antes y anda aunque en la fiesta no haya datos. Solo con la app
+///   abierta y con el permiso de Bluetooth ya dado (nunca lo pide: lo pide la hoja de permisos de la página).
+///
 /// Eventos para la página: `finderUpdate`, `finderState`, `finderConvergence`, `finderHeading`, `finderBluetooth`,
-/// `finderArrow`.
+/// `finderArrow`, `finderNearby`, `finderDirectToken`, `finderNearbyState`.
 @objc(RootFinderPlugin)
 public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, CLLocationManagerDelegate, CBCentralManagerDelegate {
     public let identifier = "RootFinderPlugin"
@@ -49,6 +54,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         CAPPluginMethod(name: "requestCameraPermission", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "checkBluetooth", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestBluetooth", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startNearby", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopNearby", returnType: CAPPluginReturnPromise),
     ]
 
     /// Una sesión por amigo (peerId = id de usuario del backend).
@@ -70,6 +77,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         var bearingAt: TimeInterval = 0
         /// Una medición que saltó lejos del rumbo: se acepta recién si la siguiente coincide con ella (rebotes).
         var outlier: Double?
+        /// El discovery token de esta sesión archivado (lo que se manda al otro, por el backend o por Bluetooth).
+        var archivedToken: Data?
         init(session: NISession) { self.session = session }
     }
 
@@ -268,11 +277,14 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         DispatchQueue.main.async {
             let peer = self.peers[peerId] ?? self.makePeer(peerId)
             guard let token = peer.session.discoveryToken,
-                  let data = try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true) else {
+                  let data = peer.archivedToken ?? (try? NSKeyedArchiver.archivedData(withRootObject: token, requiringSecureCoding: true)) else {
                 self.discard(peerId)
                 call.reject("No se pudo generar el token", "TOKEN")
                 return
             }
+            peer.archivedToken = data
+            // Si ese amigo está al alcance del Bluetooth, le llega ya, sin esperar al backend.
+            self.nearby?.offerAgain(peerId)
             call.resolve(["peerId": peerId, "token": data.base64EncodedString()])
         }
     }
@@ -415,8 +427,76 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             self.headingManager.stopUpdatingHeading()
             self.bluetoothManager?.delegate = nil
             self.bluetoothManager = nil
+            self.nearby?.stop()
+            self.nearby = nil
             call.resolve()
         }
+    }
+
+    // MARK: - Bluetooth directo (tokens sin pasar por el backend)
+
+    private var nearby: RootNearbyLink?
+
+    private static func dayKeys(_ items: [JSObject]?) -> [RootNearbyLink.DayKey] {
+        (items ?? []).compactMap { item in
+            guard let day = item["day"] as? String, let key = item["key"] as? String,
+                  let data = Data(base64Encoded: key), data.count >= 16 else { return nil }
+            return RootNearbyLink.DayKey(day: day, key: SymmetricKey(data: data))
+        }
+    }
+
+    /// Prende (o actualiza) el Bluetooth directo con tus claves y las de la crew: `{keys: [{day, key}], peers: [{userId,
+    /// keys}]}`. Solo con el permiso de Bluetooth ya dado: sin él responde `{started: false, reason: "permission"}` y la
+    /// página sigue solo con el backend.
+    @objc func startNearby(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.uwbSupported else {
+                call.resolve(["started": false, "reason": "unsupported"])
+                return
+            }
+            guard CBManager.authorization == .allowedAlways else {
+                call.resolve(["started": false, "reason": "permission"])
+                return
+            }
+            let mine = Self.dayKeys(call.getArray("keys", JSObject.self))
+            guard !mine.isEmpty else {
+                call.resolve(["started": false, "reason": "keys"])
+                return
+            }
+            var friends: [String: [RootNearbyLink.DayKey]] = [:]
+            for item in call.getArray("peers", JSObject.self) ?? [] {
+                guard let userId = item["userId"] as? String, !userId.isEmpty else { continue }
+                let keys = Self.dayKeys(item["keys"] as? [JSObject])
+                if !keys.isEmpty { friends[userId] = keys }
+            }
+            let link = self.nearby ?? self.makeNearby()
+            link.update(myKeys: mine, friends: friends)
+            call.resolve(["started": true])
+        }
+    }
+
+    @objc func stopNearby(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.nearby?.stop()
+            self.nearby = nil
+            call.resolve()
+        }
+    }
+
+    private func makeNearby() -> RootNearbyLink {
+        let link = RootNearbyLink()
+        link.tokenFor = { [weak self] peerId in self?.peers[peerId]?.archivedToken }
+        link.onSeen = { [weak self] peerId in
+            self?.notifyListeners("finderNearby", data: ["peerId": peerId])
+        }
+        link.onToken = { [weak self] peerId, token in
+            self?.notifyListeners("finderDirectToken", data: ["peerId": peerId, "token": token])
+        }
+        link.onState = { [weak self] state in
+            self?.notifyListeners("finderNearbyState", data: state)
+        }
+        nearby = link
+        return link
     }
 
     // MARK: - NISessionDelegate
@@ -763,4 +843,493 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     }
 
     public func locationManagerShouldDisplayHeadingCalibration(_ manager: CLLocationManager) -> Bool { true }
+}
+
+// MARK: - Bluetooth directo
+
+/// Los iPhone de la crew con la pantalla abierta se pasan los tokens UWB por Bluetooth, además de por el backend
+/// (dic 2026): conecta antes, sin esperar el ida y vuelta con el servidor, y sigue andando si en la fiesta se caen los
+/// datos. Protocolo en `CREW_FINDER.md` del backend ("Bluetooth directo").
+///
+/// - Cada teléfono anuncia el servicio y, al leerlo, da una etiqueta que cambia cada 5 minutos (HMAC con su clave del
+///   día). Solo quien tiene esa clave (la crew que comparte, se la da el backend) sabe de quién es.
+/// - Cada teléfono también busca el servicio: se conecta, lee la etiqueta y, si es alguien de la crew para quien ya
+///   hay una sesión UWB armada, le escribe su token con una firma (HMAC con su clave) que prueba quién lo manda.
+/// - Sin modos de segundo plano: con la app cerrada o el teléfono bloqueado iOS deja de anunciar y de buscar.
+final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralManagerDelegate, CBPeripheralDelegate {
+    static let serviceUUID = CBUUID(string: "D2B12E02-D90E-427E-8A76-99D3916C4245")
+    static let helloUUID = CBUUID(string: "A28071C6-ED83-4DA6-9BE8-862DB12912EB")
+    static let offerUUID = CBUUID(string: "48434997-D069-482F-B8E3-DA663D36971C")
+    private static let version: UInt8 = 1
+    /// Cada cuánto cambia la etiqueta (segundos).
+    private static let window: TimeInterval = 300
+    private static let tagBytes = 16
+    private static let maxMessage = 4096
+    /// Cada cuánto se vuelve a leer la etiqueta de alguien conectado (y se le reenvía el token).
+    private static let refreshEvery: TimeInterval = 15
+    /// Un teléfono que no es de la crew no se vuelve a mirar por un rato.
+    private static let ignoreFor: TimeInterval = 120
+    private static let connectTimeout: TimeInterval = 8
+    private static let maxLinks = 6
+    /// Buscar de nuevo cada tanto: iOS informa cada teléfono una sola vez por búsqueda.
+    private static let rescanEvery: TimeInterval = 20
+
+    struct DayKey {
+        let day: String
+        let key: SymmetricKey
+    }
+
+    /// El token archivado que este teléfono generó para ese amigo (nil si todavía no hay sesión con él).
+    var tokenFor: ((String) -> Data?)?
+    /// Alguien de la crew con la pantalla abierta está al alcance del Bluetooth.
+    var onSeen: ((String) -> Void)?
+    /// Llegó, firmado, el token que ese amigo generó para este teléfono (base64).
+    var onToken: ((String, String) -> Void)?
+    /// Estado del Bluetooth directo, para el diagnóstico.
+    var onState: (([String: Any]) -> Void)?
+
+    private var myKeys: [DayKey] = []
+    private var friendKeys: [String: [DayKey]] = [:]
+    private var central: CBCentralManager?
+    private var peripheralManager: CBPeripheralManager?
+    private var serviceAdded = false
+    private var timer: Timer?
+    private var lastScanAt: TimeInterval = 0
+
+    private final class Link {
+        let peripheral: CBPeripheral
+        let createdAt: TimeInterval
+        var connected = false
+        var hello: CBCharacteristic?
+        var offer: CBCharacteristic?
+        var peerId: String?
+        var remoteTag: Data?
+        var helloAt: TimeInterval = 0
+        var reading = false
+        var offeredToken: Data?
+        var offeredAt: TimeInterval = 0
+        var pending: [Data] = []
+        var writing = false
+        init(peripheral: CBPeripheral, createdAt: TimeInterval) {
+            self.peripheral = peripheral
+            self.createdAt = createdAt
+        }
+    }
+
+    private var links: [UUID: Link] = [:]
+    private var ignoredUntil: [UUID: TimeInterval] = [:]
+    /// Partes de un mensaje que va escribiendo cada teléfono que se conectó a este.
+    private var inbox: [UUID: Data] = [:]
+    /// Último token entregado a la página por amigo (para no repetirlo en cada reenvío).
+    private var delivered: [String: (token: Data, at: TimeInterval)] = [:]
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private static func now() -> TimeInterval { Date().timeIntervalSince1970 }
+
+    // MARK: Claves y etiquetas
+
+    private static func windowIndex(_ at: TimeInterval) -> UInt64 { UInt64(max(0, at) / window) }
+
+    private static func hmac(_ key: SymmetricKey, _ message: Data) -> Data {
+        Data(Data(HMAC<SHA256>.authenticationCode(for: message, using: key)).prefix(tagBytes))
+    }
+
+    /// `HMAC-SHA256(clave, "root-hello" || ventana en 8 bytes big endian)`, primeros 16 bytes.
+    private static func tag(_ key: SymmetricKey, window: UInt64) -> Data {
+        var message = Data("root-hello".utf8)
+        withUnsafeBytes(of: window.bigEndian) { message.append(contentsOf: $0) }
+        return hmac(key, message)
+    }
+
+    /// `HMAC-SHA256(clave de quien manda, "root-offer" || etiqueta de quien recibe || token)`, primeros 16 bytes.
+    private static func mac(_ key: SymmetricKey, recipientTag: Data, token: Data) -> Data {
+        var message = Data("root-offer".utf8)
+        message.append(recipientTag)
+        message.append(token)
+        return hmac(key, message)
+    }
+
+    private static func sameBytes(_ a: Data, _ b: Data) -> Bool {
+        guard a.count == b.count else { return false }
+        var diff: UInt8 = 0
+        for (x, y) in zip(a, b) { diff |= x ^ y }
+        return diff == 0
+    }
+
+    private static func nearbyWindows(_ at: TimeInterval) -> [UInt64] {
+        let w = windowIndex(at)
+        return w > 0 ? [w, w - 1, w + 1] : [w, w + 1]
+    }
+
+    /// Tu clave de hoy (UTC); si el backend no la mandó, la primera que haya.
+    private func myKey() -> SymmetricKey? {
+        let today = Self.dayFormatter.string(from: Date())
+        return (myKeys.first { $0.day == today } ?? myKeys.first)?.key
+    }
+
+    /// De quién es una etiqueta (ventana actual ± 1, cualquiera de sus claves).
+    private func identify(_ tag: Data, at: TimeInterval) -> (peerId: String, key: SymmetricKey)? {
+        let windows = Self.nearbyWindows(at)
+        for (peerId, keys) in friendKeys {
+            for dayKey in keys {
+                for window in windows where Self.sameBytes(Self.tag(dayKey.key, window: window), tag) {
+                    return (peerId, dayKey.key)
+                }
+            }
+        }
+        return nil
+    }
+
+    // MARK: Ciclo
+
+    func update(myKeys: [DayKey], friends: [String: [DayKey]]) {
+        // Alguien nuevo en la lista: los teléfonos descartados por "no es de la crew" se vuelven a mirar.
+        if !Set(friends.keys).isSubset(of: Set(friendKeys.keys)) { ignoredUntil.removeAll() }
+        self.myKeys = myKeys
+        friendKeys = friends
+        if central == nil {
+            central = CBCentralManager(delegate: self, queue: .main, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+            peripheralManager = CBPeripheralManager(
+                delegate: self,
+                queue: .main,
+                options: [CBPeripheralManagerOptionShowPowerAlertKey: false]
+            )
+            timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
+        }
+        // Quien ya no está en la lista (dejó de compartir o se fue de la crew): se corta.
+        for (id, link) in links {
+            if let peerId = link.peerId, friendKeys[peerId] == nil { drop(id) }
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        if let central {
+            if central.state == .poweredOn { central.stopScan() }
+            for link in links.values { central.cancelPeripheralConnection(link.peripheral) }
+        }
+        if let peripheralManager {
+            peripheralManager.stopAdvertising()
+            peripheralManager.removeAllServices()
+        }
+        central?.delegate = nil
+        peripheralManager?.delegate = nil
+        central = nil
+        peripheralManager = nil
+        serviceAdded = false
+        links.removeAll()
+        inbox.removeAll()
+        delivered.removeAll()
+        ignoredUntil.removeAll()
+    }
+
+    /// Hay una sesión (o un token) nuevo para ese amigo: se le manda ya si está conectado.
+    func offerAgain(_ peerId: String) {
+        for link in links.values where link.peerId == peerId {
+            link.offeredToken = nil
+            refresh(link)
+        }
+    }
+
+    private func tick() {
+        let now = Self.now()
+        if now - lastScanAt >= Self.rescanEvery { scan() }
+        for (id, link) in links {
+            if !link.connected {
+                if now - link.createdAt > Self.connectTimeout { drop(id) }
+                continue
+            }
+            guard let peerId = link.peerId else { continue }
+            let tokenChanged = tokenFor?(peerId).map { $0 != link.offeredToken } ?? false
+            if tokenChanged || now - link.helloAt >= Self.refreshEvery { refresh(link) }
+        }
+        ignoredUntil = ignoredUntil.filter { $0.value > now }
+    }
+
+    private func reportState() {
+        var state: [String: Any] = [
+            "central": Self.stateName(central?.state),
+            "peripheral": Self.stateName(peripheralManager?.state),
+            "advertising": peripheralManager?.isAdvertising ?? false,
+            "links": links.count,
+        ]
+        state["peers"] = links.values.compactMap { $0.peerId }
+        onState?(state)
+    }
+
+    private static func stateName(_ state: CBManagerState?) -> String {
+        switch state {
+        case .poweredOn: return "on"
+        case .poweredOff: return "off"
+        case .unauthorized: return "denied"
+        case .unsupported: return "unsupported"
+        case nil: return "stopped"
+        default: return "unknown"
+        }
+    }
+
+    private func drop(_ id: UUID) {
+        guard let link = links.removeValue(forKey: id) else { return }
+        central?.cancelPeripheralConnection(link.peripheral)
+    }
+
+    // MARK: Anunciar (los demás leen la etiqueta y escriben su token)
+
+    func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+        guard peripheral === peripheralManager else { return }
+        if peripheral.state == .poweredOn {
+            // Al apagar el Bluetooth iOS descarta el servicio: se vuelve a publicar cada vez que se prende.
+            peripheral.removeAllServices()
+            serviceAdded = false
+            let hello = CBMutableCharacteristic(type: Self.helloUUID, properties: [.read], value: nil, permissions: [.readable])
+            let offer = CBMutableCharacteristic(type: Self.offerUUID, properties: [.write], value: nil, permissions: [.writeable])
+            let service = CBMutableService(type: Self.serviceUUID, primary: true)
+            service.characteristics = [hello, offer]
+            peripheral.add(service)
+        } else {
+            serviceAdded = false
+            inbox.removeAll()
+        }
+        reportState()
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: Error?) {
+        guard peripheral === peripheralManager, error == nil else { return }
+        serviceAdded = true
+        if !peripheral.isAdvertising {
+            peripheral.startAdvertising([CBAdvertisementDataServiceUUIDsKey: [Self.serviceUUID]])
+        }
+    }
+
+    func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
+        reportState()
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
+        guard request.characteristic.uuid == Self.helloUUID, let key = myKey() else {
+            peripheral.respond(to: request, withResult: .requestNotSupported)
+            return
+        }
+        var value = Data([Self.version])
+        value.append(Self.tag(key, window: Self.windowIndex(Self.now())))
+        guard request.offset <= value.count else {
+            peripheral.respond(to: request, withResult: .invalidOffset)
+            return
+        }
+        request.value = value.subdata(in: request.offset..<value.count)
+        peripheral.respond(to: request, withResult: .success)
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        guard let first = requests.first else { return }
+        // Se responde una sola vez, a la primera: si alguna no sirve, no se procesa ninguna.
+        for request in requests {
+            guard request.characteristic.uuid == Self.offerUUID, request.offset == 0, let value = request.value, !value.isEmpty else {
+                peripheral.respond(to: first, withResult: .requestNotSupported)
+                return
+            }
+        }
+        for request in requests {
+            guard let value = request.value, let flags = value.first else { continue }
+            let sender = request.central.identifier
+            let isFirst = flags & 1 != 0
+            let isLast = flags & 2 != 0
+            guard isFirst || inbox[sender] != nil else { continue }
+            var buffer = isFirst ? Data() : (inbox[sender] ?? Data())
+            buffer.append(value.dropFirst())
+            if buffer.count > Self.maxMessage {
+                inbox[sender] = nil
+                continue
+            }
+            if isLast {
+                inbox[sender] = nil
+                receive(buffer)
+            } else {
+                inbox[sender] = buffer
+            }
+        }
+        peripheral.respond(to: first, withResult: .success)
+    }
+
+    /// `versión || etiqueta de quien manda || mac || token`: se acepta solo si la etiqueta es de alguien de la crew y la
+    /// firma es suya y para este teléfono.
+    private func receive(_ message: Data) {
+        let bytes = [UInt8](message)
+        let header = 1 + Self.tagBytes * 2
+        guard bytes.count > header, bytes[0] == Self.version else { return }
+        let senderTag = Data(bytes[1..<(1 + Self.tagBytes)])
+        let mac = Data(bytes[(1 + Self.tagBytes)..<header])
+        let token = Data(bytes[header...])
+        let now = Self.now()
+        guard let sender = identify(senderTag, at: now) else { return }
+        let windows = Self.nearbyWindows(now)
+        let signedForMe = myKeys.contains { dayKey in
+            windows.contains { window in
+                Self.sameBytes(Self.mac(sender.key, recipientTag: Self.tag(dayKey.key, window: window), token: token), mac)
+            }
+        }
+        guard signedForMe,
+              (try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: token)) != nil else { return }
+        onSeen?(sender.peerId)
+        if let last = delivered[sender.peerId], last.token == token, now - last.at < 10 { return }
+        delivered[sender.peerId] = (token, now)
+        onToken?(sender.peerId, token.base64EncodedString())
+    }
+
+    // MARK: Buscar (leer la etiqueta de los demás y escribirles el token)
+
+    private func scan() {
+        lastScanAt = Self.now()
+        guard let central, central.state == .poweredOn else { return }
+        central.stopScan()
+        central.scanForPeripherals(withServices: [Self.serviceUUID], options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+    }
+
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        guard central === self.central else { return }
+        if central.state == .poweredOn {
+            scan()
+        } else {
+            links.removeAll()
+        }
+        reportState()
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        let id = peripheral.identifier
+        let now = Self.now()
+        guard links[id] == nil, (ignoredUntil[id] ?? 0) <= now, links.count < Self.maxLinks else { return }
+        links[id] = Link(peripheral: peripheral, createdAt: now)
+        peripheral.delegate = self
+        central.connect(peripheral, options: nil)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard let link = links[peripheral.identifier] else {
+            central.cancelPeripheralConnection(peripheral)
+            return
+        }
+        link.connected = true
+        peripheral.discoverServices([Self.serviceUUID])
+    }
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        links[peripheral.identifier] = nil
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        let hadPeer = links[peripheral.identifier]?.peerId != nil
+        links[peripheral.identifier] = nil
+        if hadPeer { reportState() }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let service = peripheral.services?.first(where: { $0.uuid == Self.serviceUUID }) else {
+            drop(peripheral.identifier)
+            return
+        }
+        peripheral.discoverCharacteristics([Self.helloUUID, Self.offerUUID], for: service)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard let link = links[peripheral.identifier] else { return }
+        link.hello = service.characteristics?.first { $0.uuid == Self.helloUUID }
+        link.offer = service.characteristics?.first { $0.uuid == Self.offerUUID }
+        guard link.hello != nil, link.offer != nil else {
+            drop(peripheral.identifier)
+            return
+        }
+        refresh(link)
+    }
+
+    /// Vuelve a leer la etiqueta (cambia cada 5 min) y, si hace falta, le manda el token.
+    private func refresh(_ link: Link) {
+        guard link.connected, let hello = link.hello, !link.reading, !link.writing else { return }
+        link.reading = true
+        link.peripheral.readValue(for: hello)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard characteristic.uuid == Self.helloUUID, let link = links[peripheral.identifier] else { return }
+        link.reading = false
+        let now = Self.now()
+        guard error == nil, let value = characteristic.value, value.count == 1 + Self.tagBytes, value.first == Self.version else {
+            drop(peripheral.identifier)
+            return
+        }
+        let tag = Data(value.dropFirst())
+        guard let match = identify(tag, at: now) else {
+            // No es de la crew (o dejó de compartir): no se lo vuelve a mirar por un rato.
+            ignoredUntil[peripheral.identifier] = now + Self.ignoreFor
+            drop(peripheral.identifier)
+            return
+        }
+        let isNew = link.peerId == nil
+        link.peerId = match.peerId
+        link.remoteTag = tag
+        link.helloAt = now
+        onSeen?(match.peerId)
+        if isNew { reportState() }
+        sendOffer(link, now: now)
+    }
+
+    private func sendOffer(_ link: Link, now: TimeInterval) {
+        guard let peerId = link.peerId, let remoteTag = link.remoteTag, link.offer != nil, !link.writing,
+              let token = tokenFor?(peerId), let key = myKey() else { return }
+        // Mismo token hace poco: no hace falta (se reenvía cada `refreshEvery` por si el otro rearmó su sesión).
+        if link.offeredToken == token && now - link.offeredAt < Self.refreshEvery - 1 { return }
+        var message = Data([Self.version])
+        message.append(Self.tag(key, window: Self.windowIndex(now)))
+        message.append(Self.mac(key, recipientTag: remoteTag, token: token))
+        message.append(token)
+        // Cada parte entra en un solo paquete (así quien recibe nunca ve escrituras largas con offset).
+        let size = max(20, link.peripheral.maximumWriteValueLength(for: .withoutResponse)) - 1
+        var chunks: [Data] = []
+        var offset = 0
+        while offset < message.count {
+            let end = min(offset + size, message.count)
+            var flags: UInt8 = 0
+            if offset == 0 { flags |= 1 }
+            if end == message.count { flags |= 2 }
+            var chunk = Data([flags])
+            chunk.append(message.subdata(in: offset..<end))
+            chunks.append(chunk)
+            offset = end
+        }
+        link.pending = chunks
+        link.writing = true
+        link.offeredToken = token
+        link.offeredAt = now
+        writeNext(link)
+    }
+
+    private func writeNext(_ link: Link) {
+        guard let offer = link.offer, !link.pending.isEmpty else {
+            link.writing = false
+            return
+        }
+        let chunk = link.pending.removeFirst()
+        link.peripheral.writeValue(chunk, for: offer, type: .withResponse)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let link = links[peripheral.identifier] else { return }
+        if error != nil {
+            // Se reintenta en el próximo `tick`.
+            link.pending.removeAll()
+            link.writing = false
+            link.offeredToken = nil
+            return
+        }
+        writeNext(link)
+    }
 }
