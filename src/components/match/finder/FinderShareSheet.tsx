@@ -14,12 +14,13 @@ interface FinderShareSheetProps {
 
 /**
  * "Estás compartiendo": lo que se abre con la píldora "Compartiendo". Dice la verdad de qué se comparte (solo tu crew,
- * solo quienes también comparten, hasta 30 min después, nunca en segundo plano) y junta el interruptor "Compartir en
- * las fiestas" y "Dejar de compartir", que antes iban al pie de la página.
+ * solo quienes también comparten, hasta 30 min después; en segundo plano solo con "Compartir en las fiestas", durante
+ * la fiesta y en iPhone) y junta el interruptor "Compartir en las fiestas" y "Dejar de compartir", que antes iban al
+ * pie de la página.
  */
 export function FinderShareSheet({ open, onClose, finder }: FinderShareSheetProps) {
   const truth = finder.autoShare
-    ? "Tu crew te ve con esta pantalla abierta, o al abrir root en una fiesta con «voy», y hasta 30 minutos después. Solo quienes también comparten."
+    ? "Tu crew te ve con esta pantalla abierta y, en una fiesta con «voy», desde que abrís root hasta 1 h después del fin (en iPhone, también con el teléfono bloqueado, con el indicador azul de iOS). Tu última ubicación se ve 30 minutos más. Solo quienes también comparten."
     : "Tu crew te ve mientras esta pantalla está abierta y hasta 30 minutos después. Solo quienes también comparten. Nunca en segundo plano.";
   return (
     <GlassSheet open={open} onClose={onClose} title="Tu ubicación" bareHeader>

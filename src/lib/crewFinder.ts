@@ -779,6 +779,8 @@ export function memberStatusText(member: CrewFinderMember, reading: FinderReadin
     case "searching":
       return "Te está buscando ahora";
     case "locked":
+      // Con el GPS bloqueado (iPhone, dic 2026) su ubicación sigue llegando cada ~30 s.
+      if (age !== null && age <= STALE_LOCATION_MS) return "Teléfono bloqueado, sigue compartiendo";
       return "Teléfono bloqueado, responde de cerca";
     case "live":
       if (reading.mode === "uwb") return "Con root abierto, distancia exacta";
