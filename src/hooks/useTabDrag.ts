@@ -18,6 +18,11 @@ interface TabDragOptions {
   /** Se llama al tocar la pestaña que ya está activa (por ejemplo, para volver al tope de la pantalla). */
   onReselect?: (index: number) => void;
   activeIndex: number;
+  /** La burbuja (useTabBubble): agarrarla, moverla con el dedo (x en pt desde el borde izquierdo de la barra) y
+   * soltarla sobre una pestaña (-1 si el gesto se cortó: vuelve a la suya). */
+  onGrab?: (x: number) => void;
+  onMove?: (x: number) => void;
+  onRelease?: (index: number) => void;
 }
 
 export interface TabDragState {
@@ -30,11 +35,11 @@ export interface TabDragState {
  * píldora, que se vuelve una lupa de vidrio y sigue al dedo; al soltar vuelve a ser la píldora oscura sobre la pestaña
  * de debajo y se navega a esa. Un toque normal sigue funcionando como siempre (los links no se enteran).
  *
- * Para que la lupa siga al dedo sin trabarse, su posición no pasa por React: se escribe directo en `--drag-x` de la
- * barra, una vez por cuadro (requestAnimationFrame). React solo se entera al agarrar, al soltar y cuando cambia la
- * pestaña que quedaría elegida.
+ * Para que la lupa siga al dedo sin trabarse, su posición no pasa por React: se le pasa a la burbuja (onMove) una vez
+ * por cuadro (requestAnimationFrame), y la burbuja la sigue con su resorte de arrastre. React solo se entera al agarrar,
+ * al soltar y cuando cambia la pestaña que quedaría elegida.
  */
-export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex }: TabDragOptions) {
+export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex, onGrab, onMove, onRelease }: TabDragOptions) {
   const [drag, setDrag] = useState<TabDragState | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const frame = useRef(0);
@@ -44,6 +49,10 @@ export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex }
   const lastIndex = useRef(-1);
   const dragging = useRef(false);
   const suppressClick = useRef(false);
+  const bubble = useRef({ onGrab, onMove, onRelease });
+  useEffect(() => {
+    bubble.current = { onGrab, onMove, onRelease };
+  });
 
   const measure = useCallback(
     (node: HTMLElement, clientX: number) => {
@@ -52,10 +61,10 @@ export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex }
       const scale = node.offsetWidth ? rect.width / node.offsetWidth : 1;
       const inner = node.offsetWidth - 2 * padding;
       const slot = inner / count;
-      const rel = (clientX - rect.left) / scale - padding;
+      const pos = (clientX - rect.left) / scale;
+      const rel = pos - padding;
       const index = Math.min(count - 1, Math.max(0, Math.floor(rel / slot)));
-      const x = Math.min(inner - slot, Math.max(0, rel - slot / 2));
-      return { x, index };
+      return { pos, index };
     },
     [count, padding],
   );
@@ -65,8 +74,8 @@ export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex }
     frame.current = 0;
     const node = nodeRef.current;
     if (!node || !dragging.current) return;
-    const { x, index } = measure(node, pendingX.current);
-    node.style.setProperty("--drag-x", `${x}px`);
+    const { pos, index } = measure(node, pendingX.current);
+    bubble.current.onMove?.(pos);
     if (index !== lastIndex.current) {
       lastIndex.current = index;
       navigator.vibrate?.(5);
@@ -83,6 +92,12 @@ export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex }
     lastIndex.current = -1;
     setDrag(null);
   }, []);
+
+  // Cortar el gesto desde afuera o porque el sistema lo canceló: si la burbuja estaba agarrada, vuelve a su pestaña.
+  const cancel = useCallback(() => {
+    if (dragging.current) bubble.current.onRelease?.(-1);
+    reset();
+  }, [reset]);
 
   useEffect(
     () => () => {
@@ -101,9 +116,9 @@ export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex }
     } catch {
       // El puntero ya no existe: no pasa nada, el gesto sigue con los eventos que lleguen.
     }
-    // La primera posición se pinta ya, antes de que React marque la barra como "arrastrando".
-    const { x, index } = measure(node, clientX);
-    node.style.setProperty("--drag-x", `${x}px`);
+    // La burbuja se agarra ya, antes de que React marque la barra como "arrastrando".
+    const { pos, index } = measure(node, clientX);
+    bubble.current.onGrab?.(pos);
     pendingX.current = clientX;
     lastIndex.current = index;
     navigator.vibrate?.(8);
@@ -156,6 +171,7 @@ export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex }
     if (!dragging.current) return;
     const { index } = measure(node, clientX);
     swallowNextClick();
+    bubble.current.onRelease?.(index);
     reset();
     if (index !== activeIndex) onSelect(index);
   };
@@ -208,12 +224,12 @@ export function useTabDrag({ count, padding, onSelect, onReselect, activeIndex }
   return {
     drag,
     /** Para cortar el gesto desde afuera (por ejemplo, si cambió la ruta). */
-    cancel: reset,
+    cancel,
     handlers: {
       onPointerDown,
       onPointerMove,
       onPointerUp,
-      onPointerCancel: reset,
+      onPointerCancel: cancel,
       onTouchEnd,
       onClickCapture,
       onContextMenu,
