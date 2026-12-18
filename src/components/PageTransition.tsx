@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useState, ViewTransition } from "react";
 import { usePathname } from "next/navigation";
+import { clearTabSwitch, isTabSwitchPending } from "@/lib/navDirection";
 
 /**
  * Transición al cambiar de pantalla: swipe lateral (CSS `.page-slide` en globals.css). Next envuelve cada
@@ -19,17 +20,22 @@ export function PageTransition({ children }: { children: React.ReactNode }) {
   // Ruta que ya está en pantalla. Mientras no coincide con la actual, el commit es una navegación y desliza.
   const [shownPathname, setShownPathname] = useState(pathname);
   const isNavigation = shownPathname !== pathname;
+  // Toque en la barra de pestañas: cambio instantáneo, sin swipe (ver markTabSwitch).
+  const slide = isNavigation && !isTabSwitchPending();
 
   // Apenas se confirma la navegación, se vuelve a renderizar con update="none". Sin esto, el <ViewTransition>
   // conservaría "page-slide": las revelaciones de Suspense no vuelven a renderizar este componente y React usa
   // la última prop que tuvo.
   useLayoutEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- tiene que pasar justo después del commit de la navegación
-    if (isNavigation) setShownPathname(pathname);
+    if (isNavigation) {
+      clearTabSwitch();
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- tiene que pasar justo después del commit de la navegación
+      setShownPathname(pathname);
+    }
   }, [isNavigation, pathname]);
 
   return (
-    <ViewTransition name="page" default="none" update={isNavigation ? "page-slide" : "none"}>
+    <ViewTransition name="page" default="none" update={slide ? "page-slide" : "none"}>
       <div data-page-root className="flex w-full min-w-0 flex-1 flex-col">{children}</div>
     </ViewTransition>
   );
