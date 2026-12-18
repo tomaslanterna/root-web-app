@@ -243,7 +243,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
             transition: pullActive ? "none" : "transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s",
           }}
         >
-          <RootMouthLoader progress={pullY / 60} active={refreshing} leaving={leaving} width={60} className="drop-shadow-[0_0_10px_rgba(212,255,0,0.3)]" />
+          <RootMouthLoader progress={pullY / 60} active={refreshing} leaving={leaving} width={60} />
         </div>
       </div>
 
