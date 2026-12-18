@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowUp, BellRing, Clock, Lock } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import type { FinderEntry } from "@/components/match/finder/FinderRadar";
@@ -31,13 +31,73 @@ interface CrewListSheetProps {
 /**
  * "Tu crew": hoja fija abajo con dos alturas (baja: el radar se ve entero; alta: tapa el radar, para crews grandes).
  * Fondo sólido, sin blur (scrollea). La manija es un botón y también se arrastra, con umbral y salto a la altura más
- * cercana; solo responde al arrastre vertical, así no pelea con el gesto de volver.
+ * cercana; solo responde al arrastre vertical, así no pelea con el gesto de volver. La lista también la mueve, como las
+ * hojas de iOS (Mathi, 18/12: "se debe poder agarrar la bottom sheet sola"): baja, cualquier arrastre vertical mueve
+ * la hoja; alta, arrastrar para abajo con la lista arriba de todo la baja, y si no, la lista scrollea.
  */
 export function CrewListSheet({ finder, entries, summary, hint, docked, lowTop, highTop, high, onHighChange, onSelect }: CrewListSheetProps) {
   const offset = Math.max(0, lowTop - highTop);
   const [drag, setDrag] = useState<number | null>(null);
   const gesture = useRef<{ x: number; y: number; base: number; moved: boolean } | null>(null);
   const swallowClick = useRef(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Lo último de cada render, para los listeners nativos de la lista (se registran una sola vez).
+  const latest = useRef({ high, offset, onHighChange });
+  useLayoutEffect(() => {
+    latest.current = { high, offset, onHighChange };
+  });
+
+  // Arrastre desde la lista. Con listeners nativos: hace falta `preventDefault` en `touchmove` para que la lista no
+  // scrollee mientras se mueve la hoja, y los de React son pasivos. Se decide con el primer movimiento (antes de que
+  // iOS arranque el scroll): una vez que la lista scrollea, sigue scrolleando hasta soltar.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || docked) return;
+    let g: { x: number; y: number; base: number; mode: "idle" | "sheet" | "scroll" } | null = null;
+    let last = 0;
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        g = null;
+        return;
+      }
+      const { high: isHigh, offset: off } = latest.current;
+      g = { x: e.touches[0].clientX, y: e.touches[0].clientY, base: isHigh ? 0 : off, mode: "idle" };
+      last = g.base;
+    };
+    const move = (e: TouchEvent) => {
+      if (!g || e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - g.y;
+      const dx = e.touches[0].clientX - g.x;
+      const { high: isHigh, offset: off } = latest.current;
+      if (g.mode === "idle") {
+        if (Math.abs(dy) < 2 && Math.abs(dx) < 2) return;
+        const vertical = Math.abs(dy) > Math.abs(dx);
+        g.mode = vertical && (!isHigh || (dy > 0 && el.scrollTop <= 0)) ? "sheet" : "scroll";
+      }
+      if (g.mode !== "sheet") return;
+      if (e.cancelable) e.preventDefault();
+      last = Math.max(0, Math.min(off, g.base + dy));
+      setDrag(last);
+    };
+    const end = () => {
+      const moved = g?.mode === "sheet" && Math.abs(last - g.base) > DRAG_THRESHOLD_PX;
+      const wasSheet = g?.mode === "sheet";
+      g = null;
+      if (!wasSheet) return;
+      setDrag(null);
+      if (moved) latest.current.onHighChange(last < latest.current.offset / 2);
+    };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end, { passive: true });
+    el.addEventListener("touchcancel", end, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+    };
+  }, [docked]);
 
   const header = (
     <div className="flex items-baseline justify-between gap-3 px-5 pb-2 pt-0.5">
@@ -125,6 +185,7 @@ export function CrewListSheet({ finder, entries, summary, hint, docked, lowTop, 
         {header}
       </div>
       <div
+        ref={listRef}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         style={{ paddingBottom: `calc(${high ? 0 : offset}px + var(--root-safe-bottom) + 1rem)` }}
       >

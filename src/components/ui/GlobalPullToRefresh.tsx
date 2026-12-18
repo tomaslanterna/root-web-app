@@ -11,6 +11,8 @@ import { PullToRefresh } from "@/components/ui/PullToRefresh";
  * - Cámara de KYC y evento en vivo usan el arrastre vertical para otra cosa.
  * - Formularios: refrescar borraría lo que la persona está escribiendo.
  * - Configuración (/settings y sus subpáginas): no tiene nada que recargar.
+ * - Buscar a tu crew (/crews/{id}/find): la hoja de la lista se arrastra para abajo y disparaba también la recarga
+ *   (Mathi, 18/12). Además ya se actualiza sola cada pocos segundos, y remontarla cortaría las sesiones UWB.
  */
 const EXCLUDED: RegExp[] = [
   /^\/events\/?$/,
@@ -20,6 +22,7 @@ const EXCLUDED: RegExp[] = [
   /^\/create\//,
   /^\/(login|register|forgot-password|reset-password|complete-profile)/,
   /^\/settings(\/|$)/,
+  /^\/crews\/[^/]+\/find/,
 ];
 
 /** Lo que dura el ícono como mínimo, para que el gesto tenga respuesta aunque la recarga sea instantánea. */

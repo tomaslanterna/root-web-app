@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { Clock, Lock } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
-import { FINDER_POLL_MS } from "@/hooks/useCrewFinder";
 import { useSmoothHeading } from "@/hooks/useSmoothHeading";
 import {
   GPS_DIRECTION_FACTOR,
@@ -46,6 +45,13 @@ const FAN_STEP_PX = 52;
 const MOVE_EASE = "cubic-bezier(.22,.61,.36,1)";
 const RINGS = [10, 50, 150, 400];
 const RING_LABELS: Record<number, string> = { 10: "10 m", 50: "50 m", 400: "400 m" };
+/**
+ * Dos anillos corridos 2 s. El segundo espera 2 s de verdad (sin relleno queda invisible): con un retraso negativo, al
+ * abrir la pantalla salían dos anillos a la vez.
+ */
+const WAVE_DELAYS = ["0s", "2s"];
+const WAVE_BACKGROUND =
+  "radial-gradient(circle, rgba(212,255,0,0) 0%, rgba(212,255,0,0) 52%, rgba(212,255,0,0.04) 62%, rgba(212,255,0,0.14) 68.5%, rgba(212,255,0,0.6) 70.3%, rgba(212,255,0,0) 71%)";
 
 /**
  * El mapa (norte, halos y personas con rumbo) gira entero con la brújula; `--radar-rot` lo anima cuadro a cuadro
@@ -74,15 +80,8 @@ interface FinderRadarProps {
   onSelect: (userId: string) => void;
   /** La persona con la ficha abierta (se agranda un poco). */
   selectedId?: string | null;
-  /** Texto en el centro, debajo de "vos" (nadie comparte, buscando tu ubicación…). */
-  message?: string | null;
   /** Ubicación negada: el radar queda atrás de la tarjeta. */
   dimmed?: boolean;
-  /**
-   * Cambia con cada respuesta del backend (`lastSyncAt`): cada cambio larga una onda desde el centro, así el pulso es lo
-   * que de verdad pasa. Sin él (inicio, o antes de la primera respuesta), una onda cada `FINDER_POLL_MS`.
-   */
-  pulseKey?: number | null;
   className?: string;
 }
 
@@ -150,9 +149,9 @@ function placeEntries(entries: FinderEntry[], me: FinderFix, heading: number | n
  * Radar de "Buscar a tu crew" (rediseño de dic 2026): vos en el centro, una zona "cerca" de 10 m alrededor y la crew a su
  * distancia (lineal hasta 10 m, logarítmica hasta 400 m) y rumbo. El error del GPS es un halo alrededor de cada uno;
  * sin halo es distancia exacta (UWB). Con brújula gira con el teléfono (arriba = hacia donde mirás); sin brújula el
- * norte queda arriba. Las fotos encimadas se agrupan con "+N" y se abren al tocarlas. Pulso (Mathi, 18/12): con cada
- * respuesta del backend (`pulseKey` = `lastSyncAt`) sale una onda circular desde vos hacia afuera, y el cono de visión
- * (lo que mirás con la brújula) aparece solo con ese pulso y se apaga. Antes era el barrido que giraba de #198.
+ * norte queda arriba. Las fotos encimadas se agrupan con "+N" y se abren al tocarlas. Onda (Mathi, 18/12): cada 2 s sale
+ * un anillo desde vos hacia afuera, que tarda 3 s en llegar al borde; el cono de visión (lo que mirás con la brújula)
+ * queda fijo y difuminado. Antes era el barrido que giraba de #198.
  */
 export function FinderRadar({
   variant,
@@ -162,21 +161,12 @@ export function FinderRadar({
   now,
   onSelect,
   selectedId = null,
-  message = null,
   dimmed = false,
-  pulseKey = null,
   className,
 }: FinderRadarProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState(0);
   const [fan, setFan] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (pulseKey !== null) return;
-    const timer = setInterval(() => setTick((n) => n + 1), FINDER_POLL_MS);
-    return () => clearInterval(timer);
-  }, [pulseKey]);
-  const pulse = pulseKey ?? `t${tick}`;
   const crew = variant === "crew";
   useSmoothHeading(rootRef, crew ? heading : null);
 
@@ -349,18 +339,18 @@ export function FinderRadar({
       onClick={() => setFan(null)}
     >
       {/*
-        Onda de radar (Mathi, 18/12): un anillo lima que sale del centro hacia afuera con cada respuesta del backend (antes
-        de #198 era un haz que giraba). Con "reducir movimiento" no hay onda.
+        Onda de radar (Mathi, 18/12): un anillo lima que sale del centro hacia afuera, uno nuevo cada 2 s. Cada uno tarda
+        3 s en llegar al borde, así que son dos anillos en ciclos de 4 s (3 s de viaje y 1 s quietos), corridos 2 s. Solo
+        CSS: no vuelve a renderizar React. Con "reducir movimiento" no hay onda.
       */}
-      <span
-        key={`wave-${pulse}`}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-full opacity-0 motion-safe:animate-[finder-wave_1.6s_cubic-bezier(.2,.6,.35,1)_both] motion-reduce:hidden"
-        style={{
-          background:
-            "radial-gradient(circle, rgba(212,255,0,0) 0%, rgba(212,255,0,0) 52%, rgba(212,255,0,0.04) 62%, rgba(212,255,0,0.14) 68.5%, rgba(212,255,0,0.6) 70.3%, rgba(212,255,0,0) 71%)",
-        }}
-      />
+      {WAVE_DELAYS.map((delay) => (
+        <span
+          key={delay}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full opacity-0 motion-safe:animate-[finder-wave_4s_cubic-bezier(.2,.6,.35,1)_infinite] motion-reduce:hidden"
+          style={{ animationDelay: delay, background: WAVE_BACKGROUND }}
+        />
+      ))}
       {/* Anillos en 10, 50, 150 y 400 m; el de 10 m es la zona "cerca". */}
       {box > 0 &&
         RINGS.map((meters) => {
@@ -382,22 +372,19 @@ export function FinderRadar({
           );
         })}
       {/*
-        Haz: hacia dónde mirás (con brújula el radar gira con el teléfono, así que siempre apunta arriba). Aparece solo con
-        el pulso de la onda y se apaga (Mathi, 18/12). Está siempre montado para quedar en fase con la onda; sin brújula
-        no se ve. Con "reducir movimiento" queda fijo.
+        Haz: hacia dónde mirás (con brújula el radar gira con el teléfono, así que siempre apunta arriba). Fijo y
+        difuminado (Mathi, 18/12); sin brújula no se ve.
       */}
-      {crew && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ opacity: me && heading !== null ? 1 : 0 }}>
-          <span
-            key={`cone-${pulse}`}
-            className="absolute inset-0 rounded-full opacity-0 motion-safe:animate-[finder-cone_1.6s_ease-out_both] motion-reduce:opacity-100"
-            style={{
-              background: "conic-gradient(from -25deg, rgba(212,255,0,0.30) 0deg, rgba(212,255,0,0.10) 50deg, transparent 50deg)",
-              maskImage: "radial-gradient(circle, black 0%, black 28%, transparent 68%)",
-              WebkitMaskImage: "radial-gradient(circle, black 0%, black 28%, transparent 68%)",
-            }}
-          />
-        </span>
+      {crew && me && heading !== null && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full"
+          style={{
+            background: "conic-gradient(from -25deg, rgba(212,255,0,0.30) 0deg, rgba(212,255,0,0.10) 50deg, transparent 50deg)",
+            maskImage: "radial-gradient(circle, black 0%, black 28%, transparent 68%)",
+            WebkitMaskImage: "radial-gradient(circle, black 0%, black 28%, transparent 68%)",
+          }}
+        />
       )}
       {/* Distancia de los anillos, sobre el eje de abajo (no gira): solo con alguien ubicado y si no tapa a nadie. */}
       {located &&
@@ -445,9 +432,6 @@ export function FinderRadar({
         {worldDots}
       </div>
       <div className="pointer-events-none absolute inset-0 [&_button]:pointer-events-auto">{screen.map((p) => dot(p))}</div>
-      {message && (
-        <p className="absolute inset-x-6 top-[calc(50%+44px)] m-0 text-balance text-center text-[14px] leading-snug text-ink-2">{message}</p>
-      )}
     </div>
   );
 }
