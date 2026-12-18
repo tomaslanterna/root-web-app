@@ -63,8 +63,20 @@ import type { CrewFinderMember, CrewFinderState } from "@/types/crewFinder";
 
 /** Una request cada 4 s por persona con la pantalla abierta (solo crews, máximo 10 personas). */
 export const FINDER_POLL_MS = 4000;
-/** Una lectura de GPS más vieja que esto no se manda. */
+/** Una lectura nueva mucho peor que una de hace menos de esto no la pisa. */
 const FIX_MAX_AGE_MS = 30_000;
+/**
+ * Hasta cuánto se sigue mandando la última lectura, con su hora real (el backend acepta 10 min y el error del GPS crece
+ * con la edad). Antes era 30 s: con el teléfono quieto adentro iOS casi no manda lecturas nuevas y la crew lo veía como
+ * "Comparte, sin señal de GPS todavía" para siempre (iPhone 11 de Mathi, 18/12).
+ */
+const FIX_SEND_MAX_AGE_MS = 9 * 60_000;
+/**
+ * Si la última lectura tiene más que esto, se pide una puntual para tener una de ahora (teléfono quieto). Cada 5 s
+ * (Mathi, 18/12): es GPS del teléfono, no suma pedidos al backend (el PUT sigue cada 4 s).
+ */
+const FIX_REFRESH_AFTER_MS = 5000;
+const FIX_REFRESH_EVERY_MS = 5000;
 const CONSENT_KEY = "root.crewFinder.consent";
 const PING_COOLDOWN_MS = 3 * 60_000;
 /**
@@ -204,6 +216,8 @@ export interface CrewFinderView {
   ping: (userId: string) => Promise<void>;
   pingedRecently: (userId: string) => boolean;
   now: number;
+  /** Cuándo respondió el backend por última vez (epoch ms). */
+  lastSyncAt: number | null;
   /** Este iPhone necesita la cámara para la flecha y no tiene el permiso. */
   cameraNeeded: boolean;
   cameraPermission: CameraPermission | null;
@@ -250,6 +264,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     setLocationEpoch((n) => n + 1);
   }, []);
   const [pings, setPings] = useState<Record<string, number>>({});
+  /** Cuándo respondió el backend por última vez (para "actualizado hace N s" abajo del radar). */
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [preparedPeers, setPreparedPeers] = useState<Record<string, boolean>>({});
   const [startedPeers, setStartedPeers] = useState<Record<string, boolean>>({});
   const [nativeErrors, setNativeErrors] = useState<Record<string, string>>({});
@@ -461,8 +477,25 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         else watchId = id;
       })
       .catch(() => setLocationPermission("denied"));
+    // Con el teléfono quieto iOS casi no llama a watchPosition: cada 5 s, si la última lectura es vieja, se pide una
+    // puntual para que la crew vea una ubicación de ahora.
+    let refreshing = false;
+    const refresh = setInterval(() => {
+      const last = myFixRef.current;
+      if (disposed || refreshing || isDocumentHidden() || (last && Date.now() - last.at < FIX_REFRESH_AFTER_MS)) return;
+      refreshing = true;
+      void Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 })
+        .then((position) => {
+          if (!disposed && position) accept(position);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          refreshing = false;
+        });
+    }, FIX_REFRESH_EVERY_MS);
     return () => {
       disposed = true;
+      clearInterval(refresh);
       if (watchId) void Geolocation.clearWatch({ id: watchId });
     };
   }, [active, locationEpoch]);
@@ -935,7 +968,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       inFlight = true;
       clearTimeout(timer);
       const fix = myFixRef.current;
-      const fresh = fix && Date.now() - fix.at <= FIX_MAX_AGE_MS ? fix : null;
+      const fresh = fix && Date.now() - fix.at <= FIX_SEND_MAX_AGE_MS ? fix : null;
       const uwbOffers = Array.from(tokensRef.current.entries()).map(([userId, token]) => ({ userId, token }));
       // A quién buscás: en cada envío mientras Localizar está abierto (el backend lo olvida a los 30 s), y "" una sola
       // vez al dejar de buscar. Así la app de esa persona, con el teléfono bloqueado, sabe que tiene que medir rápido.
@@ -950,6 +983,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (sendSearching) searchingSentRef.current = searchingNow;
         if (disposed) return;
         setState(next);
+        setLastSyncAt(Date.now());
         setError(false);
         void syncUwb(next);
       } catch {
@@ -1174,6 +1208,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       ping,
       pingedRecently,
       now,
+      lastSyncAt,
       /** Este iPhone necesita la cámara para la flecha y todavía no tiene el permiso ("prompt" o "denied"). */
       cameraNeeded: cameraForDirection && (cameraPermission === "prompt" || cameraPermission === "denied"),
       cameraPermission,
@@ -1184,6 +1219,6 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       uwbPaused,
       retryLocation,
     }),
-    [viewState, state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, liveArrow, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
+    [viewState, state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, liveArrow, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, lastSyncAt, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
   );
 }

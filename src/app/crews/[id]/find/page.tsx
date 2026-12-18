@@ -16,7 +16,7 @@ import { LocateView } from "@/components/match/finder/LocateView";
 import { PersonSheet } from "@/components/match/finder/PersonSheet";
 import { useFinderPermissions } from "@/hooks/useFinderPermissions";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
-import { hasFinderConsent, useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
+import { FINDER_POLL_MS, hasFinderConsent, useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
 import {
   formatAgo,
   formatDistance,
@@ -250,6 +250,13 @@ function CrewView({
         <SearchingYouCard key={member.userId} finder={finder} member={member} onSelect={onLocate} />
       ))}
       <FinderRadar me={finder.myFix} heading={finder.heading} members={sharing} onSelect={onSelect} readingFor={finder.readingFor} />
+      {finder.myFix && finder.lastSyncAt !== null && (
+        <p className="num-mono m-0 -mt-3 text-center text-[11px] text-ink-3" aria-live="off">
+          {finder.now - finder.lastSyncAt > 3 * FINDER_POLL_MS
+            ? "Sin conexión con el servidor, reintentando…"
+            : `Actualizado hace ${Math.max(0, Math.round((finder.now - finder.lastSyncAt) / 1000))} s`}
+        </p>
+      )}
       {finder.heading === null && finder.myFix && (
         <p className="m-0 -mt-3 flex items-center justify-center gap-1.5 text-[12px] text-ink-3">
           <Compass className="size-3.5" aria-hidden="true" /> Sin brújula: el norte queda arriba.
