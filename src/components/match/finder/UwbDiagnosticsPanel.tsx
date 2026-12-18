@@ -1,0 +1,58 @@
+"use client";
+
+import type { UwbDiagnostics } from "@/lib/crewFinder";
+
+/**
+ * Para las pruebas: en qué paso está la conexión UWB con este amigo. Oculto: aparece tocando 5 veces el nombre arriba
+ * de Localizar; Mathi pidió sacarlo de la vista (dic 2026), pero sin él no se puede saber por qué no conecta.
+ */
+export function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: UwbDiagnostics; blocker: string | null }) {
+  const rows: [string, string][] = [
+    ["Este iPhone", d.supported ? `UWB sí · dirección ${d.direction ? "sí" : d.cameraAssistance ? "con cámara" : "no"}` : "sin UWB"],
+    ["Permiso cercanos", d.permissionDenied ? "negado" : "ok"],
+    [
+      "Bluetooth",
+      d.bluetooth === "on"
+        ? "prendido"
+        : d.bluetooth === "off"
+          ? "apagado"
+          : d.bluetooth === "prompt"
+            ? "sin permiso para saberlo"
+            : d.bluetooth === "denied"
+              ? "permiso negado (no se sabe)"
+              : "? (build sin el dato)",
+    ],
+    ["Amigo con la pantalla abierta", d.friendLive ? "sí" : "no"],
+    ["Mi token enviado", d.myTokenSent ? "sí" : "no"],
+    ["Token del amigo", d.friendToken ? "sí" : "no"],
+    ["Sesión", d.started ? d.nativeState ?? "corriendo" : "sin arrancar"],
+    ["Última lectura", d.lastReadingMs === null ? "nunca" : `hace ${(d.lastReadingMs / 1000).toFixed(1)} s`],
+    ["Dirección", d.hasDirection ? "sí" : d.convergence?.length ? `no (${d.convergence.join(", ")})` : "no"],
+  ];
+  if (d.cameraAssistance && !d.direction) {
+    const permission = d.cameraPermission === "granted" ? "permiso ok" : d.cameraPermission === "denied" ? "sin permiso" : d.cameraPermission === "prompt" ? "sin preguntar" : "permiso ?";
+    // Sin fallas la cámara no arranca con la sesión: se suma recién cuando UWB ya midió la distancia ("+ cámara" en Eventos).
+    rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "se suma con la distancia"} · ${permission}`]);
+  }
+  if (typeof d.appSessions === "number") rows.push(["Sesiones UWB de root", `${d.appSessions} en este teléfono`]);
+  if (d.history?.length) rows.push(["Eventos", d.history.join(" → ")]);
+  if (d.waitingForIosMs !== undefined) {
+    rows.push(["Esperando a iOS", `${Math.round(d.waitingForIosMs / 1000)} s de 120 (sin rearmarla, para ver si la retoma sola)`]);
+  }
+  if (d.resets) rows.push(["Rearmada sola", `${d.resets} ${d.resets === 1 ? "vez" : "veces"} (sin lecturas)`]);
+  if (d.error) rows.push(["Error", d.error]);
+  return (
+    <details open className="w-full max-w-sm rounded-card border border-line bg-surface p-3 text-left text-[12px] text-ink-2">
+      <summary className="cursor-pointer select-none font-semibold text-ink">Diagnóstico UWB</summary>
+      {blocker && <p className="mb-0 mt-2 text-ink">{blocker}</p>}
+      <dl className="m-0 mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-ink-3">{label}</dt>
+            <dd className="m-0 num-mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
