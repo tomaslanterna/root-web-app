@@ -10,6 +10,7 @@ vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Mo
   exports: exported,
   Math,
   Number,
+  Date,
 });
 const f = exported;
 
@@ -357,4 +358,211 @@ test("las claves del Bluetooth directo salen del estado y su firma no cambia si 
   // Una clave nueva (otro día) sí.
   const nextDay = f.nearbyPayload({ sharing: true, nearby: { keys: [keys[1], { day: "2026-12-20", key: "e" }] }, members });
   assert.notEqual(nextDay.signature, payload.signature);
+});
+
+// --- Radar y lista de la crew (rediseño dic 2026) ---
+
+test("escala del radar: zona cerca lineal, logarítmica de 10 a 400 m", () => {
+  const R = 156;
+  const zone = R * 0.4;
+  // Nunca a menos de 32 px del centro (la foto no tapa a "vos"), ni con 0 m.
+  assert.equal(f.radarRadius(0, R), 32);
+  assert.ok(Math.abs(f.radarRadius(10, R) - zone * 0.82) < 1e-9);
+  assert.ok(f.radarRadius(5, R) > 32 && f.radarRadius(5, R) < zone);
+  // Justo después de 10 m arranca en el borde de la zona.
+  assert.ok(Math.abs(f.radarRadius(10.0001, R) - zone) < 0.01);
+  assert.ok(Math.abs(f.radarRadius(400, R) - R) < 1e-9);
+  assert.equal(f.radarRadius(5000, R), R);
+  // 50 m queda entre la zona y el borde, y crece con la distancia.
+  assert.ok(f.radarRadius(50, R) > zone && f.radarRadius(50, R) < f.radarRadius(150, R));
+  // Radar chico: la zona no llega a 32 px y no se da vuelta.
+  assert.ok(f.radarRadius(0, 60) <= f.radarRadius(10, 60));
+});
+
+test("lugares fijos para quien no tiene dirección", () => {
+  assert.equal(f.parkSlot(0), 90);
+  assert.equal(f.parkSlot(1), 270);
+  assert.equal(f.parkSlot(f.RADAR_PARK_ANGLES.length), 90);
+  // Ninguno cae sobre el eje de abajo, donde van las etiquetas de los anillos.
+  for (const angle of f.RADAR_PARK_ANGLES) assert.ok(Math.abs(angle - 180) >= 30);
+});
+
+test("halo del error: siempre se ve y crece con el error, con tope", () => {
+  const R = 156;
+  const small = f.haloDiameter(46, 5, R, 360);
+  const big = f.haloDiameter(46, 18, R, 360);
+  assert.ok(small >= 44);
+  assert.ok(big > small);
+  assert.ok(f.haloDiameter(100, 500, R, 360) <= 44 + 360 * 0.55);
+});
+
+test("agrupa las fotos encimadas", () => {
+  const clusters = f.clusterPoints(
+    [
+      { id: "fede", x: 100, y: 100 },
+      { id: "mati", x: 110, y: 105 },
+      { id: "sofi", x: 200, y: 100 },
+    ],
+    34,
+  );
+  assert.equal(clusters.length, 2);
+  assert.deepEqual([...clusters[0].ids], ["fede", "mati"]);
+  assert.deepEqual([...clusters[1].ids], ["sofi"]);
+  assert.equal(f.clusterPoints([], 34).length, 0);
+});
+
+const member = (over = {}) => ({
+  userId: "u",
+  name: "Emil Fernandez",
+  username: "emil",
+  avatarUrl: null,
+  sharing: true,
+  live: true,
+  location: null,
+  uwbToken: null,
+  lastSeenAt: null,
+  ...over,
+});
+
+test("te está buscando: manda el dato del backend; con uno viejo, la pista del token", () => {
+  assert.equal(f.isSearchingYou(member({ searchingYou: true }), false), true);
+  assert.equal(f.isSearchingYou(member({ searchingYou: false, uwbToken: "x" }), true), false);
+  assert.equal(f.isSearchingYou(member({ uwbToken: "x" }), true), true);
+  assert.equal(f.isSearchingYou(member({ uwbToken: "x" }), false), false);
+  // Bloqueado en la fiesta también manda token, pero no te está buscando.
+  assert.equal(f.isSearchingYou(member({ uwbToken: "x", lockedOnly: true }), true), false);
+});
+
+test("tipo de cada persona", () => {
+  assert.equal(f.finderMemberKind(member(), true), "searching");
+  assert.equal(f.finderMemberKind(member({ lockedOnly: true }), false), "locked");
+  assert.equal(f.finderMemberKind(member(), false), "live");
+  const loc = { lat: 0, lng: 0, accuracy: 10, at: "2026-12-18T10:00:00Z" };
+  assert.equal(f.finderMemberKind(member({ live: false, location: loc }), false), "stale");
+  assert.equal(f.finderMemberKind(member({ live: false }), false), "pending");
+  assert.equal(f.finderMemberKind(member({ live: false, sharing: false, autoShare: true }), false), "auto");
+  assert.equal(f.finderMemberKind(member({ live: false, sharing: false }), false), "off");
+});
+
+test("orden de la lista", () => {
+  const people = [
+    { ...member({ userId: "off", name: "Lu" }), kind: "off", distance: null },
+    { ...member({ userId: "far", name: "Fede" }), kind: "live", distance: 140 },
+    { ...member({ userId: "locked", name: "Juan" }), kind: "locked", distance: 120 },
+    { ...member({ userId: "near", name: "Sofi" }), kind: "live", distance: 46 },
+    { ...member({ userId: "nogps", name: "Ana" }), kind: "live", distance: null },
+    { ...member({ userId: "auto", name: "Nico" }), kind: "auto", distance: null },
+    { ...member({ userId: "stale", name: "Caro" }), kind: "stale", distance: 210 },
+    { ...member({ userId: "search", name: "Emil" }), kind: "searching", distance: 0.5 },
+  ];
+  const sorted = f.sortMembers(people, (p) => ({ kind: p.kind, distance: p.distance, name: p.name }));
+  assert.deepEqual(
+    sorted.map((p) => p.userId),
+    ["search", "near", "far", "nogps", "locked", "stale", "auto", "off"],
+  );
+});
+
+test("estado en palabras", () => {
+  const now = Date.parse("2026-12-18T10:10:00Z");
+  const gps = { mode: "gps", distance: 46, angle: null, uncertainty: 18 };
+  const uwb = { mode: "uwb", distance: 3.2, angle: null, uncertainty: 0.1 };
+  const none = { mode: "none", distance: null, angle: null, uncertainty: null };
+  const fresh = { lat: 0, lng: 0, accuracy: 10, at: "2026-12-18T10:09:40Z" };
+  const old = { lat: 0, lng: 0, accuracy: 10, at: "2026-12-18T10:06:00Z" };
+  assert.equal(f.memberStatusText(member(), uwb, "searching", now), "Te está buscando ahora");
+  assert.equal(f.memberStatusText(member({ location: fresh }), uwb, "live", now), "Con root abierto, distancia exacta");
+  assert.equal(f.memberStatusText(member({ location: fresh }), gps, "live", now), "Con root abierto");
+  assert.equal(f.memberStatusText(member({ location: old }), gps, "live", now), "Con root abierto, ubicación de hace 4 min");
+  assert.equal(f.memberStatusText(member(), none, "live", now), "Con root abierto, buscando su GPS");
+  assert.equal(f.memberStatusText(member(), none, "locked", now), "Teléfono bloqueado, responde de cerca");
+  const older = { lat: 0, lng: 0, accuracy: 10, at: "2026-12-18T09:58:00Z" };
+  assert.equal(f.memberStatusText(member({ live: false, location: older }), gps, "stale", now), "Hace 12 min, puede haberse movido");
+  assert.equal(f.memberStatusText(member({ live: false }), none, "pending", now), "Comparte, buscando su GPS");
+  assert.equal(f.memberStatusText(member(), none, "auto", now), "Aparece cuando abra root en la fiesta");
+  assert.equal(f.memberStatusText(member(), none, "off", now), "No comparte su ubicación");
+});
+
+test("distancia escrita y dicha", () => {
+  const uwb = f.distanceText({ mode: "uwb", distance: 0.5, angle: null, uncertainty: 0.1 });
+  assert.equal(uwb.text, "50 cm");
+  assert.equal(uwb.exact, true);
+  const gps = f.distanceText({ mode: "gps", distance: 46, angle: 10, uncertainty: 18 });
+  assert.equal(gps.text, "~46 m");
+  assert.equal(gps.spoken, "a unos 46 m, margen de 18 m");
+  const within = f.distanceText({ mode: "gps", distance: 6, angle: null, uncertainty: 14 });
+  assert.equal(within.text, "< 14 m");
+  assert.equal(within.within, true);
+  assert.equal(f.distanceText({ mode: "none", distance: null, angle: null, uncertainty: null }), null);
+  assert.equal(f.precisionText({ mode: "gps", distance: 46, angle: 10, uncertainty: 18 }), "Por GPS, con un margen de ±18 m");
+  assert.equal(f.precisionText({ mode: "uwb", distance: 3, angle: null, uncertainty: 0.1 }), "Distancia exacta");
+});
+
+test("nombres juntos", () => {
+  assert.equal(f.joinNames(["Emil"]), "Emil");
+  assert.equal(f.joinNames(["Emil", "Sofi"]), "Emil y Sofi");
+  assert.equal(f.joinNames(["Emil", "Sofi", "Juan"]), "Emil, Sofi y Juan");
+  assert.equal(f.joinNames(["Emil", "Sofi", "Juan", "Caro", "Lu"]), "Emil, Sofi y 3 más");
+});
+
+test("botones de la ficha: Cómo llegar y Localizar en lima solo cuando alcanzan", () => {
+  const now = Date.parse("2026-12-18T03:00:00Z");
+  const fix = (ageMs, accuracy = 8) => ({ lat: -34.9, lng: -56.16, accuracy, at: new Date(now - ageMs).toISOString() });
+  const member = (extra = {}) => ({
+    userId: "u1", name: "Emil", username: "emil", avatarUrl: null, sharing: true, live: true,
+    location: fix(5_000), uwbToken: "tok", lastSeenAt: null, ...extra,
+  });
+  const gps = (distance, uncertainty = 12) => ({ mode: "gps", distance, angle: 10, uncertainty });
+  const uwbOk = { supported: true, denied: false, paused: false };
+  const run = (m, reading, uwb = uwbOk) => f.personActions({ member: m, reading, nowMs: now, uwb });
+
+  // Lejos con buen GPS: Cómo llegar sí, Localizar todavía no.
+  let r = run(member(), gps(240));
+  assert.equal(r.directions.ready, true);
+  assert.equal(r.directions.sub, "Abre Mapas a pie");
+  assert.equal(r.locate.ready, false);
+  assert.equal(r.locate.sub, "Flecha exacta a menos de 30 m");
+
+  // Cerca (25 m) con UWB en el teléfono: al revés.
+  r = run(member(), gps(25, 10));
+  assert.equal(r.directions.ready, false);
+  assert.equal(r.directions.sub, "Está muy cerca para Mapas");
+  assert.equal(r.locate.ready, true);
+
+  // Entre 30 y 60 m: ninguno.
+  r = run(member(), gps(45, 10));
+  assert.equal(r.directions.ready, false);
+  assert.equal(r.locate.ready, false);
+
+  // Con lectura UWB, Localizar siempre (aunque sea con distancia extendida).
+  r = run(member(), { mode: "uwb", distance: 70, angle: null, uncertainty: null });
+  assert.equal(r.locate.ready, true);
+  assert.equal(r.directions.ready, false);
+
+  // Sin UWB (Android, web): Localizar nunca en lima.
+  r = run(member(), gps(10, 8), { supported: false, denied: false, paused: false });
+  assert.equal(r.locate.ready, false);
+  assert.match(r.locate.sub, /no tiene UWB/);
+  // UWB pausado por iOS o permiso negado.
+  assert.equal(run(member(), gps(10, 8), { ...uwbOk, paused: true }).locate.ready, false);
+  assert.equal(run(member(), gps(10, 8), { ...uwbOk, denied: true }).locate.ready, false);
+  // Sin root abierto del otro lado.
+  assert.equal(run(member({ live: false }), gps(10, 8)).locate.sub, "Necesita root abierto en su teléfono");
+  // Bloqueado en la fiesta: responde.
+  r = run(member({ lockedOnly: true }), gps(12, 8));
+  assert.equal(r.locate.ready, true);
+  assert.equal(r.locate.sub, "Responde aunque esté bloqueado");
+
+  // GPS impreciso lejos (distancia menor al doble del error): Mapas no.
+  assert.equal(run(member(), gps(90, 60)).directions.sub, "El GPS todavía no es preciso");
+  // Ubicación vieja de alguien que ya no tiene root abierto.
+  r = run(member({ live: false, location: fix(4 * 60_000) }), gps(300));
+  assert.equal(r.directions.ready, false);
+  assert.equal(r.directions.sub, "Ubicación de hace 4 min");
+  // Con root abierto y el teléfono quieto, una lectura de hace minutos sigue valiendo.
+  assert.equal(run(member({ location: fix(4 * 60_000) }), gps(300)).directions.ready, true);
+  // Sin tu ubicación: depende de la precisión de la suya.
+  assert.equal(run(member(), { mode: "gps", distance: null, angle: null, uncertainty: null }).directions.ready, true);
+  assert.equal(run(member({ location: fix(5_000, 80) }), { mode: "gps", distance: null, angle: null, uncertainty: null }).directions.ready, false);
+  // Sin ubicación.
+  assert.equal(run(member({ location: null, sharing: false, live: false }), gps(null)).directions.sub, "No comparte su ubicación");
 });

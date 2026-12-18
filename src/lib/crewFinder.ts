@@ -9,6 +9,8 @@
  *   centímetro y, si el teléfono la da, dirección relativa al teléfono (no necesita brújula).
  */
 
+import type { CrewFinderMember } from "@/types/crewFinder";
+
 export interface LatLng {
   lat: number;
   lng: number;
@@ -527,4 +529,262 @@ export function uwbBlocker(d: UwbDiagnostics): string | null {
       : "Distancia exacta, todavía sin dirección: sostené el teléfono vertical, con la pantalla hacia vos.";
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Radar y lista de la crew (rediseño de dic 2026, spec en `crew-finder/rediseno-gps/spec.md` de los archivos del
+// proyecto). En la fiesta la crew suele estar a menos de 50 m, así que el centro del radar es una zona "cerca" de 10 m
+// y el error del GPS se dibuja como un halo alrededor de cada persona.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** La zona "cerca" del centro del radar llega hasta acá (metros). */
+export const RADAR_ZONE_METERS = 10;
+/** Tope de la escala: más lejos, en el borde con su distancia. */
+export const RADAR_MAX_METERS = 400;
+/** Radio de la zona "cerca", en fracción del radio útil. */
+export const RADAR_ZONE_FRACTION = 0.4;
+/** Nadie se dibuja a menos de esto del centro (px): la foto (40 px) no tapa a "vos". */
+export const RADAR_MIN_PX = 32;
+/** Dos fotos a menos de esto (px) se agrupan en una con "+N". */
+export const RADAR_CLUSTER_PX = 34;
+/** Una ubicación más vieja que esto se marca con el relojito, aunque tenga root abierto (#198 manda hasta 9 min). */
+export const STALE_LOCATION_MS = 60_000;
+
+/**
+ * Distancia al centro (px) de alguien a `meters`, con `R` el radio útil del radar. Hasta 10 m, lineal dentro de la
+ * zona "cerca" (nunca a menos de 32 px); de 10 a 400 m, logarítmica entre el borde de la zona y el del radar.
+ */
+export function radarRadius(meters: number, R: number): number {
+  const zone = R * RADAR_ZONE_FRACTION;
+  const inner = Math.min(RADAR_MIN_PX, zone * 0.82);
+  const d = Number.isFinite(meters) ? Math.max(0, meters) : RADAR_MAX_METERS;
+  if (d <= RADAR_ZONE_METERS) return inner + (zone * 0.82 - inner) * (d / RADAR_ZONE_METERS);
+  if (d >= RADAR_MAX_METERS) return R;
+  return zone + ((R - zone) * Math.log(d / RADAR_ZONE_METERS)) / Math.log(RADAR_MAX_METERS / RADAR_ZONE_METERS);
+}
+
+/**
+ * Lugares fijos de pantalla (grados, 0 = arriba, sin girar con la brújula) para quien no tiene dirección: dentro del
+ * error del GPS, o con distancia UWB sin dirección. Evitan el eje de abajo, donde van las etiquetas de los anillos.
+ */
+export const RADAR_PARK_ANGLES = [90, 270, 35, 325, 145, 215];
+
+export function parkSlot(index: number): number {
+  const n = RADAR_PARK_ANGLES.length;
+  return RADAR_PARK_ANGLES[((index % n) + n) % n];
+}
+
+/**
+ * Diámetro (px) del halo del error del GPS: la foto (44 px) más lo que ocupa el error en la escala del radar, con tope
+ * en el 55 % del radar. Con la escala logarítmica el error a 46 m medía 20 px y no se veía; así siempre se ve y crece
+ * con el error.
+ */
+export function haloDiameter(meters: number, uncertainty: number, R: number, boxPx: number): number {
+  const spread = radarRadius(meters + uncertainty, R) - radarRadius(Math.max(0.1, meters - uncertainty), R);
+  return Math.round(44 + Math.max(0, Math.min(boxPx * 0.55, spread)));
+}
+
+export interface RadarPoint {
+  id: string;
+  x: number;
+  y: number;
+}
+
+export interface RadarCluster {
+  x: number;
+  y: number;
+  ids: string[];
+}
+
+/**
+ * Agrupa los puntos que quedan encimados (a menos de `minPx` del primero de un grupo): se dibuja el primero con "+N"
+ * y al tocarlo se abren en fila. Respeta el orden de entrada (el primero de cada grupo es el que manda).
+ */
+export function clusterPoints(points: RadarPoint[], minPx = RADAR_CLUSTER_PX): RadarCluster[] {
+  const clusters: RadarCluster[] = [];
+  for (const point of points) {
+    const near = clusters.find((c) => Math.hypot(c.x - point.x, c.y - point.y) < minPx);
+    if (near) near.ids.push(point.id);
+    else clusters.push({ x: point.x, y: point.y, ids: [point.id] });
+  }
+  return clusters;
+}
+
+/**
+ * Te está buscando: tiene Localizar abierto hacia vos. Los backends nuevos lo dicen (`searchingYou`); con uno viejo, la
+ * pista es que tiene la pantalla abierta y te mandó su token UWB (sin contar a quien solo responde bloqueado).
+ */
+export function isSearchingYou(member: CrewFinderMember, uwbSupported: boolean): boolean {
+  if (typeof member.searchingYou === "boolean") return member.searchingYou;
+  return uwbSupported && member.live && !member.lockedOnly && !!member.uwbToken;
+}
+
+/** Cómo se ve cada persona en el radar y en la lista. */
+export type FinderMemberKind = "searching" | "live" | "locked" | "stale" | "pending" | "auto" | "off";
+
+export function finderMemberKind(member: CrewFinderMember, searchingYou: boolean): FinderMemberKind {
+  if (searchingYou) return "searching";
+  if (member.lockedOnly) return "locked";
+  if (member.live) return "live";
+  if (member.sharing) return member.location ? "stale" : "pending";
+  if (member.autoShare) return "auto";
+  return "off";
+}
+
+const KIND_RANK: Record<FinderMemberKind, number> = { searching: 0, live: 1, locked: 2, stale: 3, pending: 3, auto: 4, off: 5 };
+
+/**
+ * Orden de la lista: te está buscando → root abierto (el más cerca primero) → teléfono bloqueado → ubicación vieja →
+ * comparte en las fiestas → no comparte. Dentro de cada grupo, por distancia (sin distancia al final) y por nombre.
+ */
+export function sortMembers<T>(items: T[], info: (item: T) => { kind: FinderMemberKind; distance: number | null; name: string }): T[] {
+  const keyed = items.map((item) => ({ item, ...info(item) }));
+  keyed.sort(
+    (a, b) =>
+      KIND_RANK[a.kind] - KIND_RANK[b.kind] ||
+      (a.distance ?? Number.POSITIVE_INFINITY) - (b.distance ?? Number.POSITIVE_INFINITY) ||
+      a.name.localeCompare(b.name, "es"),
+  );
+  return keyed.map((k) => k.item);
+}
+
+/** Edad de su ubicación (ms), o null si no tiene. */
+export function locationAgeMs(member: CrewFinderMember, nowMs: number): number | null {
+  if (!member.location) return null;
+  const at = Date.parse(member.location.at);
+  return Number.isFinite(at) ? Math.max(0, nowMs - at) : null;
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** El estado de cada persona en palabras (lista y ficha), sin depender del color. */
+export function memberStatusText(member: CrewFinderMember, reading: FinderReading, kind: FinderMemberKind, nowMs: number): string {
+  const age = locationAgeMs(member, nowMs);
+  switch (kind) {
+    case "searching":
+      return "Te está buscando ahora";
+    case "locked":
+      return "Teléfono bloqueado, responde de cerca";
+    case "live":
+      if (reading.mode === "uwb") return "Con root abierto, distancia exacta";
+      if (!member.location) return "Con root abierto, buscando su GPS";
+      if (age !== null && age > STALE_LOCATION_MS) return `Con root abierto, ubicación de ${formatAgo(nowMs - age, nowMs)}`;
+      return "Con root abierto";
+    case "stale":
+      return age === null ? "Comparte, buscando su GPS" : `${capitalize(formatAgo(nowMs - age, nowMs))}, puede haberse movido`;
+    case "pending":
+      return "Comparte, buscando su GPS";
+    case "auto":
+      return "Aparece cuando abra root en la fiesta";
+    default:
+      return "No comparte su ubicación";
+  }
+}
+
+export interface FinderDistanceText {
+  /** "~46 m", "< 14 m" o "3,2 m". */
+  text: string;
+  /** Lo que dice el lector de pantalla: "a unos 46 m, margen de 18 m". */
+  spoken: string;
+  /** Distancia exacta (UWB). */
+  exact: boolean;
+  /** Dentro del error del GPS: no se sabe hacia dónde. */
+  within: boolean;
+}
+
+/** La distancia como se escribe: exacta con UWB, "~" con GPS y "< N m" si está dentro del error. */
+export function distanceText(reading: FinderReading): FinderDistanceText | null {
+  if (reading.distance === null) return null;
+  if (reading.mode === "uwb") {
+    const text = formatDistance(reading.distance);
+    return { text, spoken: `a ${text}, distancia exacta`, exact: true, within: false };
+  }
+  if (withinGpsError(reading)) {
+    const text = formatDistance(reading.uncertainty ?? reading.distance);
+    return { text: `< ${text}`, spoken: `a menos de ${text}, dirección incierta`, exact: false, within: true };
+  }
+  const text = formatDistance(reading.distance);
+  const margin = reading.uncertainty !== null ? `, margen de ${formatDistance(reading.uncertainty)}` : "";
+  return { text: `~${text}`, spoken: `a unos ${text}${margin}`, exact: false, within: false };
+}
+
+/** La línea de precisión de la ficha, debajo de la distancia grande. */
+export function precisionText(reading: FinderReading): string | null {
+  if (reading.distance === null) return null;
+  if (reading.mode === "uwb") return "Distancia exacta";
+  if (withinGpsError(reading)) return "Por GPS no se sabe hacia dónde: está muy cerca";
+  return reading.uncertainty !== null ? `Por GPS, con un margen de ±${formatDistance(reading.uncertainty)}` : "Por GPS";
+}
+
+/** "Emil", "Emil y Sofi", "Emil, Sofi y Juan", "Emil, Sofi y 3 más". */
+export function joinNames(names: string[], max = 3): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length <= max) return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
+  return `${names.slice(0, max - 1).join(", ")} y ${names.length - (max - 1)} más`;
+}
+
+/** Más cerca que esto, Mapas a pie ya no ayuda: se busca con Localizar. */
+export const DIRECTIONS_MIN_M = 60;
+/** Alcance de UWB con línea de vista (como `UWB_RANGE_M` de la guía): más lejos, Localizar todavía guía por GPS. */
+export const LOCATE_UWB_RANGE_M = 30;
+/** Sin tu ubicación no se sabe la distancia: Mapas sirve si la lectura del otro es al menos así de precisa. */
+export const DIRECTIONS_MAX_ACCURACY_M = 50;
+
+/** Un botón de la ficha: `ready` lo pinta de lima (los sensores ya alcanzan para que funcione bien). */
+export interface PersonAction {
+  ready: boolean;
+  /** La línea chica debajo del nombre del botón: qué hace, o qué le falta. */
+  sub: string;
+}
+
+export interface PersonActionsInput {
+  member: CrewFinderMember;
+  reading: FinderReading;
+  nowMs: number;
+  /** UWB de este teléfono: si lo tiene, si negaron el permiso y si iOS lo tiene en pausa (Bluetooth). */
+  uwb: { supported: boolean; denied: boolean; paused: boolean };
+}
+
+/**
+ * Los dos botones de la ficha (Mathi, 18/12): "Cómo llegar" siempre a la izquierda y "Localizar" siempre a la derecha,
+ * cada uno en lima solo cuando ya puede funcionar bien.
+ * - Cómo llegar (Mapas a pie): hay ubicación del otro, reciente (o tiene root abierto), están a más de 60 m y el GPS
+ *   alcanza para saber hacia dónde (la distancia es al menos el doble del error; sin tu ubicación, la suya de ±50 m).
+ * - Localizar (flecha exacta): ya hay lectura UWB, o este teléfono tiene UWB (con permiso y sin pausa), el otro
+ *   responde (root abierto o bloqueado en la fiesta) y por GPS están a 30 m o menos (o dentro del error).
+ * Los dos se pueden tocar igual: Localizar sin UWB guía con la flecha de GPS.
+ */
+export function personActions(input: PersonActionsInput): { directions: PersonAction; locate: PersonAction } {
+  return { directions: directionsAction(input), locate: locateAction(input) };
+}
+
+function directionsAction({ member, reading, nowMs }: PersonActionsInput): PersonAction {
+  const location = member.location;
+  if (!location) {
+    return { ready: false, sub: member.sharing || member.live ? "Todavía sin su ubicación" : "No comparte su ubicación" };
+  }
+  if (reading.mode === "uwb" || withinGpsError(reading) || (reading.distance !== null && reading.distance <= DIRECTIONS_MIN_M)) {
+    return { ready: false, sub: "Está muy cerca para Mapas" };
+  }
+  const age = locationAgeMs(member, nowMs);
+  const fresh = (member.live && !member.lockedOnly) || (age !== null && age <= STALE_LOCATION_MS);
+  if (!fresh) {
+    return { ready: false, sub: age !== null ? `Ubicación de ${formatAgo(nowMs - age, nowMs)}` : "Su ubicación puede ser vieja" };
+  }
+  const precise = reading.distance !== null ? !gpsWithoutDirection(reading) : location.accuracy <= DIRECTIONS_MAX_ACCURACY_M;
+  if (!precise) return { ready: false, sub: "El GPS todavía no es preciso" };
+  return { ready: true, sub: "Abre Mapas a pie" };
+}
+
+function locateAction({ member, reading, uwb }: PersonActionsInput): PersonAction {
+  if (reading.mode === "uwb") return { ready: true, sub: "Conectado: flecha exacta" };
+  if (!uwb.supported) return { ready: false, sub: "Este teléfono no tiene UWB: flecha por GPS" };
+  if (uwb.denied) return { ready: false, sub: "Falta el permiso de dispositivos cercanos" };
+  if (uwb.paused) return { ready: false, sub: "Revisá que los dos tengan el Bluetooth prendido" };
+  if (!member.live) return { ready: false, sub: "Necesita root abierto en su teléfono" };
+  const inRange = reading.distance !== null && (reading.distance <= LOCATE_UWB_RANGE_M || withinGpsError(reading));
+  if (!inRange) return { ready: false, sub: `Flecha exacta a menos de ${LOCATE_UWB_RANGE_M} m` };
+  return { ready: true, sub: member.lockedOnly ? "Responde aunque esté bloqueado" : "Está cerca: flecha exacta" };
 }

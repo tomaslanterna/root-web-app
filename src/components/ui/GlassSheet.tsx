@@ -18,6 +18,11 @@ interface GlassSheetProps {
   size?: "fit" | "tall";
   /** Clase extra para la hoja (p. ej. otro fondo). */
   className?: string;
+  /**
+   * Sin "Cancelar" ni título visibles: queda solo la manija (para arrastrar) y el contenido trae su propio encabezado
+   * con un botón de cerrar. El título sigue nombrando el diálogo para el lector de pantalla.
+   */
+  bareHeader?: boolean;
 }
 
 /**
@@ -39,7 +44,7 @@ export function GlassSheet(props: GlassSheetProps) {
   return createPortal(<SheetBody {...props} />, document.body);
 }
 
-function SheetBody({ open, onClose, title, children, size = "fit", className }: GlassSheetProps) {
+function SheetBody({ open, onClose, title, children, size = "fit", className, bareHeader = false }: GlassSheetProps) {
   const [visible, setVisible] = useState(false);
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -100,24 +105,30 @@ function SheetBody({ open, onClose, title, children, size = "fit", className }: 
       >
         <div {...dragHandlers} className="shrink-0 touch-none px-4 pt-2 sm:pt-4">
           <span aria-hidden="true" className="mx-auto block h-[5px] w-9 rounded-full bg-white/25 sm:hidden" />
-          <div className="relative mt-1.5 flex min-h-11 items-center justify-center">
-            <button
-              type="button"
-              onClick={onClose}
-              className="absolute left-0 -ml-2 flex h-11 items-center rounded-full px-2 text-[16px] leading-none text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:hidden"
-            >
-              Cancelar
-            </button>
-            <h2 id={titleId} className="m-0 text-[17px] font-semibold leading-none tracking-[-0.01em]">{title}</h2>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar"
-              className="absolute right-0 -mr-1 hidden size-9 items-center justify-center rounded-full bg-white/[0.08] text-ink-2 shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12)] transition-colors hover:bg-white/[0.14] hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:flex"
-            >
-              <X className="size-[18px]" aria-hidden="true" />
-            </button>
-          </div>
+          {bareHeader ? (
+            <h2 id={titleId} className="sr-only">
+              {title}
+            </h2>
+          ) : (
+            <div className="relative mt-1.5 flex min-h-11 items-center justify-center">
+              <button
+                type="button"
+                onClick={onClose}
+                className="absolute left-0 -ml-2 flex h-11 items-center rounded-full px-2 text-[16px] leading-none text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:hidden"
+              >
+                Cancelar
+              </button>
+              <h2 id={titleId} className="m-0 text-[17px] font-semibold leading-none tracking-[-0.01em]">{title}</h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Cerrar"
+                className="absolute right-0 -mr-1 hidden size-9 items-center justify-center rounded-full bg-white/[0.08] text-ink-2 shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12)] transition-colors hover:bg-white/[0.14] hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:flex"
+              >
+                <X className="size-[18px]" aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-2 pb-[calc(1rem+var(--root-safe-bottom))]">
           {children}
