@@ -1,6 +1,6 @@
  "use client";
 
- import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+ import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
  import { useRouter } from "next/navigation";
  import {
    ArrowRight,
@@ -79,7 +79,19 @@
  /** Afiches: 2 columnas de 169px en un iPhone (12px entre columnas, ~22px entre filas); más columnas en pantallas anchas. */
  const POSTER_LAYOUT = "grid grid-cols-2 gap-x-3 gap-y-[22px] md:grid-cols-3 md:gap-x-5 lg:grid-cols-4 xl:grid-cols-5";
  /** Agenda: una columna en el celular; en escritorio, filas en 2 o 3 columnas. */
- const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3";
+ /**
+ * Los días que están lejos de la pantalla no se dibujan ni se miden (`content-visibility: auto`): el bloque de
+ * arriba cambia de alto con el scroll y, sin esto, cada cuadro recalculaba la lista entera. El alto estimado es
+ * el de un celular (2 afiches o 1 fila por línea); el navegador recuerda el real una vez que lo dibujó. El primer
+ * día se dibuja siempre.
+ */
+function dayGroupStyle(viewMode: string, count: number, index: number): CSSProperties | undefined {
+  if (index === 0) return undefined;
+  const estimate = 44 + (viewMode === "list" ? count * 84 : Math.ceil(count / 2) * 280);
+  return { contentVisibility: "auto", containIntrinsicSize: `auto ${estimate}px` };
+}
+
+const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3";
 
  /** Lo que achican las tarjetas destacadas al pasar a miniatura (264 → 52 de alto). */
  const FEATURED_SHRINK = FEATURED_CARD.height - FEATURED_CARD.thumb;
@@ -481,7 +493,13 @@
      setEvents((current) => current.map((item) => (item.id === eventId ? { ...item, ...patch } : item)));
    }, []);
    const { setGoing, isLoggedIn } = useEventRsvp(patchEvent);
-   const toggleGoing = useCallback((event: Event) => void setGoing(event, event.userRsvp !== "going"), [setGoing]);
+   // Siempre la misma función para las tarjetas (están en React.memo): con una nueva en cada render se volvían a
+  // dibujar todas al tocar "Voy" en una sola.
+  const setGoingRef = useRef(setGoing);
+  useEffect(() => {
+    setGoingRef.current = setGoing;
+  }, [setGoing]);
+  const toggleGoing = useCallback((event: Event) => void setGoingRef.current(event, event.userRsvp !== "going"), []);
    const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
    const openMenu = useCallback((event: Event, anchor: DOMRect) => {
      haptic("light");
@@ -766,7 +784,7 @@
        <header
          ref={headerRef}
          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-         className="sticky top-0 z-40 w-full bg-bg/95 backdrop-blur-md border-b border-line md:-mt-24 md:h-24 md:border-b-0"
+         className="sticky top-0 z-40 w-full bg-bg border-b border-line md:-mt-24 md:h-24 md:border-b-0"
        >
          <div className="w-full max-w-7xl mx-auto px-4 md:px-6 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 flex items-center justify-between gap-3 md:hidden">
            <h1 className="m-0 shrink-0 flex">
@@ -1017,7 +1035,7 @@
            <div
              ref={stickyBarRef}
              style={{ top: headerHeight }}
-             className="sticky z-30 -mx-5 px-5 md:-mx-6 md:px-6 bg-bg/95 backdrop-blur-md !mt-0 !mb-0"
+             className="sticky z-30 -mx-5 px-5 md:-mx-6 md:px-6 bg-bg !mt-0 !mb-0"
            >
              {showFeaturedRail && (
                <FeaturedRail
@@ -1645,6 +1663,7 @@
                      key={group.key}
                      aria-labelledby={`day-${group.key}`}
                      className="flex flex-col gap-3.5"
+                     style={dayGroupStyle(viewMode, group.events.length, groupIndex)}
                    >
                      {/* El encabezado del primer día va arriba, junto al selector de vista. */}
                      {groupIndex > 0 && <DayHeader id={`day-${group.key}`} label={group.label} detail={group.detail} />}

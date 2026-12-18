@@ -182,7 +182,7 @@ export default function DanceRankerPage() {
 
   return (
     <div className="num-display min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-      <header className="sticky top-0 z-30 w-full bg-bg/95 backdrop-blur-md border-b border-line lg:static lg:border-b-0 lg:bg-transparent lg:backdrop-blur-none">
+      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line lg:static lg:border-b-0 lg:bg-transparent">
         <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:max-w-none lg:px-0 lg:pt-2 lg:pb-6">
           <SwipeBack />
           <button

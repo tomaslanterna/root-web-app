@@ -13,7 +13,7 @@ export default function PrivacyPage() {
   return (
     <main className="min-h-[100dvh] bg-bg text-ink flex flex-col pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
       {/* Header Sticky */}
-      <header className="sticky top-0 z-30 w-full bg-bg/95 backdrop-blur-md border-b border-line">
+      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line">
         <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3">
           <SwipeBack onBack={goBack} />
           <button

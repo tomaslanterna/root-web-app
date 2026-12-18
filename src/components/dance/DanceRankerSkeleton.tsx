@@ -16,7 +16,7 @@ export function DanceRankerSkeleton({ className }: DanceRankerSkeletonProps) {
       )}
     >
       {/* Header fijo */}
-      <header className="sticky top-0 z-30 w-full bg-bg/95 backdrop-blur-md border-b border-line">
+      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line">
         <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3">
           <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />
           <div className="h-7 w-32 rounded-lg bg-white/10 flex-1" />

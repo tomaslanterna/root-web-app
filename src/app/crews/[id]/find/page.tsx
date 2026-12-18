@@ -117,7 +117,7 @@ export default function CrewFinderPage() {
   return (
     <div className="min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
       <div className="mx-auto w-full max-w-xl px-5">
-        <header className="sticky top-0 z-30 -mx-5 flex items-center gap-3 bg-bg/95 px-5 pb-3 pt-[calc(0.75rem+var(--root-safe-top))] backdrop-blur-md md:pt-6">
+        <header className="sticky top-0 z-30 -mx-5 flex items-center gap-3 bg-bg px-5 pb-3 pt-[calc(0.75rem+var(--root-safe-top))] md:pt-6">
           <SwipeBack onBack={target ? () => setTargetId(null) : goBack} />
           <button
             type="button"

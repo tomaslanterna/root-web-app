@@ -494,7 +494,7 @@ export function AfterForm({ initialEventId = null, editing = null }: AfterFormPr
     <div className="min-h-[100dvh] bg-bg text-ink pb-[calc(7.5rem+var(--root-safe-bottom))] lg:pb-16">
       <SwipeBack onBack={goBack} />
       {/* Mobile */}
-      <header className="sticky top-0 z-30 bg-bg/95 backdrop-blur-md px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-2.5 flex items-center justify-center lg:hidden">
+      <header className="sticky top-0 z-30 bg-bg px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-2.5 flex items-center justify-center lg:hidden">
         <button type="button" aria-label="Cerrar" onClick={goBack} className="absolute left-4 bottom-1.5 size-11 rounded-full bg-surface-2 border border-line-strong flex items-center justify-center">
           <X className="size-5" aria-hidden="true" />
         </button>

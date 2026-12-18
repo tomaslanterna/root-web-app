@@ -179,7 +179,7 @@ export function EventCalendarView({ events }: EventCalendarViewProps) {
           className="space-y-4 rounded-3xl sm:rounded-4xl bg-[#111114] border-0 p-3.5 sm:p-6 shadow-2xl"
         >
           {/* Header del Mes: Nombre, Año y Contador de Eventos */}
-          <div className="sticky top-[4.5rem] z-20 -mx-1 px-3 py-2.5 rounded-2xl bg-[#0B0D10]/95 backdrop-blur-xl border-0 flex items-center justify-between shadow-xl">
+          <div className="sticky top-[4.5rem] z-20 -mx-1 px-3 py-2.5 rounded-2xl bg-[#0B0D10] border-0 flex items-center justify-between shadow-xl">
             <div className="flex items-center gap-2.5 sm:gap-3">
               <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-2xl bg-[#D4FF00]/10 flex items-center justify-center text-[#D4FF00] shadow-sm">
                 <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
