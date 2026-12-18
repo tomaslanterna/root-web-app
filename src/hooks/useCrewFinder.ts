@@ -245,7 +245,19 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const [nativeErrors, setNativeErrors] = useState<Record<string, string>>({});
   /** Sesiones con cámara que fallaron, por amigo: después de CAMERA_MAX_FAILURES se sigue sin cámara (solo distancia). */
   const cameraFailuresRef = useRef<Map<string, number>>(new Map());
+  /** Cuándo falló la última sesión con cámara, por amigo: la próxima va sin ella hasta que UWB mida. */
+  const cameraFailedAtRef = useRef<Map<string, number>>(new Map());
   const [cameraDisabled, setCameraDisabled] = useState<Record<string, boolean>>({});
+  /**
+   * Una sesión con cámara falló (iOS la invalidó o corrió sin ninguna lectura): la siguiente arranca sin cámara y la
+   * suma recién cuando UWB mida (así se sabe si era la cámara o la distancia). A la segunda, sigue sin ella.
+   */
+  const noteCameraFailure = useCallback((peerId: string) => {
+    const failures = (cameraFailuresRef.current.get(peerId) ?? 0) + 1;
+    cameraFailuresRef.current.set(peerId, failures);
+    cameraFailedAtRef.current.set(peerId, Date.now());
+    if (failures >= CAMERA_MAX_FAILURES) setCameraDisabled((prev) => ({ ...prev, [peerId]: true }));
+  }, []);
   const [samples, setSamples] = useState<Record<string, DistanceSample[]>>({});
   const [now, setNow] = useState(() => Date.now());
 
@@ -498,11 +510,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (e.state === "running") setNativeErrors((prev) => ({ ...prev, [e.peerId]: "" }));
         if (e.state === "peerEnded" || e.state === "invalidated") setStartedPeers((prev) => ({ ...prev, [e.peerId]: false }));
         if (e.state === "invalidated" && startedRef.current.get(e.peerId)?.endsWith("|1")) {
-          // Falló con la cámara (ARKit): después de CAMERA_MAX_FAILURES se prueba sin ella, para tener al menos la
-          // distancia exacta.
-          const failures = (cameraFailuresRef.current.get(e.peerId) ?? 0) + 1;
-          cameraFailuresRef.current.set(e.peerId, failures);
-          if (failures >= CAMERA_MAX_FAILURES) setCameraDisabled((prev) => ({ ...prev, [e.peerId]: true }));
+          // Falló con la cámara (ARKit): ver noteCameraFailure.
+          noteCameraFailure(e.peerId);
         }
         if (e.state === "peerEnded" || e.state === "invalidated") {
           // El token de cualquiera de los dos ya no sirve: se arma una sesión nueva con el próximo pedido.
@@ -534,7 +543,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       started.clear();
       preparing.clear();
     };
-  }, [active]);
+  }, [active, noteCameraFailure]);
 
   const targetIdRef = useRef(targetId);
   useEffect(() => {
@@ -614,6 +623,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     setCameraPermission(value);
     if (value === "granted") {
       cameraFailuresRef.current.clear();
+      cameraFailedAtRef.current.clear();
       setCameraDisabled({});
       pollRef.current?.();
     }
@@ -626,10 +636,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       (cameraPermission === "granted" || cameraPermission === "unknown") &&
       peerId === targetId &&
       !cameraDisabled[peerId] &&
-      // Primero sin cámara: recién cuando UWB ya midió la distancia se suma la cámara para la dirección, y queda. Antes
-      // se sacaba si pasaban 10 s sin lecturas y volvía con la próxima: cada cambio reinicia la sesión, así que con
-      // una señal que iba y venía quedaba en un ida y vuelta que tardaba en conectar y perdía la señal (18/12).
-      lastUwbAtRef.current.has(peerId),
+      // Con cámara desde que arranca y sin sacarla: prenderla o apagarla obliga a iOS a reiniciar la sesión. Antes
+      // arrancaba sin cámara, la sumaba con la primera lectura y la sacaba tras 10 s sin lecturas: con una señal que
+      // iba y venía quedaba en un ida y vuelta que tardaba en conectar y perdía la señal (Mathi, 18/12). Solo después
+      // de una falla con cámara se espera a que UWB mida sin ella (noteCameraFailure).
+      (lastUwbAtRef.current.get(peerId) ?? 0) >= (cameraFailedAtRef.current.get(peerId) ?? 0),
     [cameraForDirection, cameraPermission, targetId, cameraDisabled],
   );
 
@@ -689,11 +700,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         suspendedAtRef.current.delete(peerId);
         resetNow.add(peerId);
         setUwbResets((prev) => ({ ...prev, [peerId]: (prev[peerId] ?? 0) + 1 }));
-        if (key.endsWith("|1")) {
-          // Con cámara: se sigue sin ella (al menos la distancia exacta).
-          cameraFailuresRef.current.set(peerId, CAMERA_MAX_FAILURES);
-          setCameraDisabled((prev) => ({ ...prev, [peerId]: true }));
-        }
+        // Con cámara: la próxima va sin ella hasta que UWB mida (ver noteCameraFailure).
+        if (key.endsWith("|1")) noteCameraFailure(peerId);
         // Siempre sesión y token nuevos: re-correr la misma sesión no la sacaba de "suspended". El otro la rearma al
         // recibir el token nuevo.
         startedRef.current.delete(peerId);
@@ -728,6 +736,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (!token || !tokensRef.current.has(member.userId) || resetNow.has(member.userId)) continue;
         // Esperando que iOS la retome: un token nuevo del otro la volvería a correr y reiniciaría la espera.
         if (waitingForIos(member.userId, Date.now())) continue;
+        // Hacia quien buscás en iPhone 14+: se espera a saber si hay permiso de cámara (tarda milisegundos) para
+        // arrancar directo con ella y no tener que reiniciar la sesión después.
+        if (member.userId === targetId && cameraForDirection && cameraPermission === null) continue;
         const camera = wantsCamera(member.userId);
         const key = `${token}|${camera ? 1 : 0}`;
         if (startedRef.current.get(member.userId) === key) continue;
@@ -761,7 +772,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       // El otro necesita tu token cuanto antes: no se espera al próximo ciclo.
       if (prepared) pollRef.current?.();
     },
-    [capabilities, targetId, uwbDenied, waitingForIos, wantsCamera],
+    [cameraForDirection, cameraPermission, capabilities, noteCameraFailure, targetId, uwbDenied, waitingForIos, wantsCamera],
   );
 
   // El ciclo: PUT cada FINDER_POLL_MS con la pantalla visible.
