@@ -55,7 +55,7 @@ test("like Instagram, the mobile bar shrinks while scrolling down and grows back
 });
 
 test("final style: darker pill, white labels, no halos", () => {
-  assert.match(css, /--root-pill-bg: rgba\(0, 0, 0, 0\.32\);/);
+  assert.match(css, /--root-pill-bg: rgba\(0, 0, 0, 0\.5\);/);
   assert.match(css, /--root-label-idle: #ffffff;/);
   assert.match(css, /--root-label-size: 11px;/);
   assert.match(css, /--root-rim: linear-gradient\(90deg,/);
@@ -118,4 +118,10 @@ test("tapping the current tab, also with the compact bar, scrolls the screen bac
   assert.match(drag, /if \(index === activeIndex\) \{[\s\S]*?onReselect\(index\);/);
   assert.match(nav, /onReselect: \(\) => backToTop\(\)/);
   assert.match(nav, /scrollScreenToTop\(\);\s*setIsVisible\(true\);/);
+});
+
+test("al cambiar de pestaña la píldora se vuelve vidrio con haces de colores y quieta queda oscura", () => {
+  assert.match(css, /\.root-nav\[data-traveling\] \.root-nav__pill::after/);
+  assert.match(css, /\.root-nav__pill::after \{[^}]*opacity: 0;/);
+  assert.match(nav, /data-traveling=\{isPillTraveling/);
 });

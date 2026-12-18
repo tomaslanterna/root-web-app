@@ -164,7 +164,7 @@ export function BottomNav() {
   }, [pendingIndex]);
 
   // Píldoras de selección (root-nav.css): una para la barra de abajo y otra para la cápsula de escritorio.
-  const { pillIndex, isMoving: isPillMoving } = useSlidingPill(pendingIndex ?? activeMobileIndex);
+  const { pillIndex, isMoving: isPillMoving, isTraveling: isPillTraveling } = useSlidingPill(pendingIndex ?? activeMobileIndex);
   // Escritorio, igual que el toque en la barra de abajo: al apretar una pestaña la píldora va ahí en el acto, sin
   // esperar a que cargue la ruta. Se descarta cuando la ruta llega o si la navegación no termina.
   const [desktopPendingIndex, setDesktopPendingIndex] = useState<number | null>(null);
@@ -321,6 +321,7 @@ export function BottomNav() {
         // Como Instagram: al scrollear hacia abajo se achica (solo íconos, centrada); al subir vuelve a su tamaño.
         data-compact={!isVisible ? "" : undefined}
         data-moving={isPillMoving ? "" : undefined}
+        data-traveling={isPillTraveling ? "" : undefined}
         data-idle={activeMobileIndex < 0 && !drag ? "" : undefined}
         data-dragging={drag ? "" : undefined}
         data-choosing={drag || pendingIndex !== null ? "" : undefined}

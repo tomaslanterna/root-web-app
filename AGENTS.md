@@ -42,6 +42,7 @@ The application is built with **Next.js** (App Router) and **TypeScript**.
 - **Navigation (BottomNav):** 
   - Hidden completely on `/register`, `/search` and when navigating to a profile from search (`?from=search`).
   - Visible on `/login` on mobile. On desktop the floating top capsule is hidden on `/login` (the page has its own logo and a "Ver eventos sin cuenta" link; it recovers the layout's `md:pt-24` with `md:-mt-[4.5rem]`).
+  - Píldora de selección (Mathi, dic 2026, como WhatsApp): quieta es más oscura (`--root-pill-bg` 0.5); mientras viaja a otra pestaña (`data-traveling`, ~420 ms, de `useSlidingPill`) o se arrastra, se vuelve vidrio transparente con un borde de haces de colores (`.root-nav__pill::after`, conic-gradient con `hue-rotate`) y reflejos que la cruzan.
   - Tocar la pestaña en la que ya estás (también con la barra achicada por el scroll) sube al tope con scroll suave y la barra vuelve a su tamaño, como en Instagram (`onReselect` de `useTabDrag`, `scrollScreenToTop` en `src/lib/scrollToTop.ts`: la ventana, o la caja visible con scroll si la pantalla scrollea adentro).
   - Unauthenticated users see every tab ("Eventos", "Crews", "Comunidades" and "Ingresar" in place of "Perfil"). "Crews" (`/match`) and "Comunidades" render `AccountRequiredScreen` (full screen, no scroll) asking to log in or create an account. "Ingresar" goes to `/login`.
 - **Settings:** Added a `/settings` page accessible via gear icon on the user's profile, containing a functional logout button.
