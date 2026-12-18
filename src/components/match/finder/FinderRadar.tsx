@@ -1,170 +1,462 @@
 "use client";
 
-import { useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Clock, Lock } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { FINDER_POLL_MS } from "@/hooks/useCrewFinder";
 import { useSmoothHeading } from "@/hooks/useSmoothHeading";
-import { bearingDegrees, distanceMeters, formatDistance, gpsUncertainty, radarPoint, type FinderFix, type FinderReading } from "@/lib/crewFinder";
+import {
+  GPS_DIRECTION_FACTOR,
+  RADAR_CLUSTER_PX,
+  RADAR_ZONE_FRACTION,
+  bearingDegrees,
+  clusterPoints,
+  distanceMeters,
+  gpsUncertainty,
+  haloDiameter,
+  joinNames,
+  parkSlot,
+  radarRadius,
+  type FinderDistanceText,
+  type FinderFix,
+  type FinderMemberKind,
+  type FinderReading,
+} from "@/lib/crewFinder";
 import { cn } from "@/lib/utils";
 import type { CrewFinderMember } from "@/types/crewFinder";
 
-/** Radio útil del radar, en % del ancho (deja lugar para la foto y la distancia en el borde). */
-const RADAR_RADIUS = 46;
-/** Anillos de referencia, en metros. */
+/** Una persona de la crew como la ven el radar y la lista (la arma la página con `readingFor`). */
+export interface FinderEntry {
+  member: CrewFinderMember;
+  name: string;
+  /** Primer nombre, para los textos cortos. */
+  short: string;
+  reading: FinderReading;
+  kind: FinderMemberKind;
+  distance: FinderDistanceText | null;
+  status: string;
+  /** Su ubicación tiene más de 1 min (relojito), aunque tenga root abierto. */
+  oldLocation: boolean;
+}
+
+/** Margen entre el borde del radar y el anillo de 400 m: deja lugar a la foto y su distancia. */
+const EDGE_PX = 24;
+/** Separación entre fotos cuando se abre un grupo. */
+const FAN_STEP_PX = 52;
+const MOVE_EASE = "cubic-bezier(.22,.61,.36,1)";
 const RINGS = [10, 50, 150, 400];
-/** Ancho del haz de "hacia dónde mirás". */
-const BEAM_DEGREES = 50;
+const RING_LABELS: Record<number, string> = { 10: "10 m", 50: "50 m", 400: "400 m" };
 
 /**
- * El mapa (norte, líneas y amigos) gira entero con la brújula; `--radar-rot` lo anima cuadro a cuadro useSmoothHeading.
- * Lo que tiene texto o fotos gira al revés para quedar derecho.
+ * El mapa (norte, halos y personas con rumbo) gira entero con la brújula; `--radar-rot` lo anima cuadro a cuadro
+ * `useSmoothHeading`. Lo que tiene texto o fotos gira al revés para quedar derecho.
  */
 const WORLD_ROTATION: CSSProperties = { transform: "rotate(calc(var(--radar-rot, 0) * -1deg))" };
 const UPRIGHT: CSSProperties = { transform: "rotate(calc(var(--radar-rot, 0) * 1deg))" };
 
-interface FinderRadarProps {
-  me: FinderFix | null;
-  heading: number | null;
-  members: CrewFinderMember[];
-  onSelect: (userId: string) => void;
-  /** Barrido animado (la pantalla de inicio, antes de compartir). */
-  sweep?: boolean;
-  /** Texto cuando todavía no hay ubicación propia (null: nada). */
-  waitingLabel?: string | null;
-  /** Lectura de cada amigo (UWB exacto si hay, si no GPS con su error). Sin ella se calcula con el GPS. */
-  readingFor?: (member: CrewFinderMember) => FinderReading;
+interface Placement {
+  entry: FinderEntry;
+  /** "world": por rumbo (gira con la brújula). "screen": fijo en pantalla (UWB con dirección o sin dirección). */
+  layer: "world" | "screen";
+  x: number;
+  y: number;
+  halo: number | null;
 }
 
-/** Dónde va cada amigo y qué distancia se escribe: UWB manda; con GPS, "< N m" si está dentro del error. */
-function placeMember(me: FinderFix, member: CrewFinderMember, readingFor?: (member: CrewFinderMember) => FinderReading) {
-  const loc = member.location!;
-  const bearing = bearingDegrees(me, loc);
-  const reading = readingFor?.(member);
-  if (reading?.mode === "uwb" && reading.distance !== null) {
-    return { distance: reading.distance, bearing, label: formatDistance(reading.distance) };
+interface FinderRadarProps {
+  /** "start": antes de compartir (solo barrido y "Vos"). "crew": la vista de la crew. */
+  variant: "start" | "crew";
+  me: FinderFix | null;
+  heading: number | null;
+  /** En el orden de la lista: el primero de un grupo es el que se ve. */
+  entries: FinderEntry[];
+  now: number;
+  onSelect: (userId: string) => void;
+  /** La persona con la ficha abierta (se agranda un poco). */
+  selectedId?: string | null;
+  /** Texto en el centro, debajo de "vos" (nadie comparte, buscando tu ubicación…). */
+  message?: string | null;
+  /** Ubicación negada: el radar queda atrás de la tarjeta. */
+  dimmed?: boolean;
+  /**
+   * Cambia con cada respuesta del backend (`lastSyncAt`): cada cambio larga una onda desde el centro, así el pulso es lo
+   * que de verdad pasa. Sin él (inicio, o antes de la primera respuesta), una onda cada `FINDER_POLL_MS`.
+   */
+  pulseKey?: number | null;
+  className?: string;
+}
+
+function ringShadow(entry: FinderEntry): string {
+  if (entry.kind === "locked") return "0 0 0 2px rgba(212,255,0,0.55)";
+  if (entry.kind === "stale") return "0 0 0 2px rgba(255,255,255,0.28)";
+  if (entry.kind === "live" || entry.kind === "searching") {
+    return entry.reading.mode === "uwb" ? "0 0 0 2.5px #D4FF00, 0 0 0 6px rgba(212,255,0,0.18)" : "0 0 0 2px #D4FF00";
   }
-  const distance = distanceMeters(me, loc);
-  const uncertainty =
-    reading?.mode === "gps" && reading.uncertainty !== null
-      ? reading.uncertainty
-      : gpsUncertainty(me, { ...loc, at: Date.parse(loc.at) }, Date.now());
-  // Si la distancia es menor que el error de las dos lecturas, decir el número sería mentir.
-  return { distance, bearing, label: distance <= uncertainty ? `< ${formatDistance(uncertainty)}` : formatDistance(distance) };
+  return "0 0 0 1px rgba(255,255,255,0.14)";
 }
 
 /**
- * Radar de GPS: vos en el centro y cada amigo que comparte a su distancia (escala logarítmica, hasta 400 m) y rumbo.
- * Con brújula, gira con el teléfono (arriba = hacia donde mirás), suave y sin dar la vuelta larga al cruzar el norte;
- * sin brújula, el norte queda arriba. Los puntos se ubican por rumbo (norte arriba) dentro de una capa que gira toda
- * junta: al rotar el teléfono se mueven en arco con el radar, no en línea recta.
+ * Dónde va cada persona. Con GPS, por rumbo y a su distancia; dentro del error del GPS no se sabe hacia dónde, así que
+ * se "estaciona" en el borde de la zona cerca, en un lugar fijo de pantalla. Con UWB, la distancia exacta: si hay
+ * brújula y dirección UWB, en esa dirección (relativa al teléfono, que con brújula es arriba); si no, por el rumbo del
+ * GPS solo cuando el GPS lo puede decir (la distancia es al menos el doble de su error), y si no, estacionada.
  */
-export function FinderRadar({ me, heading, members, onSelect, sweep = false, waitingLabel = "Buscando tu ubicación…", readingFor }: FinderRadarProps) {
-  const located = me ? members.filter((m) => m.location) : [];
+function placeEntries(entries: FinderEntry[], me: FinderFix, heading: number | null, now: number, R: number, box: number): Placement[] {
+  const zone = R * RADAR_ZONE_FRACTION;
+  const placements: Placement[] = [];
+  let parked = 0;
+  const park = (entry: FinderEntry, r: number) => {
+    const angle = (parkSlot(parked++) * Math.PI) / 180;
+    placements.push({ entry, layer: "screen", x: r * Math.sin(angle), y: -r * Math.cos(angle), halo: null });
+  };
+  for (const entry of entries) {
+    const { reading, member } = entry;
+    if (reading.distance === null) continue;
+    const loc = member.location;
+    const friend = loc ? { lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, at: Date.parse(loc.at) } : null;
+    if (reading.mode === "uwb") {
+      const r = radarRadius(reading.distance, R);
+      if (heading !== null && reading.angle !== null) {
+        const a = (reading.angle * Math.PI) / 180;
+        placements.push({ entry, layer: "screen", x: r * Math.sin(a), y: -r * Math.cos(a), halo: null });
+      } else if (friend && reading.distance >= gpsUncertainty(me, friend, now) * GPS_DIRECTION_FACTOR) {
+        const b = (bearingDegrees(me, friend) * Math.PI) / 180;
+        placements.push({ entry, layer: "world", x: r * Math.sin(b), y: -r * Math.cos(b), halo: null });
+      } else {
+        park(entry, r);
+      }
+      continue;
+    }
+    if (!friend || reading.mode !== "gps") continue;
+    if (entry.distance?.within) {
+      park(entry, zone * 0.86);
+      continue;
+    }
+    const d = distanceMeters(me, friend);
+    const r = radarRadius(d, R);
+    const b = (bearingDegrees(me, friend) * Math.PI) / 180;
+    placements.push({
+      entry,
+      layer: "world",
+      x: r * Math.sin(b),
+      y: -r * Math.cos(b),
+      halo: reading.uncertainty !== null ? haloDiameter(d, reading.uncertainty, R, box) : null,
+    });
+  }
+  return placements;
+}
+
+/**
+ * Radar de "Buscar a tu crew" (rediseño de dic 2026): vos en el centro, una zona "cerca" de 10 m alrededor y la crew a su
+ * distancia (lineal hasta 10 m, logarítmica hasta 400 m) y rumbo. El error del GPS es un halo alrededor de cada uno;
+ * sin halo es distancia exacta (UWB). Con brújula gira con el teléfono (arriba = hacia donde mirás); sin brújula el
+ * norte queda arriba. Las fotos encimadas se agrupan con "+N" y se abren al tocarlas. Pulso (Mathi, 18/12): con cada
+ * respuesta del backend (`pulseKey` = `lastSyncAt`) sale una onda circular desde vos hacia afuera, y el cono de visión
+ * (lo que mirás con la brújula) aparece solo con ese pulso y se apaga. Antes era el barrido que giraba de #198.
+ */
+export function FinderRadar({
+  variant,
+  me,
+  heading,
+  entries,
+  now,
+  onSelect,
+  selectedId = null,
+  message = null,
+  dimmed = false,
+  pulseKey = null,
+  className,
+}: FinderRadarProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  useSmoothHeading(rootRef, sweep ? null : heading);
-  return (
-    <div ref={rootRef} className="relative mx-auto aspect-square w-full max-w-[min(420px,52dvh)]">
-      {/*
-        Barrido como el de un radar: da una vuelta por cada consulta al backend (FINDER_POLL_MS), así lo que se ve
-        girando es lo que de verdad pasa. Mathi (dic 2026) lo pidió también con el radar activo, no solo en el inicio.
-      */}
-      <span
-        aria-hidden="true"
-        className="absolute inset-0 overflow-hidden rounded-full motion-safe:animate-[finder-sweep_linear_infinite]"
-        style={{
-          animationDuration: `${FINDER_POLL_MS}ms`,
-          background:
-            "conic-gradient(from 0deg, rgba(212,255,0,0) 0deg, rgba(212,255,0,0) 280deg, rgba(212,255,0,0.08) 330deg, rgba(212,255,0,0.32) 359deg, rgba(212,255,0,0.7) 360deg)",
+  const [box, setBox] = useState(0);
+  const [fan, setFan] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (pulseKey !== null) return;
+    const timer = setInterval(() => setTick((n) => n + 1), FINDER_POLL_MS);
+    return () => clearInterval(timer);
+  }, [pulseKey]);
+  const pulse = pulseKey ?? `t${tick}`;
+  const crew = variant === "crew";
+  useSmoothHeading(rootRef, crew ? heading : null);
+
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const measure = () => setBox(el.getBoundingClientRect().width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // cacheComponents: al irse de la pantalla, el grupo abierto vuelve a cerrarse.
+  useLayoutEffect(() => () => setFan(null), []);
+
+  const S2 = box / 2;
+  const R = Math.max(0, S2 - EDGE_PX);
+  const zone = R * RADAR_ZONE_FRACTION;
+  const placements = crew && me && box > 0 ? placeEntries(entries, me, heading, now, R, box) : [];
+  const world = placements.filter((p) => p.layer === "world");
+  const screen = placements.filter((p) => p.layer === "screen");
+  // Solo se agrupan los que van por rumbo: la distancia entre dos de ellos no cambia al girar.
+  const clusters = clusterPoints(
+    world.map((p) => ({ id: p.entry.member.userId, x: p.x, y: p.y })),
+    RADAR_CLUSTER_PX,
+  );
+  const byId = new Map(world.map((p) => [p.entry.member.userId, p]));
+  const located = placements.length > 0;
+  const locating = crew && !me;
+  // Dónde queda cada foto en pantalla (los de rumbo giran con la brújula), para no tapar la distancia de los anillos.
+  const rot = ((heading ?? 0) * Math.PI) / 180;
+  const onScreen = placements.map((p) =>
+    p.layer === "world" ? { x: p.x * Math.cos(rot) + p.y * Math.sin(rot), y: -p.x * Math.sin(rot) + p.y * Math.cos(rot) } : { x: p.x, y: p.y },
+  );
+  const labelFree = (y: number) => !onScreen.some((p) => Math.abs(p.x) < 46 && Math.abs(p.y - y) < 34);
+
+  const dot = (placement: Placement, options: { offset?: number; group?: Placement[]; anchor?: { x: number; y: number } } = {}) => {
+    const { entry } = placement;
+    const { member } = entry;
+    const group = options.group;
+    const ids = group ? group.map((p) => p.entry.member.userId) : [member.userId];
+    const label = entry.distance;
+    const spoken = label?.spoken ?? "";
+    const extra =
+      entry.kind === "searching" ? ", te está buscando" : entry.kind === "locked" ? ", con el teléfono bloqueado" : entry.oldLocation ? ", ubicación vieja" : "";
+    const aria = group
+      ? `${joinNames(group.map((p) => p.entry.short), group.length)}, ${spoken}. Tocá para separarlos.`
+      : `${entry.name}, ${spoken}${extra}`;
+    const key = ids.join(" ");
+    const at = options.anchor ?? placement;
+    const inner = (
+      <button
+        type="button"
+        data-radar-ids={ids.join(" ")}
+        aria-label={aria}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (group) setFan(key);
+          else onSelect(member.userId);
         }}
-      />
-      {/* Anillos a distancias fijas (escala logarítmica, la misma que los puntos), con su distancia. */}
-      {RINGS.map((meters) => {
-        const radius = radarPoint(meters, 0).r * RADAR_RADIUS;
-        return (
-          <span
-            key={meters}
-            aria-hidden="true"
-            className="absolute rounded-full border border-line"
-            style={{ inset: `${50 - radius}%` }}
-          >
-            {!sweep && (
-              <span className="num-mono absolute right-[14%] top-[14%] translate-x-1/2 -translate-y-1/2 text-[10px] text-ink-3">
-                {formatDistance(meters)}
-              </span>
-            )}
-          </span>
-        );
-      })}
-      {/* Haz: hacia dónde mirás. Con brújula el radar gira con el teléfono, así que siempre apunta arriba. */}
-      {heading !== null && !sweep && (
+        className="absolute left-0 top-0 size-11 -translate-x-1/2 -translate-y-1/2 rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        style={{
+          transform: options.offset ? `translateX(${options.offset}px)` : undefined,
+          transition: "transform 220ms ease-out",
+          opacity: entry.kind === "stale" ? 0.75 : 1,
+        }}
+      >
+        {entry.kind === "searching" && (
+          <span aria-hidden="true" className="absolute -inset-1 rounded-full border-2 border-accent motion-safe:animate-[finder-ping_1.6s_cubic-bezier(.2,.6,.3,1)_infinite]" />
+        )}
         <span
           aria-hidden="true"
-          className="absolute inset-0 rounded-full"
-          style={{
-            background: `conic-gradient(from ${-BEAM_DEGREES / 2}deg, rgba(212,255,0,0.30) 0deg, rgba(212,255,0,0.12) ${BEAM_DEGREES}deg, transparent ${BEAM_DEGREES}deg)`,
-            maskImage: "radial-gradient(circle, black 0%, black 30%, transparent 70%)",
-            WebkitMaskImage: "radial-gradient(circle, black 0%, black 30%, transparent 70%)",
-          }}
-        />
-      )}
-      <span className="absolute inset-0" style={WORLD_ROTATION}>
-      {/* Una línea de vos a cada amigo. */}
-      {located.length > 0 && (
-        <svg aria-hidden="true" viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 size-full">
-          {located.map((member) => {
-            const place = placeMember(me!, member, readingFor);
-            const point = radarPoint(place.distance, place.bearing);
-            return (
-              <line
-                key={member.userId}
-                x1={50}
-                y1={50}
-                x2={50 + point.x * RADAR_RADIUS}
-                y2={50 - point.y * RADAR_RADIUS}
-                stroke={member.live ? "rgba(212,255,0,0.55)" : "rgba(255,255,255,0.25)"}
-                strokeWidth={0.5}
-                strokeDasharray="1.5 1.5"
-                className="transition-all duration-700 ease-out"
-              />
-            );
-          })}
-        </svg>
-      )}
-      {/* Norte: arriba del mapa, gira con él. */}
-      <span aria-hidden="true" className="absolute left-1/2 top-1 -translate-x-1/2">
-        <span className="block text-[11px] font-semibold text-ink-3" style={UPRIGHT}>
-          N
+          className="absolute inset-[2px] rounded-full transition-transform duration-200"
+          style={{ boxShadow: ringShadow(entry), transform: selectedId === member.userId ? "scale(1.12)" : undefined }}
+        >
+          <Avatar src={member.avatarUrl ?? undefined} fallback={entry.name.charAt(0).toUpperCase()} className="size-full border-0 bg-[#2A2E35] text-[15px]" />
         </span>
-      </span>
-      {located.map((member) => {
-        const { distance, bearing, label } = placeMember(me!, member, readingFor);
-        const point = radarPoint(distance, bearing);
-        return (
-          <button
-            key={member.userId}
-            type="button"
-            onClick={() => onSelect(member.userId)}
-            aria-label={`Buscar a ${member.name || member.username}, a ${label}`}
-            className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center transition-[left,top] duration-700 ease-out focus-visible:outline-2 focus-visible:outline-accent rounded-full"
-            style={{ left: `${50 + point.x * RADAR_RADIUS}%`, top: `${50 - point.y * RADAR_RADIUS}%` }}
+        {entry.kind === "locked" ? (
+          <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 flex size-[18px] items-center justify-center rounded-full bg-accent">
+            <Lock className="size-2.5 text-on-accent" strokeWidth={3} />
+          </span>
+        ) : entry.kind === "stale" || entry.oldLocation ? (
+          <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 flex size-[18px] items-center justify-center rounded-full bg-[#3A3F47]">
+            <Clock className="size-[11px] text-ink" strokeWidth={2.6} />
+          </span>
+        ) : null}
+        {group && (
+          <span
+            aria-hidden="true"
+            className="absolute -right-2 -top-1.5 flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-ink px-[5px] text-[12px] font-extrabold text-bg"
           >
-            <span className="flex flex-col items-center gap-1" style={UPRIGHT}>
-              <span className={cn("rounded-full p-[2px]", member.live ? "bg-accent" : "bg-line-strong")}>
-                <Avatar src={member.avatarUrl ?? undefined} fallback={(member.name || member.username || "?").charAt(0).toUpperCase()} size="sm" />
-              </span>
-              <span className="num-mono rounded-full bg-bg/80 px-1.5 text-[11px] text-ink">{label}</span>
-            </span>
-          </button>
-        );
-      })}
+            +{group.length - 1}
+          </span>
+        )}
+        {label && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "absolute left-1/2 top-[46px] -translate-x-1/2 whitespace-nowrap rounded-full bg-bg px-1.5 py-px text-[12px] font-[650] tabular-nums",
+              label.exact ? "text-accent" : "text-ink",
+            )}
+          >
+            {label.text}
+          </span>
+        )}
+      </button>
+    );
+    return (
+      <span
+        key={key}
+        className="absolute left-1/2 top-1/2 size-0 motion-safe:transition-transform motion-safe:duration-700"
+        style={{
+          transform: `translate(${at.x}px, ${at.y}px)`,
+          transitionTimingFunction: MOVE_EASE,
+          zIndex: entry.kind === "searching" ? 5 : selectedId === member.userId ? 4 : 3,
+        }}
+      >
+        {placement.layer === "world" ? (
+          <span className="absolute left-0 top-0 size-0" style={UPRIGHT}>
+            {inner}
+          </span>
+        ) : (
+          inner
+        )}
       </span>
-      <span aria-hidden="true" className="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-[0_0_0_6px_rgba(212,255,0,0.18)]" />
-      {!me && waitingLabel && (
-        <p className="absolute inset-x-6 top-[58%] m-0 text-center text-[13px] text-ink-2">{waitingLabel}</p>
+    );
+  };
+
+  const worldDots = clusters.flatMap((cluster) => {
+    const members = cluster.ids.map((id) => byId.get(id)!);
+    if (members.length === 1) return [dot(members[0])];
+    const key = cluster.ids.join(" ");
+    if (fan !== key) return [dot(members[0], { group: members, anchor: cluster })];
+    return members.map((p, i) => dot(p, { offset: (i - (members.length - 1) / 2) * FAN_STEP_PX, anchor: cluster }));
+  });
+  const halos = clusters.flatMap((cluster) => {
+    const members = cluster.ids.map((id) => byId.get(id)!);
+    const fanned = members.length > 1 && fan === cluster.ids.join(" ");
+    const shown = members.length > 1 && !fanned ? [members[0]] : members;
+    return shown
+      .filter((p) => p.halo !== null)
+      .map((p) => (
+        <span
+          key={p.entry.member.userId}
+          aria-hidden="true"
+          className="absolute left-1/2 top-1/2 size-0 motion-safe:transition-transform motion-safe:duration-700"
+          style={{ transform: `translate(${cluster.x}px, ${cluster.y}px)`, transitionTimingFunction: MOVE_EASE }}
+        >
+          <span className="absolute left-0 top-0 size-0" style={UPRIGHT}>
+            <span
+              className="absolute left-0 top-0 rounded-full motion-safe:transition-[width,height] motion-safe:duration-700"
+              style={{
+                width: p.halo!,
+                height: p.halo!,
+                transform: `translate(-50%, -50%) translateX(${fanned ? (members.indexOf(p) - (members.length - 1) / 2) * FAN_STEP_PX : 0}px)`,
+                background: `radial-gradient(circle, ${p.entry.kind === "live" || p.entry.kind === "searching" ? "rgba(212,255,0,0.24)" : "rgba(242,243,239,0.14)"} 0%, ${p.entry.kind === "live" || p.entry.kind === "searching" ? "rgba(212,255,0,0.24)" : "rgba(242,243,239,0.14)"} 52%, transparent 74%)`,
+              }}
+            />
+          </span>
+        </span>
+      ));
+  });
+
+  return (
+    <div
+      ref={rootRef}
+      className={cn("relative isolate mx-auto aspect-square w-full transition-opacity", className)}
+      style={{ opacity: dimmed ? 0.35 : 1 }}
+      onClick={() => setFan(null)}
+    >
+      {/*
+        Onda de radar (Mathi, 18/12): un anillo lima que sale del centro hacia afuera con cada respuesta del backend (antes
+        de #198 era un haz que giraba). Con "reducir movimiento" no hay onda.
+      */}
+      <span
+        key={`wave-${pulse}`}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 rounded-full opacity-0 motion-safe:animate-[finder-wave_1.6s_cubic-bezier(.2,.6,.35,1)_both] motion-reduce:hidden"
+        style={{
+          background:
+            "radial-gradient(circle, rgba(212,255,0,0) 0%, rgba(212,255,0,0) 52%, rgba(212,255,0,0.04) 62%, rgba(212,255,0,0.14) 68.5%, rgba(212,255,0,0.6) 70.3%, rgba(212,255,0,0) 71%)",
+        }}
+      />
+      {/* Anillos en 10, 50, 150 y 400 m; el de 10 m es la zona "cerca". */}
+      {box > 0 &&
+        RINGS.map((meters) => {
+          const r = meters === 10 ? zone : radarRadius(meters, R);
+          return (
+            <span
+              key={meters}
+              aria-hidden="true"
+              className="absolute rounded-full"
+              style={{
+                left: S2 - r,
+                top: S2 - r,
+                width: 2 * r,
+                height: 2 * r,
+                boxShadow: `inset 0 0 0 1px ${meters === 10 ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.08)"}`,
+                background: meters === 10 ? "rgba(255,255,255,0.03)" : undefined,
+              }}
+            />
+          );
+        })}
+      {/*
+        Haz: hacia dónde mirás (con brújula el radar gira con el teléfono, así que siempre apunta arriba). Aparece solo con
+        el pulso de la onda y se apaga (Mathi, 18/12). Está siempre montado para quedar en fase con la onda; sin brújula
+        no se ve. Con "reducir movimiento" queda fijo.
+      */}
+      {crew && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ opacity: me && heading !== null ? 1 : 0 }}>
+          <span
+            key={`cone-${pulse}`}
+            className="absolute inset-0 rounded-full opacity-0 motion-safe:animate-[finder-cone_1.6s_ease-out_both] motion-reduce:opacity-100"
+            style={{
+              background: "conic-gradient(from -25deg, rgba(212,255,0,0.30) 0deg, rgba(212,255,0,0.10) 50deg, transparent 50deg)",
+              maskImage: "radial-gradient(circle, black 0%, black 28%, transparent 68%)",
+              WebkitMaskImage: "radial-gradient(circle, black 0%, black 28%, transparent 68%)",
+            }}
+          />
+        </span>
       )}
-      {me && located.length === 0 && !sweep && (
-        <p className="absolute inset-x-6 top-[58%] m-0 text-center text-[13px] text-ink-2">Buscando a tu crew…</p>
+      {/* Distancia de los anillos, sobre el eje de abajo (no gira): solo con alguien ubicado y si no tapa a nadie. */}
+      {located &&
+        RINGS.filter((meters) => RING_LABELS[meters]).map((meters) => {
+          const y = meters === 10 ? zone : radarRadius(meters, R);
+          return (
+            <span
+              key={meters}
+              aria-hidden="true"
+              className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[4px] bg-bg px-[3px] text-[11px] font-medium tabular-nums text-ink-3 transition-opacity duration-300"
+              style={{ left: S2, top: S2 + y, opacity: labelFree(y) ? 1 : 0 }}
+            >
+              {RING_LABELS[meters]}
+            </span>
+          );
+        })}
+      <div className="pointer-events-none absolute inset-0" style={WORLD_ROTATION}>
+        {crew && me && box > 0 && (
+          <span aria-hidden="true" className="absolute left-1/2 top-1/2 size-0" style={{ transform: `translateY(${-(S2 - 8)}px)` }}>
+            <span className="absolute left-0 top-0 size-0" style={UPRIGHT}>
+              <span className="absolute left-0 top-0 flex size-[22px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-bg text-[11px] font-extrabold text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]">
+                N
+              </span>
+            </span>
+          </span>
+        )}
+        {halos}
+      </div>
+      {/* Vos */}
+      <span
+        aria-hidden="true"
+        className={cn(
+          "absolute left-1/2 top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full",
+          locating
+            ? "bg-ink-3 shadow-[0_0_0_6px_rgba(255,255,255,0.08)] motion-safe:animate-[finder-breathe_1.4s_ease-in-out_infinite]"
+            : "bg-accent shadow-[0_0_0_6px_rgba(212,255,0,0.18)]",
+        )}
+      />
+      {(!crew || locating) && (
+        <span aria-hidden="true" className="absolute left-1/2 top-[calc(50%+14px)] -translate-x-1/2 text-[12px] font-semibold text-ink-2">
+          Vos
+        </span>
+      )}
+      <div className="pointer-events-none absolute inset-0 [&_button]:pointer-events-auto" style={WORLD_ROTATION}>
+        {worldDots}
+      </div>
+      <div className="pointer-events-none absolute inset-0 [&_button]:pointer-events-auto">{screen.map((p) => dot(p))}</div>
+      {message && (
+        <p className="absolute inset-x-6 top-[calc(50%+44px)] m-0 text-balance text-center text-[14px] leading-snug text-ink-2">{message}</p>
       )}
     </div>
   );
+}
+
+/** Si hay halos (margen del GPS) o distancias exactas en el radar: para la leyenda de abajo. */
+export function radarLegend(entries: FinderEntry[], me: FinderFix | null): { halo: boolean; exact: boolean } {
+  if (!me) return { halo: false, exact: false };
+  return {
+    halo: entries.some((e) => e.reading.mode === "gps" && e.reading.distance !== null && !!e.member.location && !e.distance?.within),
+    exact: entries.some((e) => e.reading.mode === "uwb" && e.reading.distance !== null),
+  };
 }
