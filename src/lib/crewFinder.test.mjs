@@ -566,3 +566,85 @@ test("botones de la ficha: Cómo llegar y Localizar en lima solo cuando alcanzan
   // Sin ubicación.
   assert.equal(run(member({ location: null, sharing: false, live: false }), gps(null)).directions.sub, "No comparte su ubicación");
 });
+
+test("una sesión cuyos tokens ya midieron no se rearma por volver a correrla (por ejemplo, con la cámara)", () => {
+  const base = { startedAt: 20_000, nowMs: 40_000, stallMs: 15_000, gpsMinDistance: null };
+  // Midió antes de volver a correrla, con los mismos tokens: no se rearma.
+  assert.equal(f.shouldResetStalledUwb({ ...base, lastReadingAt: 12_000, pairBornAt: 10_000 }), false);
+  // Los tokens son nuevos (llegó otro del amigo) y nunca midió con ellos: se rearma como antes.
+  assert.equal(f.shouldResetStalledUwb({ ...base, lastReadingAt: 12_000, pairBornAt: 15_000 }), true);
+  // Sin el dato, igual que antes.
+  assert.equal(f.shouldResetStalledUwb({ ...base, lastReadingAt: 12_000 }), true);
+});
+
+test("la cámara que frena una sesión que ya medía se saca sin rearmar todo", () => {
+  const base = { camera: true, startedAt: 20_000, lastReadingAt: 18_000, pairBornAt: 10_000 };
+  assert.equal(f.cameraStalled({ ...base, nowMs: 20_000 + f.UWB_CAMERA_STALL_MS }), true);
+  // Todavía no pasó el tiempo.
+  assert.equal(f.cameraStalled({ ...base, nowMs: 20_000 + f.UWB_CAMERA_STALL_MS - 1 }), false);
+  // Midió con la cámara.
+  assert.equal(f.cameraStalled({ ...base, lastReadingAt: 21_000, nowMs: 40_000 }), false);
+  // Sin cámara, o con tokens que nunca midieron (eso es el rearmado de siempre).
+  assert.equal(f.cameraStalled({ ...base, camera: false, nowMs: 40_000 }), false);
+  assert.equal(f.cameraStalled({ ...base, lastReadingAt: 0, nowMs: 40_000 }), false);
+  assert.equal(f.cameraStalled({ ...base, pairBornAt: 19_000, nowMs: 40_000 }), false);
+});
+
+test("UWB se arma primero con quien buscás, después con quien te busca y antes con quien está cerca, con tope", () => {
+  const m = (userId, extra = {}) => ({ userId, live: true, uwbToken: null, gpsMinDistance: 20, ...extra });
+  const none = new Set();
+  // Arrays del contexto de vm: se copian para comparar.
+  const pick = (input) => [...f.pickUwbPeers(input)];
+  // Sin buscar a nadie: conexión anticipada con los dos más cerca que tienen root abierto.
+  assert.deepEqual(
+    pick({ members: [m("a", { gpsMinDistance: 40 }), m("b", { gpsMinDistance: 5 }), m("c", { gpsMinDistance: 30 })], targetId: null, current: none }),
+    ["b", "c"],
+  );
+  // Lejos, cerrado o con el teléfono bloqueado: no.
+  assert.deepEqual(
+    pick({
+      members: [m("far", { gpsMinDistance: 200 }), m("closed", { live: false }), m("locked", { lockedOnly: true })],
+      targetId: null,
+      current: none,
+    }),
+    [],
+  );
+  // Sin GPS de alguno de los dos: se intenta igual, al final.
+  assert.deepEqual(pick({ members: [m("x", { gpsMinDistance: null }), m("y")], targetId: null, current: none }), ["y", "x"]);
+  // A quien buscás siempre primero, aunque esté bloqueado o lejos.
+  assert.deepEqual(
+    pick({ members: [m("b", { gpsMinDistance: 5 }), m("t", { gpsMinDistance: 150, lockedOnly: true })], targetId: "t", current: none }),
+    ["t", "b"],
+  );
+  // Quien te busca pasa adelante de la conexión anticipada.
+  assert.deepEqual(
+    pick({
+      members: [m("near", { gpsMinDistance: 2 }), m("s", { uwbToken: "T", searchingYou: true, gpsMinDistance: 50 }), m("t")],
+      targetId: "t",
+      current: none,
+    }),
+    ["t", "s"],
+  );
+  // Histéresis: a 70 m no se arma, pero si ya estaba armada se mantiene.
+  assert.deepEqual(pick({ members: [m("e", { gpsMinDistance: 70 })], targetId: null, current: none }), []);
+  assert.deepEqual(pick({ members: [m("e", { gpsMinDistance: 70 })], targetId: null, current: new Set(["e"]) }), ["e"]);
+  // Con tres cerca, las que ya están armadas se quedan aunque el GPS ponga a otro un poco más cerca.
+  assert.deepEqual(
+    pick({ members: [m("a", { gpsMinDistance: 10 }), m("b", { gpsMinDistance: 12 }), m("c", { gpsMinDistance: 11 })], targetId: null, current: new Set(["a", "b"]) }),
+    ["a", "b"],
+  );
+  // El tope es el del iPhone 11.
+  assert.equal(f.UWB_MAX_SESSIONS, 2);
+});
+
+test("el registro de la conexión da los tiempos desde el primer paso", () => {
+  assert.equal(f.formatConnectionLog([]), null);
+  assert.equal(
+    f.formatConnectionLog([
+      { label: "abriste Localizar", at: 1_000 },
+      { label: "tu token", at: 1_120 },
+      { label: "distancia", at: 6_200 },
+    ]),
+    "abriste Localizar → tu token +0,1 s → distancia +5,2 s",
+  );
+});
