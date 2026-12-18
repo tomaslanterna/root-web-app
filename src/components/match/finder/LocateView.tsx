@@ -186,6 +186,7 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
         <LocateParticles
           shape={shape}
           angle={state.angle}
+          liveAngle={state.phase === "direction" ? () => finder.liveArrow(member.userId) : undefined}
           heading={finder.heading}
           mood={mood}
           muted={state.phase === "gpsOnly"}

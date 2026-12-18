@@ -22,6 +22,11 @@ import {
   type FinderReading,
   type UwbDiagnostics,
   type UwbReading,
+  shouldResetStalledUwb,
+  UWB_ARROW_FRESH_MS,
+  distanceMeters,
+  gpsUncertainty,
+  type UwbArrow,
 } from "@/lib/crewFinder";
 import {
   RootFinder,
@@ -76,8 +81,13 @@ const UWB_SUSPENDED_RESET_MS = 6_000;
  * iPhone 15 con iOS 27.2.1, también después de reiniciarlo).
  */
 const UWB_SYSTEM_PAUSE_WAIT_MS = 120_000;
-/** La cámara se suma recién cuando UWB ya dio distancia hace menos que esto: la sesión con cámara falla más. */
-const UWB_RANGED_RECENTLY_MS = 10_000;
+/**
+ * Cuando alguien te manda su token por primera vez (te está buscando), el PUT va cada 1,5 s este rato para mandarle el
+ * tuyo y que conecten antes (antes, del lado del buscado, iba cada 4 s).
+ */
+const FINDER_FAST_INCOMING_MS = 20_000;
+/** La flecha del nativo (20 por segundo) se pasa a React como mucho cada tanto: el dibujo la lee directo (`liveArrow`). */
+const ARROW_STATE_MS = 150;
 /** Cuántos eventos del plugin se guardan por amigo para el diagnóstico. */
 const UWB_HISTORY = 6;
 /** Si el plugin nativo no responde, no trabar el ciclo: se reintenta en el próximo pedido. */
@@ -168,6 +178,11 @@ export interface CrewFinderView {
   capabilities: RootFinderCapabilities | null;
   /** Lectura combinada (UWB o GPS) por amigo. */
   readingFor: (member: CrewFinderMember) => FinderReading;
+  /**
+   * La flecha del nativo hacia ese amigo (grados, positivo a la derecha) si llegó hace menos de UWB_ARROW_FRESH_MS: gira
+   * con el giroscopio 20 veces por segundo. Para leer en cada cuadro del dibujo, sin re-render. null en builds viejos.
+   */
+  liveArrow: (userId: string) => number | null;
   uwbStatus: (userId: string) => "off" | "waiting" | "running" | "denied";
   convergence: (userId: string) => string[] | null;
   /** UWB: "above"/"below" si está en otro nivel (lectura fresca). */
@@ -210,6 +225,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   /** iPhone 14 y posteriores: la dirección hacia otro iPhone necesita la cámara. null hasta consultarlo. */
   const [cameraPermission, setCameraPermission] = useState<CameraPermission | null>(null);
   const [uwb, setUwb] = useState<Record<string, UwbReading>>({});
+  /** Flechas del nativo (giroscopio): el ref tiene la última (para el dibujo), el estado una cada ARROW_STATE_MS. */
+  const arrowsRef = useRef<Map<string, UwbArrow>>(new Map());
+  const [arrows, setArrows] = useState<Record<string, UwbArrow>>({});
+  const arrowStateAtRef = useRef(0);
   const [nativeStates, setNativeStates] = useState<Record<string, string>>({});
   const [convergences, setConvergences] = useState<Record<string, string[] | null>>({});
   const [uwbDenied, setUwbDenied] = useState(false);
@@ -236,6 +255,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const preparingRef = useRef<Set<string>>(new Set());
   const pollRef = useRef<(() => void) | null>(null);
   const fastUntilRef = useRef(0);
+  /** Con quién se está tratando de conectar rápido (PUT cada 1,5 s): a quien buscás y quien te empezó a buscar. */
+  const fastPeersRef = useRef<Set<string>>(new Set());
   const lastUwbAtRef = useRef<Map<string, number>>(new Map());
   /** Cuándo se arrancó (o rearmó) la sesión de cada amigo, para detectar las que corren sin lecturas. */
   const startedAtRef = useRef<Map<string, number>>(new Map());
@@ -422,6 +443,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     const tokens = tokensRef.current;
     const started = startedRef.current;
     const preparing = preparingRef.current;
+    const arrowMap = arrowsRef.current;
     const handles: Promise<{ remove: () => Promise<void> }>[] = [
       RootFinder.addListener("finderUpdate", (e) => {
         const at = Date.now();
@@ -464,9 +486,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
                 ? `reintento ${e.resumeAttempt}`
                 : e.state === "running" && e.cameraAssistance === undefined
                   ? "retomada por iOS"
-                  : e.cameraAssistance
-                    ? `${e.state} + cámara`
-                    : e.state;
+                  : `${e.state}${e.cameraAssistance ? " + cámara" : ""}${e.edm === "trying" || e.edm === "works" ? " + EDM" : e.edm === "paused" ? " sin EDM (prueba)" : ""}`;
         setUwbHistory((prev) => ({
           ...prev,
           [e.peerId]: [...(prev[e.peerId] ?? []), { state: label, at: Date.now() }].slice(-UWB_HISTORY),
@@ -493,12 +513,22 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         // Se reintenta enseguida (sesión y token nuevos), sin esperar al próximo ciclo.
         if (e.state === "invalidated" && e.reason !== "permission") setTimeout(() => pollRef.current?.(), 500);
       }),
+      RootFinder.addListener("finderArrow", (e) => {
+        if (!Number.isFinite(e.angle)) return;
+        const at = Date.now();
+        arrowsRef.current.set(e.peerId, { angle: e.angle, at });
+        if (at - arrowStateAtRef.current >= ARROW_STATE_MS) {
+          arrowStateAtRef.current = at;
+          setArrows(Object.fromEntries(arrowsRef.current));
+        }
+      }),
       RootFinder.addListener("finderConvergence", (e) => {
         setConvergences((prev) => ({ ...prev, [e.peerId]: e.converged ? null : e.reasons }));
       }),
     ];
     return () => {
       for (const handle of handles) void handle.then((h) => h.remove());
+      arrowMap.clear();
       void RootFinder.stopAll().catch(() => undefined);
       tokens.clear();
       started.clear();
@@ -509,6 +539,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const targetIdRef = useRef(targetId);
   useEffect(() => {
     targetIdRef.current = targetId;
+    fastPeersRef.current.clear();
+    if (targetId) fastPeersRef.current.add(targetId);
     fastUntilRef.current = targetId ? Date.now() + FINDER_FAST_WINDOW_MS : 0;
     if (targetId) pollRef.current?.();
   }, [targetId]);
@@ -594,9 +626,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       (cameraPermission === "granted" || cameraPermission === "unknown") &&
       peerId === targetId &&
       !cameraDisabled[peerId] &&
-      // Primero sin cámara: recién cuando UWB ya midió la distancia se suma la cámara para la dirección. Antes se
-      // arrancaba con cámara y en un iPhone 15 la sesión quedaba "suspended" sin ninguna lectura (dic 2026).
-      Date.now() - (lastUwbAtRef.current.get(peerId) ?? 0) < UWB_RANGED_RECENTLY_MS,
+      // Primero sin cámara: recién cuando UWB ya midió la distancia se suma la cámara para la dirección, y queda. Antes
+      // se sacaba si pasaban 10 s sin lecturas y volvía con la próxima: cada cambio reinicia la sesión, así que con
+      // una señal que iba y venía quedaba en un ida y vuelta que tardaba en conectar y perdía la señal (18/12).
+      lastUwbAtRef.current.has(peerId),
     [cameraForDirection, cameraPermission, targetId, cameraDisabled],
   );
 
@@ -621,7 +654,27 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         const since = startedAtRef.current.get(peerId) ?? nowMs;
         const lastReading = lastUwbAtRef.current.get(peerId) ?? 0;
         const suspendedAt = suspendedAtRef.current.get(peerId);
-        const stalled = nowMs - since >= UWB_STALL_MS && nowMs - lastReading >= UWB_STALL_MS;
+        const friendForGps = next.members.find((m) => m.userId === peerId);
+        const me = myFixRef.current;
+        const gpsMinDistance =
+          me && friendForGps?.location
+            ? (() => {
+                const friendFix = {
+                  lat: friendForGps.location.lat,
+                  lng: friendForGps.location.lng,
+                  accuracy: friendForGps.location.accuracy,
+                  at: Date.parse(friendForGps.location.at),
+                };
+                return distanceMeters(me, friendFix) - gpsUncertainty(me, friendFix, nowMs);
+              })()
+            : null;
+        const stalled = shouldResetStalledUwb({
+          startedAt: since,
+          lastReadingAt: lastReading,
+          nowMs,
+          stallMs: UWB_STALL_MS,
+          gpsMinDistance,
+        });
         const systemPaused = (quickSuspendsRef.current.get(peerId) ?? 0) >= 2;
         const stuckSuspended =
           suspendedAt !== undefined && nowMs - suspendedAt >= UWB_SUSPENDED_RESET_MS && !isDocumentHidden() && !systemPaused;
@@ -678,6 +731,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         const camera = wantsCamera(member.userId);
         const key = `${token}|${camera ? 1 : 0}`;
         if (startedRef.current.get(member.userId) === key) continue;
+        // Un token nuevo: te está buscando (o rearmó). Unos segundos de PUT rápidos para que le llegue el tuyo.
+        if (!startedRef.current.get(member.userId)?.startsWith(token)) {
+          fastPeersRef.current.add(member.userId);
+          fastUntilRef.current = Math.max(fastUntilRef.current, Date.now() + FINDER_FAST_INCOMING_MS);
+        }
         try {
           await withTimeout(
             RootFinder.start({ peerId: member.userId, token, cameraAssistance: camera }),
@@ -749,10 +807,17 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       }
     };
     const nextPollDelay = () => {
-      const target = targetIdRef.current;
-      if (!target || Date.now() > fastUntilRef.current || !rootFinderAvailable()) return FINDER_POLL_MS;
-      const lastUwb = lastUwbAtRef.current.get(target) ?? 0;
-      return Date.now() - lastUwb < 3000 ? FINDER_POLL_MS : FINDER_FAST_POLL_MS;
+      const nowMs = Date.now();
+      if (nowMs > fastUntilRef.current || !rootFinderAvailable()) {
+        fastPeersRef.current.clear();
+        if (targetIdRef.current) fastPeersRef.current.add(targetIdRef.current);
+        return FINDER_POLL_MS;
+      }
+      // Rápido mientras alguno de esos todavía no tiene lecturas UWB recientes.
+      for (const peerId of fastPeersRef.current) {
+        if (nowMs - (lastUwbAtRef.current.get(peerId) ?? 0) >= 3000) return FINDER_FAST_POLL_MS;
+      }
+      return FINDER_POLL_MS;
     };
     pollRef.current = () => void tick();
     void tick();
@@ -773,10 +838,22 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       const friend = member.location
         ? { lat: member.location.lat, lng: member.location.lng, accuracy: member.location.accuracy, at: Date.parse(member.location.at) }
         : null;
-      return finderReading({ me: myFix, friend, heading, uwb: uwb[member.userId] ?? null, nowMs: now });
+      return finderReading({
+        me: myFix,
+        friend,
+        heading,
+        uwb: uwb[member.userId] ?? null,
+        arrow: arrows[member.userId] ?? null,
+        nowMs: Math.max(now, arrows[member.userId]?.at ?? 0),
+      });
     },
-    [heading, myFix, now, uwb],
+    [arrows, heading, myFix, now, uwb],
   );
+
+  const liveArrow = useCallback((userId: string): number | null => {
+    const arrow = arrowsRef.current.get(userId);
+    return arrow && Date.now() - arrow.at <= UWB_ARROW_FRESH_MS ? arrow.angle : null;
+  }, []);
 
   // Las vibraciones de la búsqueda (cambiar de lado, adelante, "Acá") las hace la pantalla Localizar (finderGuidance).
 
@@ -830,10 +907,14 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         waitingForIosMs: waitingForIos(member.userId, now) ? now - (suspendedAtRef.current.get(member.userId) ?? now) : undefined,
         appSessions: tokensRef.current.size,
         bluetooth,
+        edm: reading?.edm ?? null,
+        gyroArrow: !!arrows[member.userId] && now - arrows[member.userId].at <= 2000,
+        azimuthSource: reading?.azimuthSource ?? null,
+        azimuthFlipped: !!reading?.azimuthFlipped,
         history: (uwbHistory[member.userId] ?? []).map((h) => `${h.state} hace ${Math.max(0, Math.round((now - h.at) / 1000))} s`),
       };
     },
-    [bluetooth, capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory, systemSuspended, waitingForIos],
+    [arrows, bluetooth, capabilities, cameraDisabled, cameraPermission, convergences, nativeErrors, nativeStates, now, preparedPeers, startedPeers, uwb, uwbDenied, uwbResets, uwbHistory, systemSuspended, waitingForIos],
   );
 
   const ping = useCallback(
@@ -874,6 +955,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       heading,
       capabilities,
       readingFor,
+      liveArrow,
       uwbStatus,
       convergence,
       uwbVertical,
@@ -892,6 +974,6 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       uwbPaused,
       retryLocation,
     }),
-    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
+    [state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, liveArrow, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
   );
 }

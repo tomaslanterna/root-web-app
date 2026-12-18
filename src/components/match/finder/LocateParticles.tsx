@@ -10,6 +10,11 @@ interface LocateParticlesProps {
   shape: 0 | 1 | 2;
   /** Grados (0 = arriba, sentido horario) de la flecha. null: se queda donde estaba. */
   angle: number | null;
+  /**
+   * La flecha del nativo (giroscopio, 20 por segundo), leída en cada cuadro sin re-render. Con valor manda sobre
+   * `angle` y se sigue más pegada (gira con el teléfono al instante); null cae a `angle`.
+   */
+  liveAngle?: () => number | null;
   /** Brújula: en "ranging" la O gira con el teléfono. */
   heading: number | null;
   mood: ParticlesMood;
@@ -146,9 +151,12 @@ export function LocateParticles(props: LocateParticlesProps) {
 
       anim.m = reduce ? p.shape : approach(anim.m, p.shape, dt, 190);
       anim.g = reduce ? p.greenness : approach(anim.g, p.greenness, dt, 120);
-      if (p.angle !== null) {
-        const delta = ((((p.angle - anim.angle) % 360) + 540) % 360) - 180;
-        anim.angle = reduce ? p.angle : anim.angle + delta * (1 - Math.exp(-dt / 180));
+      const live = p.angle !== null && p.liveAngle ? p.liveAngle() : null;
+      const targetAngle = live ?? p.angle;
+      if (targetAngle !== null) {
+        const delta = ((((targetAngle - anim.angle) % 360) + 540) % 360) - 180;
+        // La del giroscopio ya viene filtrada: casi sin retraso, para que gire junto con el teléfono.
+        anim.angle = reduce ? targetAngle : anim.angle + delta * (1 - Math.exp(-dt / (live !== null ? 60 : 180)));
       }
       if (p.mood === "ranging" && p.heading !== null) {
         const target = (-p.heading * Math.PI) / 180;

@@ -4,6 +4,7 @@ import Capacitor
 import CoreLocation
 import AVFoundation
 import CoreBluetooth
+import CoreMotion
 import NearbyInteraction
 import simd
 
@@ -22,7 +23,16 @@ import simd
 /// - Bluetooth: con el Bluetooth apagado iOS suspende toda sesión UWB apenas arranca, sin avisar por qué (iPhone 15 con
 ///   iOS 27.2.1, dic 2026). La página lo consulta para pedir que lo prendan (`checkBluetooth` / `requestBluetooth`).
 ///
-/// Eventos para la página: `finderUpdate`, `finderState`, `finderConvergence`, `finderHeading`, `finderBluetooth`.
+/// - Distancia extendida (EDM, iOS 17+): entre dos iPhone 15 o posteriores se activa sola. Es lo que usa Encontrar con
+///   amigos (unas 3 veces más alcance). Hay reportes de EDM que arranca y nunca da distancia (iOS 26, iPhone con Watch):
+///   si en `edmTrial` no llega ninguna lectura se sigue sin EDM y, si así sí mide, queda apagada para ese amigo.
+/// - Flecha con el giroscopio (dic 2026): la dirección UWB se pasa al plano horizontal con la gravedad (antes se
+///   desviaba con el teléfono inclinado) y se guarda como rumbo fijo en el mundo; entre lecturas la flecha gira con el
+///   giroscopio al instante (`finderArrow`, 20 por segundo), como en Encontrar. Antes era la última lectura tal cual:
+///   al girar el teléfono, o si faltaba una lectura, quedaba apuntando para donde estaba.
+///
+/// Eventos para la página: `finderUpdate`, `finderState`, `finderConvergence`, `finderHeading`, `finderBluetooth`,
+/// `finderArrow`.
 @objc(RootFinderPlugin)
 public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, CLLocationManagerDelegate, CBCentralManagerDelegate {
     public let identifier = "RootFinderPlugin"
@@ -49,8 +59,52 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         var running = false
         /// Veces que se volvió a correr después de que iOS la suspendiera (se vuelve a 0 con una lectura o un token nuevo).
         var resumeAttempts = 0
+        /// Distancia extendida (ver `Edm`).
+        var edm: Edm = .unsupported
+        /// Cuándo se corrió la configuración actual y cuándo llegó la última lectura (epoch, s).
+        var ranAt: TimeInterval = 0
+        var lastReadingAt: TimeInterval = 0
+        /// Rumbo del amigo en el marco del giroscopio (rad, antihorario visto desde arriba), filtrado. No cambia al girar
+        /// el teléfono: la flecha es `yaw - bearing`.
+        var bearing: Double?
+        var bearingAt: TimeInterval = 0
+        /// Una medición que saltó lejos del rumbo: se acepta recién si la siguiente coincide con ella (rebotes).
+        var outlier: Double?
         init(session: NISession) { self.session = session }
     }
+
+    /// Distancia extendida: `trying` (activa, esperando la primera lectura), `works` (ya midió con ella), `paused`
+    /// (`edmTrial` sin lecturas: se prueba sin ella por `edmRetry`), `broken` (sin ella midió y con ella no: queda
+    /// apagada para ese amigo hasta salir de la pantalla), `unsupported` (alguno de los dos no la tiene).
+    private enum Edm: String { case unsupported, trying, works, paused, broken }
+
+    private static let edmTrial: TimeInterval = 10
+    private static let edmRetry: TimeInterval = 25
+    /// Cuánto sigue la flecha (girando con el giroscopio) sin una lectura de dirección nueva.
+    private static let bearingHold: TimeInterval = 3
+    /// Cuánto pesa cada lectura nueva en el rumbo filtrado (las lecturas UWB tiemblan 10–20°).
+    private static let bearingGain = 0.35
+    private static let outlierRad = 70 * Double.pi / 180
+
+    /// Amigos con los que EDM no anduvo en esta visita (también si iOS dijo que hay demasiadas sesiones con EDM).
+    private var edmBroken: Set<String> = []
+
+    // Giroscopio y gravedad para la flecha (sin permisos: Core Motion solo pide permiso para actividad y podómetro).
+    private let motionManager = CMMotionManager()
+    /// "Arriba" en el marco del teléfono (x a la derecha, y hacia arriba de la pantalla, z hacia la persona).
+    private var gravityUp: simd_double3?
+    /// Giro acumulado del teléfono alrededor de la vertical (rad, antihorario visto desde arriba).
+    private var yaw: Double = 0
+    private var lastMotionTimestamp: TimeInterval?
+    private var lastArrowAt: TimeInterval = 0
+
+    /// Apple no documenta el signo de `horizontalAngle` (llega con la cámara, iPhone 14+). Se confirma con el giroscopio:
+    /// al girar el teléfono a la izquierda el amigo tiene que quedar más a la derecha. Si las lecturas giran al revés, se
+    /// invierte (y se recuerda en el teléfono).
+    private var signAnchor: [String: (value: Double, yaw: Double, at: TimeInterval)] = [:]
+    private var signVotes: [String: Int] = [:]
+    private var signFlip: [String: Bool] = [:]
+    private static let signFlipKey = "root.finder.signFlip."
 
     private var peers: [String: Peer] = [:]
     private lazy var headingManager: CLLocationManager = {
@@ -239,6 +293,62 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     private func discard(_ peerId: String) {
         guard let peer = peers.removeValue(forKey: peerId) else { return }
         peer.session.invalidate()
+        stopMotionIfIdle()
+    }
+
+    /// Los dos iPhone tienen distancia extendida (iPhone 15 o posteriores, iOS 17+).
+    private func edmCapable(_ token: NIDiscoveryToken) -> Bool {
+        if #available(iOS 17.0, *) {
+            return NISession.deviceCapabilities.supportsExtendedDistanceMeasurement
+                && token.deviceCapabilities.supportsExtendedDistanceMeasurement
+        }
+        return false
+    }
+
+    /// La configuración de la sesión según cámara y distancia extendida, con el token del otro iPhone.
+    private func configuration(for peer: Peer) -> NINearbyPeerConfiguration? {
+        guard let remote = peer.remoteToken, let data = Data(base64Encoded: remote),
+              let token = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: data) else { return nil }
+        let config = NINearbyPeerConfiguration(peerToken: token)
+        if #available(iOS 16.0, *) { config.isCameraAssistanceEnabled = peer.cameraAssistance }
+        if #available(iOS 17.0, *) {
+            config.isExtendedDistanceMeasurementEnabled = peer.edm == .trying || peer.edm == .works
+        }
+        return config
+    }
+
+    /// Corre (o vuelve a correr con otra configuración) la sesión de peerId. Re-correr la misma sesión no cambia el token.
+    private func runSession(_ peerId: String, _ peer: Peer) {
+        guard let config = configuration(for: peer) else { return }
+        peer.running = true
+        peer.ranAt = Date().timeIntervalSince1970
+        peer.session.run(config)
+        startMotion()
+        if peer.edm == .trying || peer.edm == .paused { scheduleEdmCheck(peerId, peer) }
+    }
+
+    /// Sin ninguna lectura con EDM en `edmTrial`: se prueba sin EDM. Sin lecturas tampoco en `edmRetry`, quizás estaban
+    /// lejos: EDM otra vez. Una lectura en cualquiera de los dos corta la prueba (ver `session(_:didUpdate:)`).
+    private func scheduleEdmCheck(_ peerId: String, _ peer: Peer) {
+        let ranAt = peer.ranAt
+        let state = peer.edm
+        let wait = state == .trying ? Self.edmTrial : Self.edmRetry
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, let current = self.peers[peerId], current === peer, current.running,
+                  current.ranAt == ranAt, current.edm == state, current.lastReadingAt < ranAt else { return }
+            current.edm = state == .trying ? .paused : .trying
+            self.runSession(peerId, current)
+            self.notifyRunning(peerId, current)
+        }
+    }
+
+    private func notifyRunning(_ peerId: String, _ peer: Peer) {
+        notifyListeners("finderState", data: [
+            "peerId": peerId,
+            "state": "running",
+            "cameraAssistance": peer.cameraAssistance,
+            "edm": peer.edm.rawValue,
+        ])
     }
 
     /// Corre la sesión de peerId con el token que generó el otro iPhone. Si ya corre con ese token no hace nada.
@@ -262,7 +372,6 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
                 call.reject("Token inválido", "TOKEN")
                 return
             }
-            let config = NINearbyPeerConfiguration(peerToken: token)
             var camera = false
             // Sin permiso de cámara, ARKit no arranca y la sesión entera falla (NIERROR_SESSION_FAILED): sin cámara al
             // menos queda la distancia exacta. El permiso lo pide antes la página (requestCameraPermission).
@@ -271,21 +380,20 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
                 // Una sola sesión con cámara a la vez (ARKit corre una sola sesión): se la saca a las demás.
                 for (otherId, other) in self.peers where otherId != peerId && other.cameraAssistance {
                     other.cameraAssistance = false
-                    if let remote = other.remoteToken, let otherData = Data(base64Encoded: remote),
-                       let otherToken = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: otherData) {
-                        other.session.run(NINearbyPeerConfiguration(peerToken: otherToken))
-                    }
+                    if other.remoteToken != nil { self.runSession(otherId, other) }
                 }
-                config.isCameraAssistanceEnabled = true
                 camera = true
+            }
+            // Token nuevo del otro: se vuelve a probar la distancia extendida (salvo que ya haya fallado en esta visita).
+            if peer.remoteToken != tokenString {
+                peer.edm = !self.edmCapable(token) ? .unsupported : self.edmBroken.contains(peerId) ? .broken : .trying
             }
             peer.remoteToken = tokenString
             peer.cameraAssistance = camera
-            peer.running = true
             peer.resumeAttempts = 0
-            peer.session.run(config)
-            self.notifyListeners("finderState", data: ["peerId": peerId, "state": "running", "cameraAssistance": camera])
-            call.resolve(["running": true, "cameraAssistance": camera])
+            self.runSession(peerId, peer)
+            self.notifyRunning(peerId, peer)
+            call.resolve(["running": true, "cameraAssistance": camera, "edm": peer.edm.rawValue])
         }
     }
 
@@ -303,6 +411,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     @objc func stopAll(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             for id in Array(self.peers.keys) { self.discard(id) }
+            self.edmBroken.removeAll()
             self.headingManager.stopUpdatingHeading()
             self.bluetoothManager?.delegate = nil
             self.bluetoothManager = nil
@@ -313,21 +422,31 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     // MARK: - NISessionDelegate
 
     public func session(_ session: NISession, didUpdate nearbyObjects: [NINearbyObject]) {
-        guard let peerId = peerId(for: session), let object = nearbyObjects.first else { return }
-        peers[peerId]?.resumeAttempts = 0
-        var data: [String: Any] = ["peerId": peerId, "at": Date().timeIntervalSince1970 * 1000]
+        guard let peerId = peerId(for: session), let peer = peers[peerId], let object = nearbyObjects.first else { return }
+        let now = Date().timeIntervalSince1970
+        peer.resumeAttempts = 0
+        peer.lastReadingAt = now
+        switch peer.edm {
+        case .trying: peer.edm = .works
+        case .paused:
+            // Con EDM no midió nunca y sin EDM sí: queda apagada para este amigo en esta visita.
+            peer.edm = .broken
+            edmBroken.insert(peerId)
+        default: break
+        }
+        var data: [String: Any] = ["peerId": peerId, "at": now * 1000, "edm": peer.edm.rawValue]
         if let distance = object.distance { data["distance"] = Double(distance) }
+        var measured: (value: Double, source: String)?
         if let direction = object.direction {
-            // Marco del teléfono: x a la derecha, y hacia arriba de la pantalla, -z hacia atrás del teléfono.
-            // "Adelante" es -z con el teléfono parado y +y con el teléfono acostado; y - z sirve para los dos.
-            data["azimuth"] = Double(atan2(direction.x, direction.y - direction.z))
-            data["elevation"] = Double(asin(max(-1, min(1, direction.y))))
             data["direction"] = [Double(direction.x), Double(direction.y), Double(direction.z)]
+            data["elevation"] = elevation(direction)
+            if let azimuth = horizontalAzimuth(direction) { measured = (azimuth, "direction") }
         }
         if #available(iOS 16.0, *) {
-            // Con la cámara, a veces llega solo el ángulo horizontal (sin el vector 3D).
-            if object.direction == nil, let angle = object.horizontalAngle, !angle.isNaN {
+            // Con la cámara (iPhone 14+) muchas veces llega solo el ángulo horizontal, sin el vector 3D.
+            if let angle = object.horizontalAngle, !angle.isNaN {
                 data["horizontalAngle"] = Double(angle)
+                if measured == nil { measured = (Double(angle), "horizontalAngle") }
             }
             switch object.verticalDirectionEstimate {
             case .same: data["vertical"] = "same"
@@ -337,20 +456,151 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             default: data["vertical"] = "unknown"
             }
         }
+        if let measured {
+            let azimuth = calibrated(measured.value, source: measured.source, at: now)
+            data["azimuth"] = azimuth
+            data["azimuthSource"] = measured.source
+            if signFlip[measured.source] == true { data["azimuthFlipped"] = true }
+            updateBearing(peer, azimuth: azimuth, at: now)
+        }
         notifyListeners("finderUpdate", data: data)
+    }
+
+    // MARK: - Flecha (gravedad + giroscopio)
+
+    private func wrapAngle(_ angle: Double) -> Double { atan2(sin(angle), cos(angle)) }
+
+    /// Ángulo hacia el amigo en el plano horizontal (rad, 0 = hacia donde apunta el teléfono, positivo a la derecha).
+    /// "Adelante" es hacia donde apunta la parte de arriba del teléfono acostado o la parte de atrás del teléfono
+    /// parado: la proyección horizontal de (y − z). Antes era `atan2(x, y − z)` en el marco del teléfono, que con el
+    /// teléfono inclinado (como se lo lleva al caminar) achicaba los ángulos y no tenía en cuenta la diferencia de
+    /// altura. nil si el amigo está casi justo arriba o abajo (no hay rumbo).
+    private func horizontalAzimuth(_ direction: simd_float3) -> Double? {
+        let v = simd_double3(Double(direction.x), Double(direction.y), Double(direction.z))
+        guard let up = gravityUp else { return atan2(v.x, v.y - v.z) }
+        var forward = simd_double3(0, 1, -1)
+        forward -= simd_dot(forward, up) * up
+        let right = simd_cross(forward, up)
+        let flat = v - simd_dot(v, up) * up
+        guard simd_length(forward) > 0.2, simd_length(flat) > 0.2 else { return nil }
+        return atan2(simd_dot(flat, right), simd_dot(flat, forward))
+    }
+
+    /// Cuánto más arriba (positivo) o abajo está el amigo, en rad, respecto del horizonte (o de la pantalla sin gravedad).
+    private func elevation(_ direction: simd_float3) -> Double {
+        let v = simd_normalize(simd_double3(Double(direction.x), Double(direction.y), Double(direction.z)))
+        let up = gravityUp ?? simd_double3(0, 1, 0)
+        return asin(max(-1, min(1, simd_dot(v, up))))
+    }
+
+    /// Ver `signFlip`: compara cuánto giró el teléfono (giroscopio) con cuánto cambió el ángulo medido, en pares de
+    /// lecturas separadas 0,4 a 1,5 s con un giro de más de 17°. Hacen falta 4 votos netos en contra para invertirlo.
+    private func calibrated(_ raw: Double, source: String, at now: TimeInterval) -> Double {
+        if signFlip[source] == nil { signFlip[source] = UserDefaults.standard.bool(forKey: Self.signFlipKey + source) }
+        let value = signFlip[source] == true ? -raw : raw
+        guard gravityUp != nil else { return value }
+        if let anchor = signAnchor[source], now - anchor.at <= 1.5 {
+            guard now - anchor.at >= 0.4 else { return value }
+            let turned = wrapAngle(yaw - anchor.yaw)
+            let moved = wrapAngle(value - anchor.value)
+            if abs(turned) > 0.3, abs(moved) > 0.15 {
+                let votes = max(-5, min(5, (signVotes[source] ?? 0) + (turned * moved > 0 ? 1 : -1)))
+                if votes <= -4 {
+                    let flipped = !(signFlip[source] ?? false)
+                    signFlip[source] = flipped
+                    UserDefaults.standard.set(flipped, forKey: Self.signFlipKey + source)
+                    signVotes[source] = 0
+                    signAnchor[source] = nil
+                    return -value
+                }
+                signVotes[source] = votes
+            }
+        }
+        signAnchor[source] = (value, yaw, now)
+        return value
+    }
+
+    /// Pasa la lectura a un rumbo fijo en el mundo (no cambia al girar el teléfono) y lo filtra: los rebotes sueltos no
+    /// mueven la flecha y el temblor de 10–20° de cada lectura se promedia.
+    private func updateBearing(_ peer: Peer, azimuth: Double, at now: TimeInterval) {
+        let measured = wrapAngle(yaw - azimuth)
+        guard let current = peer.bearing, now - peer.bearingAt <= Self.bearingHold else {
+            peer.bearing = measured
+            peer.bearingAt = now
+            peer.outlier = nil
+            return
+        }
+        let diff = wrapAngle(measured - current)
+        if abs(diff) > Self.outlierRad {
+            if let pending = peer.outlier, abs(wrapAngle(measured - pending)) < Self.outlierRad / 2 {
+                peer.bearing = measured
+                peer.bearingAt = now
+                peer.outlier = nil
+            } else {
+                peer.outlier = measured
+            }
+            return
+        }
+        peer.outlier = nil
+        peer.bearing = wrapAngle(current + diff * Self.bearingGain)
+        peer.bearingAt = now
+    }
+
+    private func startMotion() {
+        guard motionManager.isDeviceMotionAvailable, !motionManager.isDeviceMotionActive else { return }
+        lastMotionTimestamp = nil
+        motionManager.deviceMotionUpdateInterval = 1.0 / 30.0
+        motionManager.startDeviceMotionUpdates(to: OperationQueue.main) { [weak self] motion, _ in
+            guard let self, let motion else { return }
+            self.handleMotion(motion)
+        }
+    }
+
+    private func stopMotionIfIdle() {
+        guard peers.isEmpty, motionManager.isDeviceMotionActive else { return }
+        motionManager.stopDeviceMotionUpdates()
+        gravityUp = nil
+        lastMotionTimestamp = nil
+    }
+
+    /// Gravedad para el plano horizontal y giro alrededor de la vertical (giroscopio): no depende de la brújula, que
+    /// adentro y cerca de metales se va.
+    private func handleMotion(_ motion: CMDeviceMotion) {
+        let g = simd_double3(motion.gravity.x, motion.gravity.y, motion.gravity.z)
+        let length = simd_length(g)
+        guard length > 0.1 else { return }
+        let up = -g / length
+        if let last = lastMotionTimestamp {
+            let dt = min(max(motion.timestamp - last, 0), 0.1)
+            let rate = simd_double3(motion.rotationRate.x, motion.rotationRate.y, motion.rotationRate.z)
+            yaw = wrapAngle(yaw + simd_dot(rate, up) * dt)
+        }
+        lastMotionTimestamp = motion.timestamp
+        gravityUp = up
+        emitArrows(now: Date().timeIntervalSince1970)
+    }
+
+    /// La flecha de cada amigo con dirección reciente, 20 veces por segundo: `yaw - bearing` (grados, 0 = adelante,
+    /// positivo a la derecha). `age`: ms desde la última lectura con dirección.
+    private func emitArrows(now: TimeInterval) {
+        guard now - lastArrowAt >= 0.05 else { return }
+        lastArrowAt = now
+        for (peerId, peer) in peers {
+            guard let bearing = peer.bearing, now - peer.bearingAt <= Self.bearingHold else { continue }
+            notifyListeners("finderArrow", data: [
+                "peerId": peerId,
+                "angle": wrapAngle(yaw - bearing) * 180 / Double.pi,
+                "age": (now - peer.bearingAt) * 1000,
+            ])
+        }
     }
 
     public func session(_ session: NISession, didRemove nearbyObjects: [NINearbyObject], reason: NINearbyObject.RemovalReason) {
         guard let peerId = peerId(for: session), let peer = peers[peerId] else { return }
         switch reason {
         case .timeout:
-            // Se alejó o algo tapa la señal: se vuelve a correr y sigue intentando.
-            if let remote = peer.remoteToken, let data = Data(base64Encoded: remote),
-               let token = try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: data) {
-                let config = NINearbyPeerConfiguration(peerToken: token)
-                if #available(iOS 16.0, *) { config.isCameraAssistanceEnabled = peer.cameraAssistance }
-                session.run(config)
-            }
+            // Se alejó o algo tapa la señal: se vuelve a correr (misma cámara y distancia extendida) y sigue intentando.
+            runSession(peerId, peer)
             notifyListeners("finderState", data: ["peerId": peerId, "state": "timeout"])
         case .peerEnded:
             // El otro cerró la pantalla: su token ya no sirve. La página espera uno nuevo del backend.
@@ -429,6 +679,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     public func session(_ session: NISession, didInvalidateWith error: Error) {
         guard let peerId = peerId(for: session) else { return }
         peers.removeValue(forKey: peerId)
+        stopMotionIfIdle()
         let nsError = error as NSError
         // iOS a veces devuelve la clave sin traducir: se suma el código para el diagnóstico.
         var data: [String: Any] = [
@@ -437,7 +688,11 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             "message": "\(error.localizedDescription) (\(nsError.code))",
             "code": nsError.code,
         ]
-        if let niError = error as? NIError {
+        if #available(iOS 17.0, *), (error as? NIError)?.code == .activeExtendedDistanceSessionsLimitExceeded {
+            // Demasiadas sesiones con distancia extendida en el teléfono: la próxima sesión con este amigo va sin ella.
+            edmBroken.insert(peerId)
+            data["reason"] = "edmLimit"
+        } else if let niError = error as? NIError {
             switch niError.code {
             case .userDidNotAllow: data["reason"] = "permission"
             case .resourceUsageTimeout: data["reason"] = "timeout"

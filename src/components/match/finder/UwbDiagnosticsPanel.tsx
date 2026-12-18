@@ -34,6 +34,23 @@ export function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: 
     // Sin fallas la cámara no arranca con la sesión: se suma recién cuando UWB ya midió la distancia ("+ cámara" en Eventos).
     rows.push(["Cámara", `${d.cameraDisabled ? "desactivada (falló)" : "se suma con la distancia"} · ${permission}`]);
   }
+  if (d.edm) {
+    const edm = {
+      unsupported: "no (alguno de los dos no la tiene)",
+      trying: "activa, esperando la primera lectura",
+      works: "activa",
+      paused: "probando sin ella (no midió en 10 s)",
+      broken: "apagada (con ella no medía)",
+    }[d.edm];
+    rows.push(["Distancia extendida", edm]);
+  }
+  if (d.hasDirection || d.gyroArrow) {
+    const source = d.azimuthSource === "horizontalAngle" ? "ángulo horizontal (cámara)" : d.azimuthSource === "direction" ? "vector 3D" : "?";
+    rows.push([
+      "Flecha",
+      `${d.gyroArrow ? "con giroscopio" : "última lectura (build sin giroscopio)"} · ${source}${d.azimuthFlipped ? " · signo invertido" : ""}`,
+    ]);
+  }
   if (typeof d.appSessions === "number") rows.push(["Sesiones UWB de root", `${d.appSessions} en este teléfono`]);
   if (d.history?.length) rows.push(["Eventos", d.history.join(" → ")]);
   if (d.waitingForIosMs !== undefined) {

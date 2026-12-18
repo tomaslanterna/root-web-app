@@ -58,9 +58,26 @@ export interface UwbReading {
   /** Radianes; solo cuando no hay vector 3D (con cámara). Mismo sentido que azimuth. */
   horizontalAngle?: number;
   vertical?: "same" | "above" | "below" | "aboveOrBelow" | "unknown";
+  /** De dónde salió `azimuth` (builds desde dic 2026): el vector 3D o el ángulo horizontal de la cámara. */
+  azimuthSource?: "direction" | "horizontalAngle";
+  /** El nativo invirtió el signo del ángulo porque giraba al revés que el teléfono (giroscopio). */
+  azimuthFlipped?: boolean;
+  /** Distancia extendida (ver `FinderEdm` en rootFinder.ts). */
+  edm?: "unsupported" | "trying" | "works" | "paused" | "broken";
   /** Epoch ms de la lectura. */
   at: number;
 }
+
+/** La flecha que manda el nativo (`finderArrow`), con la hora en que llegó. */
+export interface UwbArrow {
+  /** Grados, 0 = adelante, positivo a la derecha. */
+  angle: number;
+  /** Epoch ms. */
+  at: number;
+}
+
+/** El nativo la manda 20 veces por segundo: más vieja que esto, la app quedó en pausa o se perdió la dirección. */
+export const UWB_ARROW_FRESH_MS = 600;
 
 const EARTH_RADIUS_M = 6_371_000;
 const toRad = (deg: number) => (deg * Math.PI) / 180;
@@ -185,15 +202,23 @@ export function finderReading(input: {
   friend: FinderFix | null;
   heading: number | null;
   uwb: UwbReading | null;
+  /** La flecha del nativo (giroscopio): manda sobre el ángulo de la última lectura, que no gira con el teléfono. */
+  arrow?: UwbArrow | null;
   nowMs: number;
 }): FinderReading {
-  const { me, friend, heading, uwb, nowMs } = input;
+  const { me, friend, heading, uwb, arrow, nowMs } = input;
   if (uwb && typeof uwb.distance === "number" && Number.isFinite(uwb.distance) && nowMs - uwb.at <= UWB_FRESH_MS) {
     const radians = typeof uwb.azimuth === "number" ? uwb.azimuth : typeof uwb.horizontalAngle === "number" ? uwb.horizontalAngle : null;
+    const live = arrow && Number.isFinite(arrow.angle) && nowMs - arrow.at <= UWB_ARROW_FRESH_MS ? arrow.angle : null;
     return {
       mode: "uwb",
       distance: uwb.distance,
-      angle: radians === null || !Number.isFinite(radians) ? null : angleDelta(0, toDeg(radians)),
+      angle:
+        live !== null
+          ? angleDelta(0, live)
+          : radians === null || !Number.isFinite(radians)
+            ? null
+            : angleDelta(0, toDeg(radians)),
       uncertainty: 0.1,
     };
   }
@@ -338,6 +363,37 @@ export interface UwbDiagnostics {
    * suspende la sesión UWB apenas arranca, sin decir por qué: era la causa en el iPhone 15 (17/12).
    */
   bluetooth?: "on" | "off" | "prompt" | "denied" | "unknown" | null;
+  /** Distancia extendida con este amigo (builds desde dic 2026; null si el build no la informa). */
+  edm?: "unsupported" | "trying" | "works" | "paused" | "broken" | null;
+  /** La flecha llega del nativo con el giroscopio (builds desde dic 2026) o es la última lectura tal cual. */
+  gyroArrow?: boolean;
+  /** De dónde sale el ángulo y si el nativo lo tuvo que invertir. */
+  azimuthSource?: "direction" | "horizontalAngle" | null;
+  azimuthFlipped?: boolean;
+}
+
+/**
+ * Si una sesión UWB que corre sin lecturas se rearma (sesión y token nuevos, el otro también tiene que rearmarla).
+ * Solo si no dio ninguna lectura desde que arrancó (iOS no avisa si los tokens no coinciden): una que ya midió y perdió
+ * la señal (se alejaron, gente en el medio) sigue corriendo e iOS la retoma sola. Antes se rearmaba a los 15 s de
+ * cualquier corte, con token nuevo (segundos sin señal) y sin la cámara para siempre (sin flecha en iPhone 14+).
+ * Tampoco si el GPS dice que están lejos para UWB: rearmarla no la acerca.
+ */
+export function shouldResetStalledUwb(input: {
+  startedAt: number;
+  lastReadingAt: number;
+  nowMs: number;
+  stallMs: number;
+  /** Distancia por GPS menos su error (m), si se sabe. */
+  gpsMinDistance: number | null;
+  rangeM?: number;
+}): boolean {
+  const { startedAt, lastReadingAt, nowMs, stallMs, gpsMinDistance, rangeM = 30 } = input;
+  if (nowMs - startedAt < stallMs) return false;
+  // 0: nunca midió.
+  if (lastReadingAt > 0 && lastReadingAt >= startedAt) return false;
+  if (gpsMinDistance !== null && gpsMinDistance > rangeM) return false;
+  return true;
 }
 
 /**
