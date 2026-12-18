@@ -278,7 +278,7 @@ export function EventSubmissionForm() {
     <div className="min-h-[100dvh] bg-bg text-ink pb-[calc(7.5rem+var(--root-safe-bottom))] lg:pb-16">
       <SwipeBack onBack={goBack} />
       {/* Mobile: solo el botón de volver, sin título (no entraba y se cortaba). */}
-      <header className="sticky top-0 z-30 bg-bg/95 backdrop-blur-md px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-2.5 flex items-center lg:hidden">
+      <header className="sticky top-0 z-30 bg-bg px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-2.5 flex items-center lg:hidden">
         <button
           type="button"
           onClick={goBack}

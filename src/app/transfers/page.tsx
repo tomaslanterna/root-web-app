@@ -155,7 +155,7 @@ export default function TransfersPage() {
       />
 
       <div className="w-full max-w-2xl mx-auto px-4">
-        <header className="sticky top-0 z-30 -mx-4 px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg/95 backdrop-blur-md flex items-center gap-3">
+        <header className="sticky top-0 z-30 -mx-4 px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg flex items-center gap-3">
           <SwipeBack onBack={goBack} />
           <button
             type="button"

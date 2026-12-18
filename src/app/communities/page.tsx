@@ -81,7 +81,7 @@ export default function CommunitiesPage() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
-      <header className="sticky top-0 z-30 border-b border-line bg-bg/92 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 pb-4 pt-[calc(0.75rem+var(--root-safe-top))] md:px-8 md:pt-6">
           <div className="min-w-0">
             <h1 className="m-0 font-display header-title-fit">Comunidades</h1>

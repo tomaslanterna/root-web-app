@@ -109,7 +109,7 @@ function CreatePostContent() {
   return (
     <div className="min-h-[100dvh] bg-[#0B0D10] text-white flex flex-col pb-20">
       {/* HEADER */}
-      <header className="sticky top-0 z-40 bg-[#0B0D10]/90 backdrop-blur-md px-4 pb-3 pt-safe-header flex items-center justify-between border-b border-white/5">
+      <header className="sticky top-0 z-40 bg-[#0B0D10] px-4 pb-3 pt-safe-header flex items-center justify-between border-b border-white/5">
         <SwipeBack onBack={goBack} />
         <button 
           type="button"

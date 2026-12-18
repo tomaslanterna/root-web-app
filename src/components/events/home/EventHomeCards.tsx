@@ -171,7 +171,7 @@ function VoyCircle({ event, onToggleGoing }: { event: Event; onToggleGoing: (eve
 }
 
 /** Vista Afiches: afiche 169×212 con Voy arriba a la derecha y amigos abajo a la izquierda; nombre y "hora · lugar". */
-export function EventPosterCard({ event, onToggleGoing, onOpenMenu, priority, hidden }: CardProps) {
+function EventPosterCardBase({ event, onToggleGoing, onOpenMenu, priority, hidden }: CardProps) {
   const { ref, handlers } = useCardPress(event, onOpenMenu);
   const { time, place } = eventMeta(event);
   const meta = [time, place].filter(Boolean).join(" · ");
@@ -287,7 +287,7 @@ export function VoyPill({ event, onToggleGoing }: { event: Event; onToggleGoing:
 }
 
 /** Vista Agenda: fila de 76px con el afiche desenfocado de fondo. */
-export function EventAgendaRow({ event, onToggleGoing, onOpenMenu, priority, hidden }: CardProps) {
+function EventAgendaRowBase({ event, onToggleGoing, onOpenMenu, priority, hidden }: CardProps) {
   const { ref, handlers } = useCardPress(event, onOpenMenu);
   const src = posterSrc(event);
   const { time, place } = eventMeta(event);
@@ -311,3 +311,7 @@ export function EventAgendaRow({ event, onToggleGoing, onOpenMenu, priority, hid
     </div>
   );
 }
+
+/** En React.memo: al tocar "Voy" o abrir el menú de una tarjeta, las demás no se vuelven a dibujar. */
+export const EventPosterCard = React.memo(EventPosterCardBase);
+export const EventAgendaRow = React.memo(EventAgendaRowBase);

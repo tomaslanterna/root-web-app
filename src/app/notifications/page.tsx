@@ -57,7 +57,7 @@ export default function NotificationsPage() {
 
   return (
     <main className="min-h-screen bg-bg pb-24 text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-bg/95 px-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))] backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg px-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
         <div className="mx-auto flex w-full max-w-2xl items-center gap-2">
           <button type="button" onClick={() => router.back()} aria-label="Volver" className="flex size-11 items-center justify-center rounded-full border border-line bg-surface">
             <ChevronLeft className="size-5" aria-hidden="true" />

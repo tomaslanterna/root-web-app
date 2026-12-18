@@ -176,7 +176,7 @@ export function DetailHeader({
     <header
       className={cn(
         position === "sticky"
-          ? "sticky top-0 inset-x-0 z-40 mx-auto w-full max-w-md bg-[#0B0D10]/95 backdrop-blur-xl px-4 pb-3 pt-safe-header flex items-center gap-3 pointer-events-none md:max-w-[1360px]"
+          ? "sticky top-0 inset-x-0 z-40 mx-auto w-full max-w-md bg-[#0B0D10] px-4 pb-3 pt-safe-header flex items-center gap-3 pointer-events-none md:max-w-[1360px]"
           : "fixed top-0 inset-x-0 z-50 mx-auto w-full max-w-md bg-gradient-to-b from-black/85 via-black/45 to-transparent px-4 pb-3 pt-safe-header flex items-center gap-3 pointer-events-none md:max-w-[1360px]",
         className
       )}

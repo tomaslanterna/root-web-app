@@ -84,7 +84,7 @@ export default function SearchPage() {
   return (
     <div className="flex flex-col min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
       {/* Header fijo superior con buscador y pestañas */}
-      <header className="sticky top-0 z-30 w-full bg-bg/95 backdrop-blur-md border-b border-line">
+      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line">
         <div className="w-full max-w-4xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-1.5 md:pt-6">
           {/* Fila 1: Botón volver + Input de búsqueda */}
           <div className="flex items-center gap-2.5">

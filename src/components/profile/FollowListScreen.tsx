@@ -65,7 +65,7 @@ export function FollowListScreen({ username, initialKind }: FollowListScreenProp
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
-      <header className="sticky top-0 z-30 w-full bg-bg/95 backdrop-blur-md border-b border-line">
+      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line">
         <div className="w-full max-w-3xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] md:pt-6 flex items-center gap-3">
           <SwipeBack onBack={goBack} />
           <button

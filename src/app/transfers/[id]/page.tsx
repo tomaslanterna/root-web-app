@@ -132,7 +132,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
   return (
     <div className="flex flex-col h-[100dvh] bg-[#0B0D10] text-white">
       {/* Header */}
-      <header className="shrink-0 sticky top-0 z-40 bg-[#0B0D10]/95 backdrop-blur-xl border-b border-white/10 pt-safe-header pb-3">
+      <header className="shrink-0 sticky top-0 z-40 bg-[#0B0D10] border-b border-white/10 pt-safe-header pb-3">
         <div className="px-4 py-3 flex items-center justify-between">
           <SwipeBack />
           <button onClick={() => router.back()} className="p-2 -ml-2 rounded-full hover:bg-white/10 active:scale-95 transition-all">

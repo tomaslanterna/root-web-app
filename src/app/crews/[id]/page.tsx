@@ -504,7 +504,7 @@ export default function CrewDetailPage() {
     <div className={cn("min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16", temp && !isMember && "pb-[calc(7rem+var(--root-safe-bottom))]")}>
       <div className={cn("w-full max-w-2xl mx-auto", temp ? "px-4" : "px-5", temp && "lg:max-w-none lg:px-0 lg:grid lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-x-8 lg:items-start")}>
         {/* Header fijo: volver y chat quedan a mano mientras se scrollea el ranking. */}
-        <header className={cn("sticky top-0 z-30 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg/95 backdrop-blur-md flex items-center justify-between", temp ? "-mx-4 px-4" : "-mx-5 px-5", temp && "lg:static lg:mx-0 lg:px-0 lg:pt-2 lg:pb-6 lg:bg-transparent lg:backdrop-blur-none lg:col-span-2")}>
+        <header className={cn("sticky top-0 z-30 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg flex items-center justify-between", temp ? "-mx-4 px-4" : "-mx-5 px-5", temp && "lg:static lg:mx-0 lg:px-0 lg:pt-2 lg:pb-6 lg:bg-transparent lg:col-span-2")}>
           <SwipeBack onBack={goBack} />
           <button
             type="button"
