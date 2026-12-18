@@ -359,16 +359,17 @@ function CrewView({ finder, entries, crewId, permissions, selectedId, onSelect, 
   const legend = radarLegend(entries, me);
   const noCompass = !!me && finder.heading === null;
 
-  const message = denied
+  // Estado del radar en una barra abajo, arriba de la lista (Mathi, 18/12: antes iba en el medio del radar).
+  const status: { text: string; busy: boolean } | null = denied
     ? null
     : !me
-      ? "Buscando tu ubicación… Bajo techo puede tardar un poco."
+      ? { text: "Buscando tu ubicación… Bajo techo puede tardar un poco.", busy: true }
       : empty
-        ? "Solo estás vos"
+        ? { text: "Solo estás vos", busy: false }
         : sharingCount === 0
-          ? "Nadie más está compartiendo ahora"
+          ? { text: "Nadie más está compartiendo ahora", busy: false }
           : !anyLocated
-            ? "Buscando a tu crew…"
+            ? { text: "Buscando a tu crew…", busy: true }
             : null;
   const hint = denied
     ? "Igual podés avisarles que los estás buscando."
@@ -414,9 +415,7 @@ function CrewView({ finder, entries, crewId, permissions, selectedId, onSelect, 
             now={finder.now}
             onSelect={onSelect}
             selectedId={selectedId}
-            message={message}
             dimmed={denied}
-            pulseKey={finder.lastSyncAt}
             className={searching.length > 0 ? "max-w-[min(270px,30dvh)]" : "max-w-[min(360px,43dvh)]"}
           />
           {denied && <LocationDeniedCard finder={finder} permissions={permissions} />}
@@ -449,6 +448,7 @@ function CrewView({ finder, entries, crewId, permissions, selectedId, onSelect, 
             )}
           </ul>
         )}
+        {status && <RadarStatusBar text={status.text} busy={status.busy} />}
       </div>
 
       {empty ? (
@@ -528,6 +528,28 @@ function LocationDeniedCard({ finder, permissions }: { finder: CrewFinderView; p
       </Button>
       <span className="text-[12px] text-ink-3">Solo «Mientras se usa la app». Nunca en segundo plano.</span>
     </div>
+  );
+}
+
+/**
+ * Barra de estado del radar, abajo del radar y arriba de la lista: buscando tu ubicación, nadie más comparte, etc. El
+ * punto lima late mientras se busca; gris cuando es un estado quieto.
+ */
+function RadarStatusBar({ text, busy }: { text: string; busy: boolean }) {
+  return (
+    <p
+      role="status"
+      className="m-0 mx-auto mt-3 flex min-h-9 w-fit max-w-full items-center gap-2.5 rounded-full bg-surface px-4 py-2 text-[13px] leading-snug text-ink-2 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-2 shrink-0 rounded-full",
+          busy ? "bg-accent motion-safe:animate-[finder-breathe_1.4s_ease-in-out_infinite]" : "bg-ink-3",
+        )}
+      />
+      {text}
+    </p>
   );
 }
 
