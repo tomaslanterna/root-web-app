@@ -3,13 +3,14 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useHorizontalSwipe } from "@/hooks/useHorizontalSwipe";
-import { setNavDirection } from "@/lib/navDirection";
+import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
 
 /**
  * Swipe lateral entre las pestañas de la barra, en el mismo orden que la barra:
  * hacia la izquierda va a la pestaña siguiente y hacia la derecha a la anterior.
  * Solo en las pantallas raíz de cada pestaña; en las internas, deslizar a la derecha es volver (SwipeBack).
  * Nunca abre mensajes: la bandeja se abre solo con su botón.
+ * Cambia de pestaña al instante, sin animación (como al tocar la barra; ver markTabSwitch).
  */
 export function TabSwipe() {
   const router = useRouter();
@@ -24,6 +25,9 @@ export function TabSwipe() {
 
   const go = (index: number, direction: "forward" | "back") => {
     setNavDirection(direction);
+    // Igual que al tocar la barra: cambio al instante, sin el swipe del View Transition, que fotografiaba las dos
+    // pantallas enteras y esperaba a que la nueva montara (se trababa en iPhone).
+    markTabSwitch();
     router.push(tabs[index]);
   };
 
