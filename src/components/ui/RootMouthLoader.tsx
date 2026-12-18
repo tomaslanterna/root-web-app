@@ -2,64 +2,88 @@
 
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
-import { LIP_STROKE, MOUTH_VIEWBOX, pullFrame, refreshFrame, stillFrame, type MouthFrame } from "@/lib/rootMouth";
+import {
+  LIP_STROKE,
+  MOUTH_EXIT_MS,
+  MOUTH_EXIT_SCALE,
+  MOUTH_VIEWBOX,
+  isMouthFormed,
+  pullFrame,
+  refreshFrame,
+  stillFrame,
+  type MouthFrame,
+} from "@/lib/rootMouth";
 
 interface RootMouthLoaderProps {
-  /** Cuánto se tiró, de 0 a 1: la raya se dibuja de izquierda a derecha. */
+  /** Cuánto se tiró, de 0 a 1: la raya tenue se dibuja de izquierda a derecha. */
   progress: number;
-  /** Cargando: la raya se vuelve la boca de root, aparece la pera y hace la "cara de asco" en loop. */
+  /** Cargando: la raya se llena de derecha a izquierda, se dobla en la boca de root y se queda quieta. */
   active: boolean;
+  /** Terminó de cargar: la boca se achica y se desvanece (no vuelve a ser raya). */
+  leaving?: boolean;
   /** Ancho en px; el alto sale de la proporción del dibujo. */
   width?: number;
   className?: string;
 }
 
-function apply(frame: MouthFrame, main: SVGPathElement, track: SVGPathElement, lip: SVGPathElement) {
-  main.setAttribute("d", frame.mainD);
-  main.setAttribute("stroke-width", String(frame.stroke));
-  main.setAttribute("stroke-dashoffset", String(frame.fillOffset));
-  track.setAttribute("d", frame.mainD);
-  track.setAttribute("stroke-width", String(frame.stroke));
-  track.setAttribute("stroke-opacity", String(frame.trackOpacity));
-  lip.setAttribute("d", frame.lipD);
+interface Paths {
+  dim: SVGPathElement;
+  fill: SVGPathElement;
+  lip: SVGPathElement;
+}
+
+function apply(frame: MouthFrame, { dim, fill, lip }: Paths) {
+  for (const path of [dim, fill]) {
+    path.setAttribute("d", frame.mainD);
+    path.setAttribute("stroke-width", String(frame.stroke));
+  }
+  dim.setAttribute("stroke-dashoffset", String(frame.dimOffset));
+  dim.setAttribute("stroke-opacity", String(frame.dimOpacity));
+  fill.setAttribute("stroke-dasharray", frame.fillDash);
+  fill.setAttribute("stroke-dashoffset", String(frame.fillOffset));
+  fill.setAttribute("stroke-opacity", String(frame.fillOpacity));
   lip.setAttribute("stroke-dasharray", frame.lipDash);
   lip.setAttribute("stroke-dashoffset", String(frame.lipOffset));
   lip.setAttribute("stroke-opacity", String(frame.lipOpacity));
 }
 
 /**
- * Loader de la boca de root (diseño "Natural v4"). Mientras se tira es una barra que se llena; al cargar, la animación
- * corre con requestAnimationFrame escribiendo los atributos del SVG, sin re-render de React por cuadro. Con
- * `prefers-reduced-motion` muestra la boca armada y quieta. Geometría y tiempos en `src/lib/rootMouth.ts`.
+ * Loader de la boca de root, al estilo del de Amazon. Mientras se tira es una raya tenue que se dibuja; al cargar, la
+ * animación corre con requestAnimationFrame escribiendo los atributos del SVG (sin re-render de React por cuadro) y se
+ * frena apenas la boca queda armada. Con `prefers-reduced-motion` muestra la boca armada. Geometría y tiempos en
+ * `src/lib/rootMouth.ts`.
  */
-export function RootMouthLoader({ progress, active, width = 60, className }: RootMouthLoaderProps) {
-  const mainRef = useRef<SVGPathElement>(null);
-  const trackRef = useRef<SVGPathElement>(null);
+export function RootMouthLoader({ progress, active, leaving = false, width = 60, className }: RootMouthLoaderProps) {
+  const dimRef = useRef<SVGPathElement>(null);
+  const fillRef = useRef<SVGPathElement>(null);
   const lipRef = useRef<SVGPathElement>(null);
 
   useEffect(() => {
-    const main = mainRef.current;
-    const track = trackRef.current;
+    const dim = dimRef.current;
+    const fill = fillRef.current;
     const lip = lipRef.current;
-    if (!main || !track || !lip) return;
+    if (!dim || !fill || !lip) return;
+    const paths = { dim, fill, lip };
+    // Al irse queda el último cuadro (la boca armada) y solo se achica y desvanece con CSS.
+    if (leaving) return;
     if (!active) {
-      apply(pullFrame(progress), main, track, lip);
+      apply(pullFrame(progress), paths);
       return;
     }
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduce.matches) {
-      apply(stillFrame(), main, track, lip);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      apply(stillFrame(), paths);
       return;
     }
     let raf = 0;
     const start = performance.now();
     const tick = (now: number) => {
-      apply(refreshFrame((now - start) / 1000), main, track, lip);
-      raf = requestAnimationFrame(tick);
+      const t = (now - start) / 1000;
+      apply(refreshFrame(t), paths);
+      if (!isMouthFormed(t)) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [active, progress]);
+  }, [active, leaving, progress]);
 
   const initial = pullFrame(progress);
   return (
@@ -72,17 +96,39 @@ export function RootMouthLoader({ progress, active, width = 60, className }: Roo
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"
+      style={{
+        transform: leaving ? `scale(${MOUTH_EXIT_SCALE})` : undefined,
+        opacity: leaving ? 0 : undefined,
+        transition: leaving ? `transform ${MOUTH_EXIT_MS}ms ease-in, opacity ${MOUTH_EXIT_MS}ms ease-in` : undefined,
+      }}
     >
-      <path ref={trackRef} d={initial.mainD} strokeWidth={initial.stroke} strokeOpacity={initial.trackOpacity} />
       <path
-        ref={mainRef}
+        ref={dimRef}
         d={initial.mainD}
         pathLength={1}
         strokeDasharray="1 1"
-        strokeDashoffset={initial.fillOffset}
+        strokeDashoffset={initial.dimOffset}
+        strokeOpacity={initial.dimOpacity}
         strokeWidth={initial.stroke}
       />
-      <path ref={lipRef} d={initial.lipD} pathLength={1} strokeDasharray={initial.lipDash} strokeDashoffset={initial.lipOffset} strokeOpacity={initial.lipOpacity} strokeWidth={LIP_STROKE} />
+      <path
+        ref={fillRef}
+        d={initial.mainD}
+        pathLength={1}
+        strokeDasharray={initial.fillDash}
+        strokeDashoffset={initial.fillOffset}
+        strokeOpacity={initial.fillOpacity}
+        strokeWidth={initial.stroke}
+      />
+      <path
+        ref={lipRef}
+        d={initial.lipD}
+        pathLength={1}
+        strokeDasharray={initial.lipDash}
+        strokeDashoffset={initial.lipOffset}
+        strokeOpacity={initial.lipOpacity}
+        strokeWidth={LIP_STROKE}
+      />
     </svg>
   );
 }

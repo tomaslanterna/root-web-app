@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { RootMouthLoader } from '@/components/ui/RootMouthLoader';
-import { MOUTH_MIN_MS } from '@/lib/rootMouth';
+import { MOUTH_EXIT_MS, MOUTH_MIN_MS } from '@/lib/rootMouth';
 
 interface PullToRefreshProps {
   onRefresh: () => Promise<void>;
@@ -49,6 +49,9 @@ function translateY(el: Element | null) {
 export function PullToRefresh({ onRefresh, children, mouse = true, disabled = false }: PullToRefreshProps) {
   const [pullY, setPullY] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  // Terminó de cargar: la boca se achica y se desvanece mientras el contenido sube.
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pullActive, setPullActive] = useState(false);
   
   const startY = useRef(0);
@@ -103,6 +106,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
       if (!pullStarted.current) {
         pullStarted.current = true;
         setPullActive(true);
+        setLeaving(false);
         const header = findTopHeader(layer() ?? document);
         setHeaderBottom(header ? header.getBoundingClientRect().bottom : 0);
       }
@@ -124,17 +128,24 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
       setRefreshing(true);
       setPullY(60); // Mantener el loader visible
       try {
-        // La boca termina su gesto (transformación, pera y dos golpes) aunque la recarga sea instantánea.
+        // La boca termina de armarse y se ve un momento quieta aunque la recarga sea instantánea.
         await Promise.all([onRefresh(), new Promise((resolve) => setTimeout(resolve, MOUTH_MIN_MS))]);
       } finally {
+        setLeaving(true);
         setRefreshing(false);
         setPullY(0);
+        if (leaveTimer.current) clearTimeout(leaveTimer.current);
+        leaveTimer.current = setTimeout(() => setLeaving(false), MOUTH_EXIT_MS);
       }
     } else {
       // Si no jaló lo suficiente, lo devolvemos a 0 suavemente
       setPullY(0);
     }
   };
+
+  useEffect(() => () => {
+    if (leaveTimer.current) clearTimeout(leaveTimer.current);
+  }, []);
 
   // Para frenar el scroll nativo mientras se tira hace falta un touchmove no pasivo en el documento, y con uno así
   // el navegador espera a JavaScript antes de empezar cualquier scroll. Por eso se escucha solo mientras la pantalla
@@ -214,14 +225,15 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
       onMouseLeave={handleTouchEnd}
       className="relative w-full h-full"
     >
-      {/* La boca de root baja con el gesto: mientras se tira es una barra que se llena; al soltar se vuelve la boca y
-          hace la "cara de asco" del buen beat mientras carga. No usa cápsula ni spinner circular. */}
+      {/* La boca de root baja con el gesto, al estilo de Amazon: mientras se tira se dibuja una raya tenue; al soltar se
+          llena de derecha a izquierda, se dobla en la boca y queda quieta; al terminar se achica y se va con el
+          contenido. No usa cápsula ni spinner circular. */}
       <div
         role="status"
         aria-live="polite"
         aria-label={refreshing ? "Actualizando" : "Deslizá para actualizar"}
         className="pointer-events-none fixed inset-x-0 z-50 h-24 overflow-hidden"
-        style={{ top: headerBottom, visibility: pullY > 0 ? "visible" : "hidden" }}
+        style={{ top: headerBottom, visibility: pullY > 0 || leaving ? "visible" : "hidden" }}
       >
         <div
           className="flex w-full justify-center"
@@ -231,7 +243,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
             transition: pullActive ? "none" : "transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s",
           }}
         >
-          <RootMouthLoader progress={pullY / 60} active={refreshing} width={60} className="drop-shadow-[0_0_10px_rgba(212,255,0,0.3)]" />
+          <RootMouthLoader progress={pullY / 60} active={refreshing} leaving={leaving} width={60} className="drop-shadow-[0_0_10px_rgba(212,255,0,0.3)]" />
         </div>
       </div>
 
