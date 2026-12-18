@@ -2,6 +2,7 @@
 
 import { useRef, type CSSProperties } from "react";
 import { Avatar } from "@/components/ui/Avatar";
+import { FINDER_POLL_MS } from "@/hooks/useCrewFinder";
 import { useSmoothHeading } from "@/hooks/useSmoothHeading";
 import { bearingDegrees, distanceMeters, formatDistance, gpsUncertainty, radarPoint, type FinderFix, type FinderReading } from "@/lib/crewFinder";
 import { cn } from "@/lib/utils";
@@ -63,13 +64,19 @@ export function FinderRadar({ me, heading, members, onSelect, sweep = false, wai
   useSmoothHeading(rootRef, sweep ? null : heading);
   return (
     <div ref={rootRef} className="relative mx-auto aspect-square w-full max-w-[min(420px,52dvh)]">
-      {sweep && (
-        <span
-          aria-hidden="true"
-          className="absolute inset-0 overflow-hidden rounded-full motion-safe:animate-[finder-sweep_3.6s_linear_infinite]"
-          style={{ background: "conic-gradient(from 0deg, rgba(212,255,0,0) 0deg, rgba(212,255,0,0) 290deg, rgba(212,255,0,0.22) 360deg)" }}
-        />
-      )}
+      {/*
+        Barrido como el de un radar: da una vuelta por cada consulta al backend (FINDER_POLL_MS), así lo que se ve
+        girando es lo que de verdad pasa. Mathi (dic 2026) lo pidió también con el radar activo, no solo en el inicio.
+      */}
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 overflow-hidden rounded-full motion-safe:animate-[finder-sweep_linear_infinite]"
+        style={{
+          animationDuration: `${FINDER_POLL_MS}ms`,
+          background:
+            "conic-gradient(from 0deg, rgba(212,255,0,0) 0deg, rgba(212,255,0,0) 280deg, rgba(212,255,0,0.08) 330deg, rgba(212,255,0,0.32) 359deg, rgba(212,255,0,0.7) 360deg)",
+        }}
+      />
       {/* Anillos a distancias fijas (escala logarítmica, la misma que los puntos), con su distancia. */}
       {RINGS.map((meters) => {
         const radius = radarPoint(meters, 0).r * RADAR_RADIUS;
@@ -154,6 +161,9 @@ export function FinderRadar({ me, heading, members, onSelect, sweep = false, wai
       <span aria-hidden="true" className="absolute left-1/2 top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-[0_0_0_6px_rgba(212,255,0,0.18)]" />
       {!me && waitingLabel && (
         <p className="absolute inset-x-6 top-[58%] m-0 text-center text-[13px] text-ink-2">{waitingLabel}</p>
+      )}
+      {me && located.length === 0 && !sweep && (
+        <p className="absolute inset-x-6 top-[58%] m-0 text-center text-[13px] text-ink-2">Buscando a tu crew…</p>
       )}
     </div>
   );

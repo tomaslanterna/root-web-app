@@ -204,6 +204,8 @@ export interface CrewFinderView {
   ping: (userId: string) => Promise<void>;
   pingedRecently: (userId: string) => boolean;
   now: number;
+  /** Cuándo respondió el backend por última vez (epoch ms). */
+  lastSyncAt: number | null;
   /** Este iPhone necesita la cámara para la flecha y no tiene el permiso. */
   cameraNeeded: boolean;
   cameraPermission: CameraPermission | null;
@@ -250,6 +252,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     setLocationEpoch((n) => n + 1);
   }, []);
   const [pings, setPings] = useState<Record<string, number>>({});
+  /** Cuándo respondió el backend por última vez (para "actualizado hace N s" abajo del radar). */
+  const [lastSyncAt, setLastSyncAt] = useState<number | null>(null);
   const [preparedPeers, setPreparedPeers] = useState<Record<string, boolean>>({});
   const [startedPeers, setStartedPeers] = useState<Record<string, boolean>>({});
   const [nativeErrors, setNativeErrors] = useState<Record<string, string>>({});
@@ -950,6 +954,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (sendSearching) searchingSentRef.current = searchingNow;
         if (disposed) return;
         setState(next);
+        setLastSyncAt(Date.now());
         setError(false);
         void syncUwb(next);
       } catch {
@@ -1174,6 +1179,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       ping,
       pingedRecently,
       now,
+      lastSyncAt,
       /** Este iPhone necesita la cámara para la flecha y todavía no tiene el permiso ("prompt" o "denied"). */
       cameraNeeded: cameraForDirection && (cameraPermission === "prompt" || cameraPermission === "denied"),
       cameraPermission,
@@ -1184,6 +1190,6 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       uwbPaused,
       retryLocation,
     }),
-    [viewState, state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, liveArrow, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
+    [viewState, state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, liveArrow, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, lastSyncAt, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
   );
 }
