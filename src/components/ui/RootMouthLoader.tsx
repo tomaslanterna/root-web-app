@@ -15,9 +15,9 @@ import {
 } from "@/lib/rootMouth";
 
 interface RootMouthLoaderProps {
-  /** Cuánto se tiró, de 0 a 1: la raya tenue se dibuja de izquierda a derecha. */
+  /** Cuánto se tiró, de 0 a 1: la raya lima se pinta de izquierda a derecha. */
   progress: number;
-  /** Cargando: la raya se llena de derecha a izquierda, se dobla en la boca de root y se queda quieta. */
+  /** Cargando: la raya ya pintada se dobla en la boca de root y se queda quieta. */
   active: boolean;
   /** Terminó de cargar: la boca se achica y se desvanece (no vuelve a ser raya). */
   leaving?: boolean;
@@ -37,10 +37,8 @@ function apply(frame: MouthFrame, { dim, fill, lip }: Paths) {
     path.setAttribute("d", frame.mainD);
     path.setAttribute("stroke-width", String(frame.stroke));
   }
-  dim.setAttribute("stroke-dashoffset", String(frame.dimOffset));
   dim.setAttribute("stroke-opacity", String(frame.dimOpacity));
   fill.setAttribute("stroke-dasharray", frame.fillDash);
-  fill.setAttribute("stroke-dashoffset", String(frame.fillOffset));
   fill.setAttribute("stroke-opacity", String(frame.fillOpacity));
   lip.setAttribute("stroke-dasharray", frame.lipDash);
   lip.setAttribute("stroke-dashoffset", String(frame.lipOffset));
@@ -48,7 +46,7 @@ function apply(frame: MouthFrame, { dim, fill, lip }: Paths) {
 }
 
 /**
- * Loader de la boca de root, al estilo del de Amazon. Mientras se tira es una raya tenue que se dibuja; al cargar, la
+ * Loader de la boca de root, al estilo del de Amazon. Mientras se tira la raya se pinta con el gesto; al cargar, la
  * animación corre con requestAnimationFrame escribiendo los atributos del SVG (sin re-render de React por cuadro) y se
  * frena apenas la boca queda armada. Con `prefers-reduced-motion` muestra la boca armada. Geometría y tiempos en
  * `src/lib/rootMouth.ts`.
@@ -105,9 +103,6 @@ export function RootMouthLoader({ progress, active, leaving = false, width = 60,
       <path
         ref={dimRef}
         d={initial.mainD}
-        pathLength={1}
-        strokeDasharray="1 1"
-        strokeDashoffset={initial.dimOffset}
         strokeOpacity={initial.dimOpacity}
         strokeWidth={initial.stroke}
       />
@@ -116,7 +111,6 @@ export function RootMouthLoader({ progress, active, leaving = false, width = 60,
         d={initial.mainD}
         pathLength={1}
         strokeDasharray={initial.fillDash}
-        strokeDashoffset={initial.fillOffset}
         strokeOpacity={initial.fillOpacity}
         strokeWidth={initial.stroke}
       />

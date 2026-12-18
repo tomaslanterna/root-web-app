@@ -1,9 +1,10 @@
 /**
- * Loader de la boca de root, al estilo del pull to refresh de Amazon (dic 2026, Mathi): mientras se tira se dibuja una
- * raya tenue de izquierda a derecha; al soltar, la raya se llena de lima fuerte de derecha a izquierda, se dobla en la
- * boca del isotipo (con la pera, que se dibuja desde el centro) y se queda quieta hasta que termina de cargar. Sin
- * golpes ni rebote: cada punto va de la raya a la boca sin pasarse. Al terminar, `PullToRefresh` la achica y la
- * desvanece mientras el contenido sube (`MOUTH_EXIT_MS`).
+ * Loader de la boca de root, al estilo del pull to refresh de Amazon (dic 2026, Mathi): mientras se tira, la raya lima
+ * se va pintando de izquierda a derecha sobre una raya tenue que marca hasta dónde llega; al soltar (ya pintada
+ * entera, porque recarga solo si se tiró hasta el final) se dobla en la boca del isotipo con el color ya pintado, la
+ * pera se dibuja desde el centro y queda quieta hasta que termina de cargar. Sin golpes ni rebote: cada punto va de la
+ * raya a la boca sin pasarse. Al terminar, `PullToRefresh` la achica y la desvanece mientras el contenido sube
+ * (`MOUTH_EXIT_MS`).
  *
  * Lógica pura (sin React ni DOM) para poder probarla: `RootMouthLoader` la dibuja. Tests en `rootMouth.test.mjs`.
  */
@@ -20,22 +21,18 @@ const LINE_Y = 112;
 // Pera (labio de abajo), un tramo cúbico.
 const LIP = "M90,207 C115,216 155,218 188,202";
 
-/** Opacidad de la raya tenue que se dibuja mientras se tira. */
-export const DIM_OPACITY = 0.38;
+/** Opacidad de la raya tenue que marca lo que falta pintar mientras se tira. */
+export const DIM_OPACITY = 0.22;
 
-// Tiempos desde que se suelta (s), sacados del video de Amazon.
-/** La raya tenue queda un instante antes de llenarse. */
-const FILL_START_S = 0.08;
-/** El lima fuerte la recorre de derecha a izquierda. */
-const FILL_END_S = 0.48;
-/** Después se dobla en la boca, rápido y sin pasarse. */
-const BEND_START_S = 0.5;
-const BEND_END_S = 0.72;
+// Tiempos desde que se suelta (s).
+/** Se dobla en la boca enseguida, rápido y sin pasarse. */
+const BEND_START_S = 0.04;
+const BEND_END_S = 0.28;
 /** La pera se dibuja desde el centro mientras se termina de doblar. */
-const LIP_START_S = 0.58;
-const LIP_END_S = 0.8;
+const LIP_START_S = 0.14;
+const LIP_END_S = 0.38;
 /** Cuánto se ve la boca armada y quieta antes de irse, aunque la recarga sea instantánea (s). */
-const HOLD_S = 0.4;
+const HOLD_S = 0.5;
 
 /** Tiempo mínimo que se muestra al soltar: llenado, doblez, pera y un momento quieta (ms). */
 export const MOUTH_MIN_MS = Math.round((LIP_END_S + HOLD_S) * 1000);
@@ -64,14 +61,11 @@ export function mouthPath(bend: number) {
 export interface MouthFrame {
   mainD: string;
   stroke: number;
-  /** stroke-dashoffset de la raya tenue con pathLength=1: 1 vacía, 0 completa (se dibuja de izquierda a derecha). */
-  dimOffset: number;
+  /** Opacidad de la raya tenue de fondo (lo que falta pintar). */
   dimOpacity: number;
-  /** stroke-dasharray de la raya fuerte con pathLength=1: el tramo lleno. */
+  /** stroke-dasharray de la raya pintada con pathLength=1: el tramo pintado desde la punta izquierda. */
   fillDash: string;
-  /** stroke-dashoffset de la raya fuerte: corre el tramo al final, así se llena de derecha a izquierda. */
-  fillOffset: number;
-  /** 0 mientras no hay tramo fuerte: un trazo de largo 0 con punta redonda igual pinta un punto. */
+  /** 0 mientras no hay nada pintado: un trazo de largo 0 con punta redonda igual pinta un punto. */
   fillOpacity: number;
   lipD: string;
   /** stroke-dasharray de la pera con pathLength=1: se dibuja desde el centro hacia los costados (con `lipOffset`). */
@@ -82,15 +76,13 @@ export interface MouthFrame {
   lipOpacity: number;
 }
 
-function frame(bend: number, dim: number, fill: number, lip: number, dimOpacity: number): MouthFrame {
+function frame(bend: number, painted: number, lip: number, dimOpacity: number): MouthFrame {
   return {
     mainD: mouthPath(bend),
     stroke: n(26 + 28 * bend),
-    dimOffset: r3(1 - dim),
     dimOpacity: r3(dimOpacity),
-    fillDash: `${r3(fill)} 2`,
-    fillOffset: r3(-(1 - fill)),
-    fillOpacity: fill > 0 ? 1 : 0,
+    fillDash: `${r3(painted)} 2`,
+    fillOpacity: painted > 0 ? 1 : 0,
     lipD: LIP,
     lipDash: `${r3(lip)} 1`,
     lipOffset: r3(-(1 - lip) / 2),
@@ -98,18 +90,17 @@ function frame(bend: number, dim: number, fill: number, lip: number, dimOpacity:
   };
 }
 
-/** Mientras se tira: la raya tenue se dibuja según cuánto se tiró (0 a 1). */
+/** Mientras se tira: la raya se pinta de izquierda a derecha según cuánto se tiró (0 a 1). */
 export function pullFrame(progress: number): MouthFrame {
-  return frame(0, clamp(progress), 0, 0, DIM_OPACITY);
+  const p = clamp(progress);
+  return frame(0, p, 0, p >= 1 ? 0 : DIM_OPACITY);
 }
 
-/** Después de soltar, a `t` segundos: se llena de derecha a izquierda, se dobla en la boca y queda quieta. */
+/** Después de soltar, a `t` segundos: la raya ya pintada se dobla en la boca, aparece la pera y queda quieta. */
 export function refreshFrame(t: number): MouthFrame {
-  const fill = easeInOut(seg(t, FILL_START_S, FILL_END_S));
   const bend = easeInOut(seg(t, BEND_START_S, BEND_END_S));
   const lip = easeInOut(seg(t, LIP_START_S, LIP_END_S));
-  // Ya lleno, la tenue queda tapada; se apaga para que no asome por los bordes al doblarse.
-  return frame(bend, 1, fill, lip, fill >= 1 ? 0 : DIM_OPACITY);
+  return frame(bend, 1, lip, 0);
 }
 
 /** Cuadro quieto para `prefers-reduced-motion`: la boca armada. */
