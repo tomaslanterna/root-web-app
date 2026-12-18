@@ -225,9 +225,9 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
       onMouseLeave={handleTouchEnd}
       className="relative w-full h-full"
     >
-      {/* La boca de root baja con el gesto, al estilo de Amazon: mientras se tira se dibuja una raya tenue; al soltar se
-          llena de derecha a izquierda, se dobla en la boca y queda quieta; al terminar se achica y se va con el
-          contenido. No usa cápsula ni spinner circular. */}
+      {/* La boca de root baja con el gesto, al estilo de Amazon: mientras se tira la raya se va pintando; al soltar se
+          dobla en la boca con el color ya pintado y queda quieta; al terminar se achica y se va con el contenido. No
+          usa cápsula ni spinner circular. */}
       <div
         role="status"
         aria-live="polite"
