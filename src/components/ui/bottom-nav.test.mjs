@@ -28,7 +28,7 @@ test("the pill slides by tab index and stretches while moving", () => {
 test("glass material keeps the design values and the WebKit prefix first", () => {
   assert.match(css, /--root-glass-tint: rgba\(28, 28, 32, 0\.2\);/);
   assert.match(css, /-webkit-backdrop-filter: blur\(var\(--root-glass-blur\)\)[\s\S]*?\n\s*backdrop-filter: blur/);
-  assert.match(css, /--root-nav-h: 68px;/);
+  assert.match(css, /--root-nav-h: 46px;/);
   assert.match(css, /bottom: max\(var\(--root-nav-inset\), calc\(var\(--root-safe-bottom\) - 6px\)\);/);
 });
 
@@ -55,11 +55,14 @@ test("like Instagram, the mobile bar shrinks while scrolling down and grows back
 });
 
 test("final style: darker pill, white labels, no halos", () => {
-  assert.match(css, /--root-pill-bg: rgba\(0, 0, 0, 0\.5\);/);
+  assert.match(css, /--root-pill-bg: rgba\(0, 0, 0, 0\.6\);/);
   assert.match(css, /--root-label-idle: #ffffff;/);
-  assert.match(css, /--root-label-size: 11px;/);
+  assert.match(css, /--root-label-size: 10px;/);
   assert.match(css, /--root-rim: linear-gradient\(90deg,/);
-  assert.doesNotMatch(css, /halo|drop-shadow/);
+  assert.doesNotMatch(css, /halo/);
+  // El único resplandor es el del tinte en la lente, mientras la píldora viaja (Mathi, 2026-12-18).
+  assert.equal(css.match(/drop-shadow/g)?.length, 1);
+  assert.match(css, /\.root-nav__lens \.root-nav__item \{[^}]*drop-shadow/);
 });
 
 test("like WhatsApp, a long press grabs the pill and releasing on a tab navigates", () => {
@@ -120,8 +123,11 @@ test("tapping the current tab, also with the compact bar, scrolls the screen bac
   assert.match(nav, /scrollScreenToTop\(\);\s*setIsVisible\(true\);/);
 });
 
-test("al cambiar de pestaña la píldora se vuelve vidrio con haces de colores y quieta queda oscura", () => {
-  assert.match(css, /\.root-nav\[data-traveling\] \.root-nav__pill::after/);
-  assert.match(css, /\.root-nav__pill::after \{[^}]*opacity: 0;/);
+test("al cambiar de pestaña la píldora se vuelve vidrio y los íconos se ven teñidos del color de atrás", () => {
+  assert.doesNotMatch(css, /\.root-nav__pill::after/);
+  assert.match(css, /\.root-nav\[data-traveling\] \.root-nav__lens-glass/);
+  assert.match(css, /\.root-nav__lens \.root-nav__item \{[^}]*var\(--tint/);
   assert.match(nav, /data-traveling=\{isPillTraveling/);
+  assert.match(nav, /paintNavTints\(/);
+  assert.match(nav, /"--tint": `var\(--tint-\$\{index\}/);
 });
