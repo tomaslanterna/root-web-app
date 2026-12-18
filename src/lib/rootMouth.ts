@@ -1,9 +1,9 @@
 /**
- * Loader de la boca de root ("Natural v4" del diseño en Claude Design): una raya que se dibuja como barra de carga,
- * se transforma en la boca del isotipo, aparece la pera desde el centro y la boca hace dos veces la "cara de asco"
- * del buen beat (124 BPM). En cada golpe la comisura derecha sube y la punta de adelante (izquierda) baja y se abre,
- * 45 ms después y con menos fuerza, como un labio que se frunce entero. Solo se deforman las curvas: nada cae, rebota
- * ni se traslada. La pera copia el desplazamiento de la boca que tiene encima, así las dos líneas se mueven juntas.
+ * Loader de la boca de root, al estilo del pull to refresh de Amazon (dic 2026, Mathi): mientras se tira se dibuja una
+ * raya tenue de izquierda a derecha; al soltar, la raya se llena de lima fuerte de derecha a izquierda, se dobla en la
+ * boca del isotipo (con la pera, que se dibuja desde el centro) y se queda quieta hasta que termina de cargar. Sin
+ * golpes ni rebote: cada punto va de la raya a la boca sin pasarse. Al terminar, `PullToRefresh` la achica y la
+ * desvanece mientras el contenido sube (`MOUTH_EXIT_MS`).
  *
  * Lógica pura (sin React ni DOM) para poder probarla: `RootMouthLoader` la dibuja. Tests en `rootMouth.test.mjs`.
  */
@@ -17,167 +17,107 @@ const X = [17, 50, 110, 190, 228, 252, 277, 312, 336, 352];
 const MOUTH = [167, 130, 108, 108, 108, 116, 114, 111, 68, 36];
 // La raya recta usa las mismas x a esta altura.
 const LINE_Y = 112;
-// Boca con el gesto derecho al máximo: la comisura derecha sube y se curva.
-const XS = [17, 50, 110, 188, 226, 250, 274, 306, 326, 338];
-const STANK = [176, 136, 113, 111, 113, 126, 123, 113, 54, 18];
-// Peso del gesto derecho en cada punto: nada en la punta de adelante, crece por el centro.
-const RIGHT_W = [0, 0, 0, 0.35, 0.65, 0.9, 1, 1, 1, 1];
-// Punta de adelante en el golpe: baja y se abre hacia afuera, y se apaga hacia el centro (la curva no se quiebra).
-const LEFT_DX = [-8, -6, -2.5, -0.6, 0, 0, 0, 0, 0, 0];
-const LEFT_DY = [13, 9.5, 4.5, 1.6, 0.4, 0, 0, 0, 0, 0];
-/** La punta de adelante llega este tiempo después que la derecha (s). */
-export const LEFT_LAG_S = 0.045;
-// Pera (labio de abajo), un tramo cúbico: x0,y0, x1,y1, x2,y2, x3,y3.
-const LIP = [90, 207, 115, 216, 155, 218, 188, 202];
+// Pera (labio de abajo), un tramo cúbico.
+const LIP = "M90,207 C115,216 155,218 188,202";
 
-const BEAT = 60 / 124;
-/** Cuándo arranca el primer golpe, desde que se suelta el gesto (s). */
-export const FIRST_BEAT_S = 0.62;
-/** Mientras siga cargando, los dos golpes se repiten cada este tiempo (s). */
-export const BEAT_CYCLE_S = 1.6;
+/** Opacidad de la raya tenue que se dibuja mientras se tira. */
+export const DIM_OPACITY = 0.38;
 
-// [momento dentro del ciclo, fuerza, peso del lado derecho]: el segundo golpe un poco más intenso.
-const BEATS: Array<[number, number, number]> = [
-  [0, 0.92, 1],
-  [BEAT, 1, 1.08],
-];
+// Tiempos desde que se suelta (s), sacados del video de Amazon.
+/** La raya tenue queda un instante antes de llenarse. */
+const FILL_START_S = 0.08;
+/** El lima fuerte la recorre de derecha a izquierda. */
+const FILL_END_S = 0.48;
+/** Después se dobla en la boca, rápido y sin pasarse. */
+const BEND_START_S = 0.5;
+const BEND_END_S = 0.72;
+/** La pera se dibuja desde el centro mientras se termina de doblar. */
+const LIP_START_S = 0.58;
+const LIP_END_S = 0.8;
+/** Cuánto se ve la boca armada y quieta antes de irse, aunque la recarga sea instantánea (s). */
+const HOLD_S = 0.4;
 
-/** Tiempo mínimo que se muestra al soltar: transformación, pera y los dos golpes completos (ms). */
-export const MOUTH_MIN_MS = Math.round((FIRST_BEAT_S + BEAT + 0.46) * 1000);
+/** Tiempo mínimo que se muestra al soltar: llenado, doblez, pera y un momento quieta (ms). */
+export const MOUTH_MIN_MS = Math.round((LIP_END_S + HOLD_S) * 1000);
+/** Lo que tarda en achicarse y desvanecerse al terminar (ms). */
+export const MOUTH_EXIT_MS = 220;
+/** Hasta dónde se achica al irse. */
+export const MOUTH_EXIT_SCALE = 0.4;
 
 const clamp = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const seg = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
-const easeOut = (u: number) => 1 - Math.pow(1 - u, 3);
 const easeInOut = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
 const n = (v: number) => Number(v.toFixed(1));
+const r3 = (v: number) => Number(v.toFixed(3));
 
-interface Beat {
-  /** Tensión del lado derecho (0 a ~1,1). */
-  k: number;
-  right: number;
-  /** Tensión de la punta de adelante: la misma curva, `LEFT_LAG_S` después. */
-  kLeft: number;
+/** Puntos de la boca: `bend` 0 = raya recta, 1 = boca del isotipo. */
+export function mouthPoints(bend: number): Array<[number, number]> {
+  const b = clamp(bend);
+  return X.map((x, i) => [x, n(LINE_Y + (MOUTH[i] - LINE_Y) * b)]);
 }
 
-/** Tensión a `t` s: sube rápido en el golpe y se suelta más lento, como respirando. */
-function tension(t: number): { k: number; right: number } {
-  const out = { k: 0, right: 1 };
-  if (t < FIRST_BEAT_S) return out;
-  const c = (t - FIRST_BEAT_S) % BEAT_CYCLE_S;
-  for (const [at, force, right] of BEATS) {
-    const d = c - at;
-    if (d < 0) continue;
-    const v = (d < 0.08 ? easeOut(d / 0.08) : 1 - easeInOut(clamp((d - 0.08) / 0.38))) * force;
-    if (v >= out.k * 0.6) out.right = right;
-    out.k = Math.max(out.k, v);
-  }
-  return out;
-}
-
-/** El gesto a `t` segundos de soltar. */
-export function beatAt(t: number): Beat {
-  const { k, right } = tension(t);
-  // Microvariación para que no se vea mecánico.
-  return { k: k + 0.04 * Math.sin(t * 9.3) * k, right, kLeft: tension(t - LEFT_LAG_S).k };
-}
-
-/** Cuánto se corre cada punto de la boca (dx, dy) por el gesto: lado derecho + punta de adelante. */
-function shifts(b: Beat): Array<[number, number]> {
-  return X.map((x, i) => {
-    const wr = RIGHT_W[i] * b.k * b.right;
-    return [(XS[i] - x) * wr + LEFT_DX[i] * b.kLeft, (STANK[i] - MOUTH[i]) * wr + LEFT_DY[i] * b.kLeft];
-  });
-}
-
-/** Puntos de la boca: `bend` 0 = raya recta, 1 = boca; `b` = el gesto. */
-export function mouthPoints(bend: number, b: Beat): Array<[number, number]> {
-  const d = shifts(b);
-  return X.map((x, i) => [n(x + d[i][0]), n(LINE_Y + (MOUTH[i] - LINE_Y) * bend + d[i][1])]);
-}
-
-/** Cuánto se corre la boca (dx, dy) por el gesto a la altura `px`. */
-function mouthShift(px: number, d: Array<[number, number]>): [number, number] {
-  for (let j = 0; j < X.length - 1; j++) {
-    if (px <= X[j + 1] || j === X.length - 2) {
-      const u = clamp((px - X[j]) / (X[j + 1] - X[j]));
-      return [d[j][0] + (d[j + 1][0] - d[j][0]) * u, d[j][1] + (d[j + 1][1] - d[j][1]) * u];
-    }
-  }
-  return [0, 0];
-}
-
-export function mouthPath(bend: number, b: Beat) {
-  const p = mouthPoints(bend, b).map(([x, y]) => `${x},${y}`);
+export function mouthPath(bend: number) {
+  const p = mouthPoints(bend).map(([x, y]) => `${x},${y}`);
   return `M${p[0]} C${p[1]} ${p[2]} ${p[3]} C${p[4]} ${p[5]} ${p[6]} C${p[7]} ${p[8]} ${p[9]}`;
-}
-
-export function lipPath(b: Beat) {
-  const p: string[] = [];
-  const d = shifts(b);
-  for (let i = 0; i < LIP.length; i += 2) {
-    const [dx, dy] = mouthShift(LIP[i], d);
-    p.push(`${n(LIP[i] + dx)},${n(LIP[i + 1] + dy)}`);
-  }
-  return `M${p[0]} C${p[1]} ${p[2]} ${p[3]}`;
 }
 
 export interface MouthFrame {
   mainD: string;
-  /** stroke-dashoffset de la raya con pathLength=1: 1 vacía, 0 completa. */
-  fillOffset: number;
-  /** Opacidad del riel de fondo de la barra. */
-  trackOpacity: number;
   stroke: number;
+  /** stroke-dashoffset de la raya tenue con pathLength=1: 1 vacía, 0 completa (se dibuja de izquierda a derecha). */
+  dimOffset: number;
+  dimOpacity: number;
+  /** stroke-dasharray de la raya fuerte con pathLength=1: el tramo lleno. */
+  fillDash: string;
+  /** stroke-dashoffset de la raya fuerte: corre el tramo al final, así se llena de derecha a izquierda. */
+  fillOffset: number;
+  /** 0 mientras no hay tramo fuerte: un trazo de largo 0 con punta redonda igual pinta un punto. */
+  fillOpacity: number;
   lipD: string;
   /** stroke-dasharray de la pera con pathLength=1: se dibuja desde el centro hacia los costados (con `lipOffset`). */
   lipDash: string;
-  /**
-   * stroke-dashoffset de la pera: centra el tramo dibujado. No se usa un dash vacío al principio (`0 gap largo 1`)
-   * porque un dash de largo 0 con punta redonda pinta un punto en la punta izquierda.
-   */
+  /** stroke-dashoffset de la pera: centra el tramo dibujado (un dash vacío al principio pintaría un punto). */
   lipOffset: number;
-  /**
-   * 0 mientras la pera no empezó a dibujarse. Hace falta porque un trazo de largo 0 con punta redonda igual pinta
-   * dos puntitos: mientras se tira solo tiene que verse la raya.
-   */
+  /** 0 mientras la pera no empezó a dibujarse (un trazo de largo 0 con punta redonda pinta dos puntitos). */
   lipOpacity: number;
 }
 
-const REST: Beat = { k: 0, right: 1, kLeft: 0 };
-
-/** Mientras se tira: la raya se dibuja según cuánto se tiró (0 a 1). */
-export function pullFrame(progress: number): MouthFrame {
-  const p = clamp(progress);
+function frame(bend: number, dim: number, fill: number, lip: number, dimOpacity: number): MouthFrame {
   return {
-    mainD: mouthPath(0, REST),
-    fillOffset: Number((1 - p).toFixed(3)),
-    trackOpacity: 0.18,
-    stroke: 26,
-    lipD: lipPath(REST),
-    lipDash: "0 1",
-    lipOffset: 0,
-    lipOpacity: 0,
-  };
-}
-
-/** Después de soltar, a `t` segundos: se vuelve boca, aparece la pera y hace los golpes en loop. */
-export function refreshFrame(t: number): MouthFrame {
-  const bend = easeInOut(seg(t, 0, 0.45));
-  const lip = easeInOut(seg(t, 0.3, 0.6));
-  const b = beatAt(t);
-  return {
-    mainD: mouthPath(bend, b),
-    fillOffset: 0,
-    trackOpacity: Number((0.18 * (1 - bend)).toFixed(3)),
-    stroke: n(26 + 28 * bend + 3 * b.k),
-    lipD: lipPath(b),
-    lipDash: `${lip.toFixed(3)} 1`,
-    lipOffset: Number((-(1 - lip) / 2).toFixed(3)),
+    mainD: mouthPath(bend),
+    stroke: n(26 + 28 * bend),
+    dimOffset: r3(1 - dim),
+    dimOpacity: r3(dimOpacity),
+    fillDash: `${r3(fill)} 2`,
+    fillOffset: r3(-(1 - fill)),
+    fillOpacity: fill > 0 ? 1 : 0,
+    lipD: LIP,
+    lipDash: `${r3(lip)} 1`,
+    lipOffset: r3(-(1 - lip) / 2),
     lipOpacity: lip > 0 ? 1 : 0,
   };
 }
 
-/** Cuadro quieto para `prefers-reduced-motion`: la boca armada, sin gesto. */
+/** Mientras se tira: la raya tenue se dibuja según cuánto se tiró (0 a 1). */
+export function pullFrame(progress: number): MouthFrame {
+  return frame(0, clamp(progress), 0, 0, DIM_OPACITY);
+}
+
+/** Después de soltar, a `t` segundos: se llena de derecha a izquierda, se dobla en la boca y queda quieta. */
+export function refreshFrame(t: number): MouthFrame {
+  const fill = easeInOut(seg(t, FILL_START_S, FILL_END_S));
+  const bend = easeInOut(seg(t, BEND_START_S, BEND_END_S));
+  const lip = easeInOut(seg(t, LIP_START_S, LIP_END_S));
+  // Ya lleno, la tenue queda tapada; se apaga para que no asome por los bordes al doblarse.
+  return frame(bend, 1, fill, lip, fill >= 1 ? 0 : DIM_OPACITY);
+}
+
+/** Cuadro quieto para `prefers-reduced-motion`: la boca armada. */
 export function stillFrame(): MouthFrame {
-  return refreshFrame(FIRST_BEAT_S - 0.01);
+  return refreshFrame(LIP_END_S);
+}
+
+/** true cuando ya terminó de armarse: desde ahí el cuadro no cambia y no hace falta seguir animando. */
+export function isMouthFormed(t: number) {
+  return t >= LIP_END_S;
 }
