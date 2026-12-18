@@ -23,8 +23,9 @@
     rgba(255, 255, 255, 0.1) 50%, rgba(255, 255, 255, 0.22) 88%, rgba(255, 255, 255, 0.65));
   --root-solid-bg: #141419;
 
-  /* Píldora de selección: más oscura que el vidrio (como la tab bar de WhatsApp) */
-  --root-pill-bg: rgba(0, 0, 0, 0.32);
+  /* Píldora de selección: más oscura que el vidrio (como la tab bar de WhatsApp). Mathi (2026-12-18): quieta, más
+     oscura todavía; al cambiar de pestaña se vuelve vidrio transparente con haces de colores (data-traveling). */
+  --root-pill-bg: rgba(0, 0, 0, 0.5);
   --root-pill-edges: inset 0 0.5px 0 rgba(255, 255, 255, 0.1),
     inset 0 0 0 0.5px rgba(255, 255, 255, 0.05);
   --root-pill-solid-bg: #2a2b31;
@@ -558,6 +559,55 @@
 .root-nav[data-compact][data-dragging] .root-nav__pill::before {
   inset: -4px -2px;
 }
+
+/* Cambio de pestaña (Mathi, 2026-12-18, como WhatsApp): mientras viaja, la píldora oscura se vuelve una lente
+   transparente con haces de colores en el borde y reflejos que la cruzan; al llegar vuelve a oscurecerse. Lo mismo
+   mientras se arrastra con el dedo. Solo se animan opacity y filter de una capa chica (no cuesta en iOS). */
+.root-nav[data-traveling]:not([data-dragging]) .root-nav__pill::before {
+  inset: calc(var(--root-pill-inset-y) - 3px) calc(var(--root-pill-inset-x) - 2px);
+  background: var(--root-lens-bg);
+  box-shadow: var(--root-lens-edges);
+}
+.root-nav[data-traveling] .root-nav__pill::before,
+.root-nav[data-dragging] .root-nav__pill::before {
+  background-image: linear-gradient(112deg, transparent 18%, rgba(255, 255, 255, 0.2) 30%, transparent 40%,
+      rgba(110, 210, 255, 0.28) 54%, transparent 64%, rgba(255, 120, 200, 0.24) 76%, transparent 88%);
+}
+.root-nav__pill::after {
+  content: "";
+  position: absolute;
+  inset: var(--root-pill-inset-y) var(--root-pill-inset-x);
+  padding: 1.5px;
+  border-radius: var(--root-radius-pill);
+  background: conic-gradient(from 210deg, rgba(255, 95, 150, 0.85), rgba(255, 196, 90, 0.75),
+      rgba(130, 255, 170, 0.7), rgba(80, 195, 255, 0.85), rgba(175, 125, 255, 0.8), rgba(255, 95, 150, 0.85));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 260ms ease-out, inset 160ms ease-out;
+}
+.root-nav[data-traveling] .root-nav__pill::after,
+.root-nav[data-dragging] .root-nav__pill::after {
+  opacity: 1;
+  transition: opacity 90ms ease-out, inset 160ms ease-out;
+  animation: root-pill-beams 700ms linear infinite;
+}
+.root-nav[data-traveling]:not([data-dragging]) .root-nav__pill::after {
+  inset: calc(var(--root-pill-inset-y) - 3px) calc(var(--root-pill-inset-x) - 2px);
+}
+.root-nav[data-dragging] .root-nav__pill::after {
+  inset: -5px -4px;
+}
+.root-nav[data-compact][data-dragging] .root-nav__pill::after {
+  inset: -4px -2px;
+}
+@keyframes root-pill-beams {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
 .root-nav__item svg,
 .root-nav__item span {
   transition: scale 140ms ease-out, opacity 240ms ease, max-height 420ms ease-out;
@@ -575,6 +625,9 @@
 @media (prefers-reduced-motion: reduce) {
   .root-nav[data-dragging] {
     scale: 1;
+  }
+  .root-nav__pill::after {
+    animation: none !important;
   }
   .root-nav[data-dragging],
   .root-nav:not([data-dragging]),
