@@ -1,0 +1,21 @@
+/* Hoja "Descargá la app" (AppDownloadPrompt): mismo vidrio oscuro que la de organizadores (home.css, .org-sheet). */
+.new-chat__sheet.app-dl-sheet {
+  border-radius: 38px 38px 0 0;
+  background: linear-gradient(180deg, #2a2a2e, #1c1c1f 45%, #131315);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 -12px 48px rgba(0, 0, 0, 0.45);
+}
+
+@media (min-width: 640px) {
+  .new-chat__sheet.app-dl-sheet {
+    border-radius: 32px;
+  }
+}
+
+.app-dl-sheet__benefit-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(212, 255, 0, 0.1);
+  box-shadow: inset 0 0 0 0.5px rgba(212, 255, 0, 0.22);
+  color: #d4ff00;
+}

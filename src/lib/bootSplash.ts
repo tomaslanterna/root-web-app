@@ -7,6 +7,8 @@
  */
 export const BOOTED_KEY = "root_booted";
 export const BOOTED_ATTRIBUTE = "data-booted";
+/** Evento de `window` cuando el splash empieza a irse: las hojas que esperan al splash (AppDownloadPrompt) salen ahí. */
+export const SPLASH_GONE_EVENT = "root:splash-gone";
 
 /**
  * Script en línea que corre antes de pintar: si esta sesión ya arrancó, marca <html> y el CSS oculta el splash
