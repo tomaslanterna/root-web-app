@@ -1,6 +1,6 @@
 /**
  * Lista de eventos de la home agrupada por día ("HOY Vie 11 dic", "MAÑANA Sáb 12 dic", "DOM 20 dic"), la vista guardada
- * (Afiches / Agenda / Calendario), el texto social de cada evento ("Vale, Nico y 2 más" / "9 van") y los eventos que la
+ * (Afiches / Agenda / Mes), el texto social de cada evento ("Vale, Nico y 2 más" / "9 van") y los eventos que la
  * persona marcó "No me interesa". Lógica pura, sin React: tests en `eventDays.test.mjs`.
  */
 
@@ -32,14 +32,22 @@ export function parseEventDate(raw: string): Date {
 const dayKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
+/** Encabezado de un día: "Hoy" + "Vie 11 dic", "Mañana" + "Sáb 12 dic" o "Dom 20" + "dic". */
+export function dayHeading(date: Date, now: Date): { label: string; detail: string } {
+  const weekday = WEEKDAYS[date.getDay()];
+  const month = MONTHS[date.getMonth()];
+  const full = `${weekday} ${date.getDate()} ${month}`;
+  const key = dayKey(date);
+  if (key === dayKey(now)) return { label: "Hoy", detail: full };
+  if (key === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1))) return { label: "Mañana", detail: full };
+  return { label: `${weekday} ${date.getDate()}`, detail: month };
+}
+
 /**
  * Agrupa por día del teléfono, en el orden en que vienen (el backend ya los manda por fecha). Los días sin eventos no
  * aparecen. Un evento sin fecha válida va a un grupo "Próximamente" al final.
  */
 export function groupEventsByDay<T extends DayEvent>(events: readonly T[], now: Date): EventDay<T>[] {
-  const today = dayKey(now);
-  const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const tomorrow = dayKey(tomorrowDate);
   const groups = new Map<string, EventDay<T>>();
   let undated: EventDay<T> | null = null;
 
@@ -53,15 +61,7 @@ export function groupEventsByDay<T extends DayEvent>(events: readonly T[], now: 
     const key = dayKey(date);
     let group = groups.get(key);
     if (!group) {
-      const weekday = WEEKDAYS[date.getDay()];
-      const month = MONTHS[date.getMonth()];
-      const full = `${weekday} ${date.getDate()} ${month}`;
-      group =
-        key === today
-          ? { key, label: "Hoy", detail: full, events: [] }
-          : key === tomorrow
-            ? { key, label: "Mañana", detail: full, events: [] }
-            : { key, label: `${weekday} ${date.getDate()}`, detail: month, events: [] };
+      group = { key, ...dayHeading(date, now), events: [] };
       groups.set(key, group);
     }
     group.events.push(event);

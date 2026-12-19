@@ -1,14 +1,14 @@
 "use client";
 
 import "./home.css";
-import { CalendarDays, LayoutGrid, List, type LucideIcon } from "lucide-react";
+import { LayoutGrid, List, PanelTop, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { EventsView } from "@/lib/eventDays";
 
 const OPTIONS: { id: EventsView; label: string; icon: LucideIcon }[] = [
   { id: "grid", label: "Afiches", icon: LayoutGrid },
   { id: "list", label: "Agenda", icon: List },
-  { id: "calendar", label: "Calendario", icon: CalendarDays },
+  { id: "calendar", label: "Mes", icon: PanelTop },
 ];
 
 /** Control segmentado de la home: solo la opción activa muestra su nombre. */

@@ -50,12 +50,13 @@
  import { FeaturedRail, FEATURED_CARD } from "@/components/events/home/FeaturedRail";
  import { OrganizerCta, OrganizerSheet } from "@/components/events/home/OrganizerCta";
  import { DayHeader, ViewSwitch } from "@/components/events/home/ViewSwitch";
- import { EventAgendaRow, EventPosterCard } from "@/components/events/home/EventHomeCards";
+ import { EventAgendaRow, EventPosterCard, posterSrc } from "@/components/events/home/EventHomeCards";
+ import { HeaderGlow } from "@/components/events/home/HeaderGlow";
  import { EventContextMenu } from "@/components/events/home/EventContextMenu";
  import { useEventsView } from "@/hooks/useEventsView";
  import { useEventRsvp, type RsvpPatch } from "@/hooks/useEventRsvp";
  import { useHiddenEvents } from "@/hooks/useHiddenEvents";
- import { groupEventsByDay } from "@/lib/eventDays";
+ import { groupEventsByDay, type EventsView } from "@/lib/eventDays";
  import { haptic } from "@/lib/haptics";
  import { showToast } from "@/lib/toast";
 
@@ -90,6 +91,10 @@ function dayGroupStyle(viewMode: string, count: number, index: number): CSSPrope
   const estimate = 44 + (viewMode === "list" ? count * 84 : Math.ceil(count / 2) * 280);
   return { contentVisibility: "auto", containIntrinsicSize: `auto ${estimate}px` };
 }
+
+/** Botón de 42×38 de la cápsula del header (área táctil de 44px de alto). */
+const HEADER_ACTION =
+  "relative size-auto w-[42px] h-[38px] rounded-[19px] bg-transparent border-0 text-accent hover:bg-white/10 before:absolute before:inset-x-0 before:-inset-y-[3px] before:content-['']";
 
 const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3";
 
@@ -197,8 +202,10 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    const [showGoingOnly, setShowGoingOnly] = useState(false);
    // Filtro Afters: muestra solo afters (agrupados por noche), nunca mezclados con la grilla de eventos.
    const [showAfters, setShowAfters] = useState(false);
-   // Tarjeta "¿Organizás un evento?": no se muestra en afters ni mientras hay una búsqueda.
-   const showSubmitBanner = !showAfters && !debouncedQuery;
+   // Vista Mes: arriba van solo el header y los filtros, sin destacados ni tarjeta de organizadores.
+   const isMonthView = viewMode === "calendar" && !showAfters;
+   // Tarjeta "¿Organizás un evento?": no se muestra en afters, en la Vista Mes ni mientras hay una búsqueda.
+   const showSubmitBanner = !showAfters && !isMonthView && !debouncedQuery;
    const [organizersOpen, setOrganizersOpen] = useState(false);
    const openOrganizers = () => setOrganizersOpen(true);
    const [sortBy, setSortBy] = useState<"date" | "popular">("date");
@@ -227,7 +234,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    // (0 arriba, 1 colapsado) se pliegan a la vez el título "Destacados", las tarjetas (212×264 → 52×52) y la tarjeta de
    // organizadores. Cada parte pierde alto en línea recta con `p`, así que el bloque pierde exactamente lo que se
    // scrolleó: el espaciador lo devuelve y la lista no salta.
-   const showFeaturedRail = (featuredEvents.length > 0 || isLoadingFeatured) && !showAfters;
+   const showFeaturedRail = (featuredEvents.length > 0 || isLoadingFeatured) && !showAfters && !isMonthView;
    useEffect(() => {
      let frame = 0;
      let titleRange = 0;
@@ -305,6 +312,19 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      if (headerRef.current) observer.observe(headerRef.current);
      return () => observer.disconnect();
    }, []);
+
+   // Afiche del primer destacado, difuminado detrás del header (también en la Vista Mes y en afters).
+   const glowSrc = featuredEvents[0] ? posterSrc(featuredEvents[0]) : null;
+   // Lo que queda fijo arriba: header y filtros.
+   const stickyHeight = useCallback(
+     () => (headerRef.current?.offsetHeight ?? 0) + (stickyBarRef.current?.offsetHeight ?? 0),
+     [],
+   );
+   const changeView = (next: EventsView) => {
+     // La Vista Mes no tiene destacados: al entrar o salir cambia todo lo de arriba, así que se empieza del tope.
+     if ((next === "calendar") !== (viewMode === "calendar")) window.scrollTo({ top: 0, behavior: "instant" });
+     setViewMode(next);
+   };
 
    const openInbox = inbox?.open ?? (() => router.push("/chat?from=events"));
    // Los mensajes se abren solo con el botón: deslizar hacia el costado cambia de pestaña (TabSwipe).
@@ -606,6 +626,8 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    // El primer día va arriba, junto al selector de vista.
    const listReady = hasLoaded && !(isLoadingEvents && events.length === 0) && !(eventsError && events.length === 0) && !needsLoginForGoing;
    const firstDay = viewMode !== "calendar" && listReady && dayGroups.length > 0 ? dayGroups[0] : null;
+   const showMonth = isMonthView && listReady && displayEvents.length > 0;
+   const viewSwitch = <ViewSwitch value={viewMode} onChange={changeView} />;
    const goToLogin = () => router.push(loginHref(pathForFilters(linkedFilters, temporalPreset, linkCountry)));
 
    const clearFilters = () => {
@@ -792,31 +814,40 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
          className="sticky top-0 z-40 w-full bg-bg border-b border-line md:-mt-24 md:h-24 md:border-b-0"
        >
+         <HeaderGlow src={glowSrc} className="-z-10" />
          <div className="w-full max-w-7xl mx-auto px-4 md:px-6 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 flex items-center justify-between gap-3 md:hidden">
            <h1 className="m-0 shrink-0 flex">
              <RootLogo size={30} />
            </h1>
 
-           <div className="flex items-center gap-2 shrink-0">
-             <SearchButton />
-             <button
-               type="button"
-               aria-label={user ? "Abrir mensajes" : "Iniciar sesión para ver mensajes"}
-               onClick={(event) => {
-                 event.stopPropagation();
-                 if (!user) {
-                   router.push("/login");
-                   return;
-                 }
-                 openInbox();
-               }}
-               className="shrink-0 size-11 flex items-center justify-center rounded-control bg-surface border border-line text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent transition-colors"
-             >
-               <MessageSquare className="size-5" aria-hidden="true" />
-             </button>
+           {/* Buscar y mensajes en una sola cápsula de vidrio. El contenedor mide 44px para no cambiar el alto del header. */}
+           <div className="h-11 flex items-center shrink-0">
+             <div className="glass flex items-center h-10 px-[3px] rounded-[20px]">
+               <SearchButton className={HEADER_ACTION} iconClassName="size-[19px]" />
+               <button
+                 type="button"
+                 aria-label={user ? "Mensajes" : "Mensajes (iniciá sesión)"}
+                 onClick={(event) => {
+                   event.stopPropagation();
+                   if (!user) {
+                     router.push("/login");
+                     return;
+                   }
+                   openInbox();
+                 }}
+                 className={cn("shrink-0 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-accent transition-colors", HEADER_ACTION)}
+               >
+                 <MessageSquare className="size-[19px]" aria-hidden="true" />
+               </button>
+             </div>
            </div>
          </div>
        </header>
+
+       {/* La parte del reflejo que queda detrás del contenido, debajo del header y los filtros. */}
+       <div aria-hidden="true" className="fixed inset-x-0 top-0 z-0 h-[300px] pointer-events-none md:hidden">
+         <HeaderGlow src={glowSrc} />
+       </div>
 
        <PullToRefresh onRefresh={handleRefresh}>
          <div className="space-y-7 px-5 md:px-6 pt-0 pb-28 w-full max-w-7xl mx-auto">
@@ -1043,6 +1074,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              style={{ top: headerHeight }}
              className="sticky z-30 -mx-5 px-5 md:-mx-6 md:px-6 bg-bg !mt-0 !mb-0"
            >
+             <HeaderGlow src={glowSrc} top={headerHeight} className="-z-10" />
              {showFeaturedRail && (
                <FeaturedRail
                  events={featuredEvents}
@@ -1054,7 +1086,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              {/* "¿Organizás un evento?": justo debajo de destacados; se pliega con el scroll y queda el "+". */}
              {showSubmitBanner && (
                <div ref={submitBannerRef} className="overflow-hidden">
-                 <div ref={submitBannerInnerRef} className="pt-4 pb-1">
+                 <div ref={submitBannerInnerRef} className="pt-4">
                    <OrganizerCta onOpen={openOrganizers} />
                  </div>
                </div>
@@ -1063,16 +1095,23 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              {/* Filtros del listado: voy!, ¿Cuándo?, Ubicación */}
              <div
                ref={filtersContainerRef}
-               className="relative -mx-5 px-5 md:-mx-6 md:px-6 pt-3.5 pb-3"
+               className="relative -mx-5 px-5 md:-mx-6 md:px-6"
              >
-               <div className="flex items-center gap-2 overflow-x-auto hide-scrollbar whitespace-nowrap py-0.5 -mx-5 px-5 md:mx-0 md:px-0">
+               {/* Mismo aire arriba y abajo. Va como padding de la fila que scrollea para que no corte la sombra del vidrio. */}
+               <div
+                 className={cn(
+                   "flex items-center gap-1.5 overflow-x-auto hide-scrollbar whitespace-nowrap -mx-5 px-5 md:mx-0 md:px-0",
+                   isMonthView ? "py-4" : "py-[25px]",
+                 )}
+               >
              {/* País de un link: no es el propio, se saca con la X. */}
              {linkCountry && (
                <button
                  type="button"
                  onClick={leaveLinkCountry}
                  aria-label={`Dejar de ver eventos de ${linkCountryInfo?.name}`}
-                 className="root-logo-type shrink-0 h-[34px] flex items-center gap-1.5 rounded-[17px] border-[0.5px] border-accent/40 bg-accent/12 pl-2.5 pr-2 text-[11px] tracking-[-0.04em] text-accent select-none touch-manipulation focus-visible:outline-2 focus-visible:outline-accent"
+                 data-active
+                 className="home-chip gap-[5px] pl-2.5 pr-2 focus-visible:outline-2 focus-visible:outline-accent"
                >
                  <span aria-hidden="true">{linkCountryInfo?.flag}</span>
                  {linkCountryInfo?.name}
@@ -1082,12 +1121,8 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
 
              {/* Filtro 1: voy! */}
              <div
-               className={cn(
-                 "shrink-0 h-[34px] flex items-center rounded-[17px] border-[0.5px] transition-colors select-none",
-                 showGoingOnly
-                   ? "bg-accent/12 text-accent border-accent/40"
-                   : "border-white/[0.12] bg-white/[0.06] text-ink hover:bg-white/[0.1]",
-               )}
+               data-active={showGoingOnly || undefined}
+               className={cn("home-chip", !showGoingOnly && "glass")}
              >
                <button
                  type="button"
@@ -1099,8 +1134,8 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                    setIsDatesOpen(false);
                  }}
                  className={cn(
-                   "root-logo-type h-full inline-flex items-center rounded-full text-[11px] lowercase tracking-[-0.04em] focus-visible:outline-2 focus-visible:outline-accent",
-                   showGoingOnly ? "pl-3 pr-1" : "px-3",
+                   "inline-flex items-center focus-visible:outline-2 focus-visible:outline-accent",
+                   showGoingOnly ? "pl-2.5 pr-1" : "px-2.5",
                  )}
                >
                  voy!
@@ -1116,7 +1151,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                      e.stopPropagation();
                      setShowGoingOnly(false);
                    }}
-                   className="relative z-20 w-6 h-full rounded-full flex items-center justify-center text-accent hover:bg-white/10 active:scale-90 transition-transform touch-manipulation"
+                   className="z-20 w-7 flex items-center justify-center active:scale-90 transition-transform"
                    title="Quitar filtro voy!"
                    aria-label="Quitar filtro voy!"
                  >
@@ -1127,23 +1162,19 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
 
              {/* Filtro Afters: solo afters próximos o en curso, agrupados por noche. */}
              <div
-               className={cn(
-                 "shrink-0 h-[34px] flex items-center rounded-[17px] border-[0.5px] transition-colors select-none text-xs",
-                 showAfters
-                   ? "bg-accent/12 text-accent border-accent/40"
-                   : "border-white/[0.12] bg-white/[0.06] text-ink hover:bg-white/[0.1]",
-               )}
+               data-active={showAfters || undefined}
+               className={cn("home-chip", !showAfters && "glass")}
              >
                <button
                  type="button"
                  aria-pressed={showAfters}
                  onClick={() => (showAfters ? setShowAfters(false) : openAftersFilter())}
                  className={cn(
-                   "root-logo-type h-full flex items-center gap-1.5 text-[11px] tracking-[-0.04em] focus-visible:outline-2 focus-visible:outline-accent rounded-full",
+                   "flex items-center gap-[5px] focus-visible:outline-2 focus-visible:outline-accent",
                    showAfters ? "pl-2.5 pr-1" : "px-2.5",
                  )}
                >
-                 <Moon aria-hidden="true" className={cn("size-3.5 shrink-0", showAfters ? "text-accent" : "text-ink-2")} />
+                 <Moon aria-hidden="true" className="size-3 shrink-0" />
                  Afters
                </button>
                {showAfters && (
@@ -1156,7 +1187,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                      e.stopPropagation();
                      setShowAfters(false);
                    }}
-                   className="relative z-20 w-6 h-full rounded-full flex items-center justify-center text-accent hover:bg-white/10 active:scale-90 transition-transform touch-manipulation"
+                   className="z-20 w-7 flex items-center justify-center active:scale-90 transition-transform"
                    title="Quitar filtro Afters"
                    aria-label="Quitar filtro Afters"
                  >
@@ -1165,14 +1196,11 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                )}
              </div>
 
-             {/* Filtro 2: ¿Cuándo? */}
+             {/* Filtro 2: ¿Cuándo? En la Vista Mes no hace falta: solo queda si ya había una fecha aplicada, para poder sacarla. */}
+             {(!isMonthView || isDateActive) && (
              <div
-               className={cn(
-                 "shrink-0 h-[34px] flex items-center rounded-[17px] border-[0.5px] transition-colors select-none text-xs",
-                 isDateActive
-                   ? "bg-accent/12 text-accent border-accent/40"
-                   : "border-white/[0.12] bg-white/[0.06] text-ink hover:bg-white/[0.1]",
-               )}
+               data-active={isDateActive || undefined}
+               className={cn("home-chip", !isDateActive && "glass")}
              >
                <button
                  type="button"
@@ -1183,19 +1211,19 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                    setIsDatesOpen(false);
                  }}
                  className={cn(
-                   "root-logo-type h-full flex items-center gap-1.5 text-[11px] tracking-[-0.04em]",
+                   "flex items-center gap-[5px] focus-visible:outline-2 focus-visible:outline-accent",
                    isDateActive ? "pl-2.5 pr-1" : "pl-2.5 pr-2.5",
                  )}
                >
                  <Calendar
                    aria-hidden="true"
-                   className={cn("size-3.5 shrink-0", isDateActive ? "text-accent" : "text-ink-2")}
+                   className="size-3 shrink-0"
                  />
-                 <span className="max-w-[80px] sm:max-w-none truncate">{getDateLabel()}</span>
+                 <span className="max-w-[120px] sm:max-w-none truncate">{getDateLabel()}</span>
                  {!isDateActive && (
                    <ChevronDown
                      className={cn(
-                       "size-3.5 text-ink-2 transition-transform duration-200 shrink-0",
+                       "size-2.5 opacity-60 transition-transform duration-200 shrink-0",
                        isWhenOpen && "rotate-180",
                      )}
                    />
@@ -1212,7 +1240,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                      e.stopPropagation();
                      clearDateFilter();
                    }}
-                   className="relative z-20 w-6 h-full rounded-full flex items-center justify-center text-accent hover:bg-white/10 active:scale-90 transition-transform touch-manipulation"
+                   className="z-20 w-7 flex items-center justify-center active:scale-90 transition-transform"
                    title="Quitar filtro de fecha"
                    aria-label="Quitar filtro de fecha"
                  >
@@ -1220,15 +1248,12 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                  </button>
                )}
              </div>
+             )}
 
              {/* Filtro 3: Ubicación */}
              <div
-               className={cn(
-                 "shrink-0 h-[34px] flex items-center rounded-[17px] border-[0.5px] transition-colors select-none text-xs",
-                 isLocationActive
-                   ? "bg-accent/12 text-accent border-accent/40"
-                   : "border-white/[0.12] bg-white/[0.06] text-ink hover:bg-white/[0.1]",
-               )}
+               data-active={isLocationActive || undefined}
+               className={cn("home-chip", !isLocationActive && "glass")}
              >
                <button
                  type="button"
@@ -1240,19 +1265,19 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                    setIsDatesOpen(false);
                  }}
                  className={cn(
-                   "root-logo-type h-full flex items-center gap-1.5 text-[11px] tracking-[-0.04em]",
+                   "flex items-center gap-[5px] focus-visible:outline-2 focus-visible:outline-accent",
                    isLocationActive ? "pl-2.5 pr-1" : "pl-2.5 pr-2.5",
                  )}
                >
                  <MapPin
                    aria-hidden="true"
-                   className={cn("size-3.5 shrink-0", isLocationActive ? "text-accent" : "text-ink-2")}
+                   className="size-3 shrink-0"
                  />
-                 <span className="max-w-[80px] sm:max-w-none truncate">{getLocationLabel()}</span>
+                 <span className="max-w-[120px] sm:max-w-none truncate">{getLocationLabel()}</span>
                  {!isLocationActive && (
                    <ChevronDown
                      className={cn(
-                       "size-3.5 text-ink-2 transition-transform duration-200 shrink-0",
+                       "size-2.5 opacity-60 transition-transform duration-200 shrink-0",
                        isGenreOpen && "rotate-180",
                      )}
                    />
@@ -1269,7 +1294,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                      e.stopPropagation();
                      clearLocationFilter();
                    }}
-                   className="relative z-20 w-6 h-full rounded-full flex items-center justify-center text-accent hover:bg-white/10 active:scale-90 transition-transform touch-manipulation"
+                   className="z-20 w-7 flex items-center justify-center active:scale-90 transition-transform"
                    title="Quitar filtro de ubicación"
                    aria-label="Quitar filtro de ubicación"
                  >
@@ -1490,7 +1515,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
            {/* Espaciador dinámico que recupera la altura colapsada */}
            <div ref={collapseSpacerRef} aria-hidden="true" className="!my-0 !p-0" />
 
-           {/* Afters: título y cantidad. Eventos: el primer día ("HOY Vie 11 dic") con el selector de vista a la derecha. */}
+           {/* Afters: título y cantidad. Eventos: el primer día ("HOY Vie 11 dic") con el selector de vista a la derecha (en la Vista Mes lo lleva el primer mes). */}
            {showAfters ? (
              <div className="flex items-center justify-between gap-3 pt-2">
                <h2 className="font-display text-[22px] md:text-[28px] m-0 truncate min-w-0">Afters</h2>
@@ -1510,10 +1535,10 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                  </Button>
                </div>
              </div>
-           ) : (
+           ) : showMonth ? null : (
              <div className="!mb-3.5 flex items-center justify-between gap-3 min-h-[30px]">
                {firstDay ? <DayHeader id={`day-${firstDay.key}`} label={firstDay.label} detail={firstDay.detail} /> : <span />}
-               <ViewSwitch value={viewMode} onChange={setViewMode} />
+               {viewSwitch}
              </div>
            )}
 
@@ -1618,13 +1643,12 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              />
            ) : !hasLoaded || (isLoadingEvents && events.length === 0) ? (
              viewMode === "calendar" ? (
-               <div className="rounded-card border border-line bg-surface p-5 space-y-4 animate-pulse">
-                 <div className="h-8 w-48 rounded-full bg-white/10" />
-                 <div className="grid grid-cols-7 gap-2 pt-4">
-                   {Array.from({ length: 28 }).map((_, i) => (
-                     <div key={i} className="aspect-square rounded-2xl bg-white/5" />
-                   ))}
-                 </div>
+               <div className="month-grid month-grid--days -mx-2 pt-[18px]" aria-hidden="true">
+                 {Array.from({ length: 35 }).map((_, i) => (
+                   <div key={i} className="month-day">
+                     <span className="month-day__poster bg-[#16161A] animate-pulse" />
+                   </div>
+                 ))}
                </div>
              ) : viewMode === "list" ? (
                <div className={AGENDA_LAYOUT} aria-hidden="true">
@@ -1660,7 +1684,14 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
            ) : displayEvents.length > 0 ? (
              viewMode === "calendar" ? (
                <div key="calendar" className="tab-panel-in">
-                 <EventCalendarView events={displayEvents} />
+                 <EventCalendarView
+                   events={displayEvents}
+                   onToggleGoing={toggleGoing}
+                   onOpenMenu={openMenu}
+                   openMenuId={menu?.id}
+                   viewSwitch={viewSwitch}
+                   stickyHeight={stickyHeight}
+                 />
                </div>
              ) : (
                <div key={viewMode === "list" ? "list" : "grid"} className="tab-panel-in flex flex-col gap-[30px]">
