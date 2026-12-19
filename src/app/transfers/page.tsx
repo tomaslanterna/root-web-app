@@ -92,7 +92,7 @@ export default function TransfersPage() {
           ))}
         </div>
 
-        <div className="mt-3 h-9 md:h-10 px-3 flex items-center gap-2 rounded-xl bg-surface border border-white/10 text-ink-3 focus-within:border-accent">
+        <div className="mt-3 h-9 md:h-10 px-3 flex items-center gap-2 rounded-xl bg-surface border border-line text-ink-3 focus-within:border-accent">
           <Search className="size-4 shrink-0" aria-hidden="true" />
           <input
             type="search"

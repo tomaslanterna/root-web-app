@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useEffect, useRef, use } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ChevronLeft, Clock, RotateCcw, ShieldCheck } from "lucide-react";
 import { MessageComposer } from "@/components/ui/MessageComposer";
+import { Avatar } from "@/components/ui/Avatar";
+import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { TransferDealSkeleton } from "@/components/transfers/TransferSkeletons";
 import { ChatMessagesSkeleton } from "@/components/chat/ChatSkeletons";
@@ -19,8 +21,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useChat, useVisibleMessageReceipts } from "@/hooks/useChat";
 
 export default function TransferDealRoomPage({ params }: { params: Promise<{ id: string }> }) {
-  const router = useRouter();
   const { user } = useAuth();
+  const goBack = useBackNavigation("/transfers");
 
   const resolvedParams = use(params);
   const transferId = resolvedParams.id;
@@ -76,7 +78,11 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
   }
 
   if (!transfer) {
-    return <div className="p-8 text-center text-white">Transferencia no encontrada o no autorizada.</div>;
+    return (
+      <div className="min-h-[100dvh] bg-bg text-ink-2 p-8 flex items-center justify-center text-center text-sm">
+        Transferencia no encontrada o no autorizada.
+      </div>
+    );
   }
 
   const role = transferRole(transfer, user?.id);
@@ -89,151 +95,156 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
   });
   const breakdown = transferBreakdown(transfer);
   const counterpartyName = isSeller ? "Comprador" : (transfer.seller?.name || "Vendedor");
-  const counterpartyAvatar = isSeller ? null : transfer.seller?.avatar_url;
+  const counterpartyAvatar = isSeller ? undefined : transfer.seller?.avatar_url || undefined;
+  const eventWhen = [formatDate(transfer.event_date), formatTime(transfer.event_date)].filter(Boolean).join(" · ");
+  const canWrite =
+    role !== "viewer" &&
+    transfer.status !== "AVAILABLE" &&
+    !["COMPLETED", "REFUNDED", "CHARGEBACK", "CANCELLED"].includes(transfer.status);
 
   return (
-    <div className="flex flex-col h-[100dvh] bg-[#0B0D10] text-white">
-      {/* Header */}
-      <header className="shrink-0 sticky top-0 z-40 bg-[#0B0D10] border-b border-white/10 pt-safe-header pb-3">
-        <div className="px-4 py-3 flex items-center justify-between">
-          <SwipeBack />
-          <button onClick={() => router.back()} className="p-2 -ml-2 rounded-full hover:bg-white/10 active:scale-95 transition-all">
-            <ChevronLeft className="w-6 h-6" />
-          </button>
+    <div data-fixed-screen className="flex flex-col h-[100dvh] bg-bg text-ink">
+      {/* Mismo encabezado que el resto de la reventa (listado, vender, cobros). */}
+      <header className="shrink-0 sticky top-0 z-40 bg-bg border-b border-line">
+        <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <SwipeBack onBack={goBack} />
+            <button
+              type="button"
+              onClick={goBack}
+              aria-label="Volver"
+              className="size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <ChevronLeft className="size-[22px]" aria-hidden="true" />
+            </button>
+            <h1 className="font-display header-title-fit m-0 flex-1 min-w-0">
+              {role === "viewer" ? "Entrada" : "Transferencia"}
+            </h1>
+          </div>
 
-          <div className="flex flex-col items-center">
-            <div className="flex items-center gap-1.5 text-[#D4FF00]">
-              <ShieldCheck className="w-4 h-4" />
-              <h1 className="tech-label text-sm text-[#D4FF00]">{role === "viewer" ? "Entrada a la venta" : "Transferencia"}</h1>
+          {/* Resumen: evento, fecha y lo que se paga (o se recibe). */}
+          <div className="rounded-card bg-surface border border-line p-3.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="m-0 text-[15px] font-bold leading-tight text-ink truncate">
+                {transfer.event_name || transfer.ticket_tier_name || "Entrada"}
+              </h2>
+              {eventWhen && <p className="m-0 mt-1 text-xs text-ink-3">{eventWhen}</p>}
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="m-0 text-[11px] font-semibold text-ink-3">{isSeller ? "Recibís" : "Total"}</p>
+              <p className="m-0 num-display text-base text-accent">
+                {formatMoney(isSeller ? breakdown.price : breakdown.total, breakdown.currency)}
+              </p>
             </div>
           </div>
 
-          <div className="w-10"></div> {/* Spacer */}
-        </div>
-
-        {/* Resumen del Evento */}
-        <div className="px-4 pb-3 flex items-center justify-between bg-[#14171F] mx-4 rounded-xl border border-white/5 mb-3 p-3">
-          <div>
-            <h2 className="text-sm font-bold leading-tight">{transfer.event_name || transfer.ticket_tier_name || "Entrada"}</h2>
-            <p className="tech-mono text-[10px] text-neutral-400 mt-0.5">
-              {formatDate(transfer.event_date)} • {formatTime(transfer.event_date)}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="tech-label text-[10px] text-neutral-500">{isSeller ? "Recibís" : "Total"}</p>
-            <p className="num-display text-base text-[#D4FF00]">
-              {formatMoney(isSeller ? breakdown.price : breakdown.total, breakdown.currency)}
-            </p>
+          {/* Contraparte */}
+          <div className="flex items-center gap-2 text-xs text-ink-3">
+            <span>{role === "viewer" ? "Vende" : "Con"}</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface border border-line py-1 pl-1 pr-3">
+              <Avatar src={counterpartyAvatar} fallback={counterpartyName} size="sm" className="!size-6" />
+              <span className="text-xs font-semibold text-ink">{counterpartyName}</span>
+            </span>
           </div>
         </div>
       </header>
 
-      {/* Contraparte */}
-      <div className="shrink-0 px-4 py-2 flex items-center justify-center gap-2">
-        <span className="tech-label text-[10px] text-neutral-500">{role === "viewer" ? "Vende:" : "Tratando con:"}</span>
-        <div className="flex items-center gap-1.5 bg-white/5 pr-3 pl-1 py-1 rounded-full border border-white/10">
-          {counterpartyAvatar ? (
-             <img src={counterpartyAvatar} className="w-5 h-5 rounded-full object-cover" alt="Avatar" />
-          ) : (
-             <div className="w-5 h-5 rounded-full bg-neutral-800 flex items-center justify-center text-[8px] font-bold">
-               {counterpartyName.charAt(0)}
-             </div>
-          )}
-          <span className="text-xs font-semibold">{counterpartyName}</span>
-        </div>
-      </div>
-
-      {/* Chat Area */}
-      <div ref={chatAreaRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        <div className="text-center mb-6">
-          <Link href="/transfers/help" className="text-xs text-neutral-400 underline underline-offset-4 hover:text-white">
-            Cómo funcionan las transferencias
-          </Link>
-        </div>
-
-        {/* Antes del pago (W4) y después (W5): el pago confirmado ya lo cuenta el panel de después. */}
-        {buying && buying !== "paid" && (
-          <TransferBuyPanel transfer={transfer} role={role} actions={transferState} checkoutReturn={checkoutReturn} />
-        )}
-        <TransferAfterPayPanel transfer={transfer} role={role} actions={transferState} />
-
-        {role === "viewer" ? null : transfer.status === "AVAILABLE" ? (
-          <div className="flex flex-col items-center justify-center py-10 space-y-3">
-             <div className="w-12 h-12 bg-white/5 rounded-full flex items-center justify-center text-neutral-400">
-               <ShieldCheck className="w-6 h-6" />
-             </div>
-             <p className="text-neutral-400 text-sm font-bold uppercase tracking-wider text-center px-6">
-               Esperando a quien compre
-             </p>
-             <p className="text-xs text-neutral-500 text-center px-8">
-               Tu entrada está a la venta. Cuando alguien la reserve, se abre este chat para coordinar la entrega.
-             </p>
+      {/* Chat */}
+      <div ref={chatAreaRef} className="flex-1 overflow-y-auto overscroll-contain">
+        <div className="w-full max-w-2xl mx-auto px-4 py-4 flex flex-col gap-4">
+          <div className="text-center">
+            <Link href="/transfers/help" className="text-xs text-ink-3 underline underline-offset-4 hover:text-ink">
+              Cómo funcionan las transferencias
+            </Link>
           </div>
-        ) : isLoadingChat && messages.length === 0 ? (
-           <ChatMessagesSkeleton />
-        ) : (
-          messages.map((msg) => {
-            if (msg.type === "system") {
-              const card = systemMessageCard(msg.content, role);
-              const style = CARD_STYLES[card.tone];
-              const CardIcon = style.icon;
-              return (
-                <div key={msg.id} data-message-id={msg.id} className={cn("my-6 border rounded-xl p-4 text-center space-y-2 animate-fade-in", style.box)}>
-                  <div className={cn("w-10 h-10 rounded-full flex items-center justify-center mx-auto bg-white/5", style.text)}>
-                    <CardIcon className="w-5 h-5" aria-hidden="true" />
+
+          {/* Antes del pago (W4) y después (W5): el pago confirmado ya lo cuenta el panel de después. */}
+          {buying && buying !== "paid" && (
+            <TransferBuyPanel transfer={transfer} role={role} actions={transferState} checkoutReturn={checkoutReturn} />
+          )}
+          <TransferAfterPayPanel transfer={transfer} role={role} actions={transferState} />
+
+          {role === "viewer" ? null : transfer.status === "AVAILABLE" ? (
+            <div className="flex flex-col items-center justify-center py-10 gap-2 text-center">
+              <div className="size-12 rounded-full bg-surface border border-line flex items-center justify-center text-ink-3">
+                <ShieldCheck className="size-6" aria-hidden="true" />
+              </div>
+              <p className="m-0 mt-1 text-[15px] font-semibold text-ink">Esperando a quien compre</p>
+              <p className="m-0 px-6 text-sm text-ink-2 leading-snug">
+                Tu entrada está a la venta. Cuando alguien la reserve, se abre este chat para coordinar la entrega.
+              </p>
+            </div>
+          ) : isLoadingChat && messages.length === 0 ? (
+            <ChatMessagesSkeleton />
+          ) : (
+            messages.map((msg) => {
+              if (msg.type === "system") {
+                const card = systemMessageCard(msg.content, role);
+                const style = CARD_STYLES[card.tone];
+                const CardIcon = style.icon;
+                return (
+                  <div
+                    key={msg.id}
+                    data-message-id={msg.id}
+                    className={cn("my-2 rounded-card border p-4 flex flex-col items-center gap-2 text-center animate-fade-in", style.box)}
+                  >
+                    <div className={cn("size-10 rounded-full flex items-center justify-center bg-bg/40", style.text)}>
+                      <CardIcon className="size-5" aria-hidden="true" />
+                    </div>
+                    <h3 className={cn("m-0 font-bold text-sm", style.text)}>{card.title}</h3>
+                    <p className="m-0 text-[13px] text-ink-2 leading-snug">{card.body}</p>
                   </div>
-                  <h3 className={cn("font-bold text-sm", style.text)}>{card.title}</h3>
-                  <p className="text-xs text-neutral-300 font-medium">{card.body}</p>
+                );
+              }
+
+              const isMe = msg.sender_id === user?.id;
+              return (
+                <div key={msg.id} data-message-id={msg.id} className={cn("flex w-full", isMe ? "justify-end" : "justify-start")}>
+                  <div
+                    className={cn(
+                      "max-w-[80%] rounded-2xl px-4 py-2.5",
+                      isMe ? "bg-accent text-on-accent rounded-br-md" : "bg-surface border border-line text-ink rounded-bl-md",
+                    )}
+                  >
+                    <p className="m-0 text-sm leading-snug whitespace-pre-wrap break-words">{msg.content}</p>
+                    <span className={cn("mt-1 block text-right text-[10px] tabular-nums", isMe ? "text-on-accent/60" : "text-ink-3")}>
+                      {formatTime(msg.timestamp)}
+                    </span>
+                  </div>
                 </div>
               );
-            }
-
-            const isMe = msg.sender_id === user?.id;
-            return (
-              <div key={msg.id} data-message-id={msg.id} className={cn("flex w-full", isMe ? "justify-end" : "justify-start")}>
-                <div className={cn(
-                  "max-w-[75%] rounded-2xl px-4 py-2.5 relative",
-                  isMe
-                    ? "bg-[#D4FF00] text-black rounded-tr-sm"
-                    : "bg-[#14171F] border border-white/10 text-white rounded-tl-sm"
-                )}>
-                  <p className="text-sm font-medium leading-snug">{msg.content}</p>
-                  <span className={cn(
-                    "text-[9px] font-bold mt-1 block text-right",
-                    isMe ? "text-neutral-800" : "text-neutral-500"
-                  )}>
-                    {formatTime(msg.timestamp)}
-                  </span>
-                </div>
-              </div>
-            );
-          })
-        )}
+            })
+          )}
+        </div>
       </div>
 
-      {/* Escribir en el chat (no con la transferencia cerrada) */}
-      <div className="shrink-0 bg-[#0B0D10] border-t border-white/10 p-4 pb-8 space-y-3 empty:hidden">
-        {/* Chat Input (Oculto si el trato ya cerró o hay disputa) */}
-        {role !== "viewer" && transfer.status !== "AVAILABLE" && !["COMPLETED", "REFUNDED", "CHARGEBACK", "CANCELLED"].includes(transfer.status) && (
-          <MessageComposer
-            value={message}
-            onChange={setMessage}
-            onSubmit={() => void handleSend()}
-            placeholder="Escribí un mensaje…"
-            label="Escribir mensaje"
-            sendLabel="Enviar mensaje"
-            maxLength={4000}
-          />
-        )}
-      </div>
+      {/* Escribir en el chat (no con la transferencia cerrada ni antes de que alguien la reserve). */}
+      {canWrite && (
+        <div className="shrink-0 bg-bg border-t border-line">
+          <div className="w-full max-w-2xl mx-auto px-2 pt-2 pb-[calc(0.5rem+var(--root-safe-bottom))] md:px-4 md:pt-3">
+            <MessageComposer
+              value={message}
+              onChange={setMessage}
+              onSubmit={() => void handleSend()}
+              placeholder="Escribí un mensaje…"
+              label="Escribir mensaje"
+              sendLabel="Enviar mensaje"
+              maxLength={4000}
+              variant="chat"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
+// Tarjetas de los mensajes del sistema (pagada, entregada, reclamo…) con los colores de la app. No hay token de
+// advertencia: queda el ámbar, como en el resto de la reventa.
 const CARD_STYLES: Record<CardTone, { box: string; text: string; icon: typeof CheckCircle2 }> = {
-  info: { box: "border-white/15 bg-white/5", text: "text-white", icon: Clock },
-  success: { box: "border-[#D4FF00]/30 bg-[#D4FF00]/10", text: "text-[#D4FF00]", icon: CheckCircle2 },
+  info: { box: "border-line bg-surface", text: "text-ink", icon: Clock },
+  success: { box: "border-accent/30 bg-accent/10", text: "text-accent", icon: CheckCircle2 },
   warning: { box: "border-amber-400/30 bg-amber-400/10", text: "text-amber-300", icon: AlertTriangle },
-  danger: { box: "border-red-500/30 bg-red-500/10", text: "text-red-400", icon: AlertTriangle },
-  muted: { box: "border-neutral-500/30 bg-neutral-500/10", text: "text-neutral-400", icon: RotateCcw },
+  danger: { box: "border-danger/30 bg-danger/10", text: "text-danger", icon: AlertTriangle },
+  muted: { box: "border-line bg-surface-2", text: "text-ink-3", icon: RotateCcw },
 };
