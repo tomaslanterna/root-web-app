@@ -316,6 +316,10 @@ export function SellTicketForm({ initialEventId = null }: Props) {
             <span className="text-xs text-ink-2">
               {purchaseProofHint(ticketera)}
             </span>
+            <span className="text-xs text-ink-2">
+              Cada publicación es una entrada. Con una compra de varias, publicás de a una con el mismo comprobante, hasta
+              las que compraste de esa tanda.
+            </span>
             <input
               ref={fileInput}
               type="file"
