@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { ChevronLeft, Plus, Search, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Button } from "@/components/ui/Button";
@@ -49,7 +50,7 @@ export default function TransfersPage() {
           >
             <ChevronLeft className="size-[22px]" aria-hidden="true" />
           </button>
-          <h1 className="font-display text-[26px] m-0 flex-1">Transfers</h1>
+          <h1 className="font-display text-[26px] m-0 flex-1">Reventa</h1>
           <Button onClick={() => router.push("/transfers/sell")} className="h-11 pl-2.5 pr-3.5">
             <Plus className="size-[18px]" strokeWidth={2.4} aria-hidden="true" /> Vender
           </Button>
@@ -58,14 +59,18 @@ export default function TransfersPage() {
         <div className="mt-4 p-3.5 flex gap-3 rounded-card bg-info/[0.08] border border-info/25">
           <ShieldCheck className="size-[22px] shrink-0 text-info" aria-hidden="true" />
           <div className="flex flex-col gap-1">
-            <span className="text-[15px] font-semibold">Mercado P2P seguro</span>
+            <span className="text-[15px] font-semibold">Nunca más caro que en la ticketera</span>
             <span className="text-sm leading-snug text-ink-2">
-              Precio tope: el valor de taquilla original. root retiene el dinero hasta que confirmes que entraste al evento.
+              Se paga con Mercado Pago. Si no te entregan la entrada a tiempo o un reclamo sale a tu favor, te devolvemos el
+              total.{" "}
+              <Link href="/transfers/help" className="text-ink underline underline-offset-4">
+                Cómo funciona
+              </Link>
             </span>
           </div>
         </div>
 
-        <div role="tablist" aria-label="Transfers" className="relative mt-4 flex p-[2px] rounded-lg bg-surface border border-line">
+        <div role="tablist" aria-label="Entradas" className="relative mt-4 flex p-[2px] rounded-lg bg-surface border border-line">
           <TabIndicator variant="pill" />
           {([
             { id: "explorar", label: "Explorar" },
@@ -125,7 +130,7 @@ export default function TransfersPage() {
                     style={{ backgroundImage: `url(${transfer.event_image || FALLBACK_IMAGE})` }}
                   />
                   <span className="flex-1 min-w-0 flex flex-col gap-1">
-                    <span className="text-base font-semibold truncate">{transfer.event_name || "Evento privado"}</span>
+                    <span className="text-base font-semibold truncate">{transfer.event_name || "Entrada"}</span>
                     <span className="label-mono text-accent">{formatDate(transfer.event_date)}</span>
                     <span className="text-[13px] text-ink-2 truncate">
                       {transfer.ticket_tier_name ? `${transfer.ticket_tier_name} · ` : ""}Vende {transfer.seller?.name || "usuario verificado"}
@@ -149,7 +154,7 @@ export default function TransfersPage() {
             })
           ) : (
             <p className="py-12 text-center text-[15px] text-ink-2">
-              {activeTab === "mis-ofertas" ? "Todavía no publicaste ofertas." : "No hay entradas disponibles."}
+              {activeTab === "mis-ofertas" ? "Todavía no vendiste ni compraste entradas." : "No hay entradas disponibles."}
             </p>
           )}
         </div>

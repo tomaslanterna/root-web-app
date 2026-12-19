@@ -175,6 +175,29 @@ Pantalla de la transferencia por estado: instrucciones de entrega para el vended
 
 Términos (§5) con lo que diga el abogado, pantalla de ayuda con las reglas, eventos `transfer_*` del Tracking Plan, y la sección de transferencias en `AGENTS.md`.
 
+**Hecho (dic 2026):** ayuda en `/transfers/help` (link desde el listado y el detalle), textos viejos corregidos (que root retenía la plata, "conversación cifrada", la calificación ★ 5.0 inventada) y la sección en `AGENTS.md`. **Falta:** los términos (§5 de `/terms`), cuando esté el texto del abogado; y los eventos, que esperan al SDK de analítica del `Tracking_Plan.md` (hoy solo hay page views de Vercel).
+
+**Eventos `transfer_*`** (convención del Tracking Plan: `objeto_acción` en pasado, `snake_case`, sin datos personales ni texto libre; ids sí). Los hechos del servidor (reembolsos, contracargos, cierre automático, conciliación) se miden desde la base, no desde la app.
+
+| Evento | Cuándo (archivo) | Propiedades |
+|---|---|---|
+| `transfer_sell_started` | Se abre `/transfers/sell` (`sell/page.tsx`) | `entry: "list" \| "event" \| "direct"`, `payment_account_state` |
+| `payment_account_connect_started` | "Conectar Mercado Pago" (`MercadoPagoConnectCard`) | `reconnect: boolean` |
+| `payment_account_connect_returned` | Vuelta con `?mp=` (`sell/page.tsx`) | `outcome: connected \| denied \| expired \| taken \| error` |
+| `transfer_published` | Publicación aceptada (`SellTicketForm`) | `transfer_id`, `event_id`, `currency`, `delivery_method`, `ticketera`, `price_ratio` (precio / lo que salió, en décimos) |
+| `transfer_publish_failed` | Error al publicar (`SellTicketForm`) | `error_code` (el código del backend, no el mensaje) |
+| `transfer_viewed` | Se abre `/transfers/{id}` | `transfer_id`, `role`, `status` |
+| `transfer_reserved` | "Comprar" reserva (`TransferBuyPanel`) | `transfer_id` |
+| `transfer_checkout_opened` | Se abre el checkout (`TransferBuyPanel`) | `transfer_id`, `currency` |
+| `transfer_checkout_returned` | Vuelta con `?status=` (`transfers/[id]`) | `transfer_id`, `checkout_return` |
+| `transfer_payment_confirmed` | El comprador ve PAID después de confirmar | `transfer_id`, `seconds_waiting` |
+| `transfer_delivered` | "Marcar como entregada" (`TransferAfterPayPanel`) | `transfer_id`, `delivery_method`, `with_file` |
+| `transfer_confirmed` | "Entré bien" | `transfer_id` |
+| `transfer_dispute_opened` / `transfer_dispute_replied` | Reclamo y respuesta | `transfer_id`, `files_count` |
+| `transfer_dispute_resolved` | Panel de ADMIN | `transfer_id`, `resolution` |
+
+Embudos: venta `transfer_sell_started → payment_account_connect_returned(connected) → transfer_published → transfer_delivered`; compra `transfer_viewed(viewer) → transfer_reserved → transfer_checkout_opened → transfer_payment_confirmed → transfer_confirmed`.
+
 ---
 
 ## 4. Pruebas en sandbox

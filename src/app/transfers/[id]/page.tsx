@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ChevronLeft, Clock, RotateCcw, ShieldCheck } from "lucide-react";
 import { MessageComposer } from "@/components/ui/MessageComposer";
 import { SwipeBack } from "@/components/ui/SwipeBack";
@@ -113,7 +114,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
         {/* Resumen del Evento */}
         <div className="px-4 pb-3 flex items-center justify-between bg-[#14171F] mx-4 rounded-xl border border-white/5 mb-3 p-3">
           <div>
-            <h2 className="text-sm font-bold leading-tight">{transfer.event_name || "Evento Privado"}</h2>
+            <h2 className="text-sm font-bold leading-tight">{transfer.event_name || transfer.ticket_tier_name || "Entrada"}</h2>
             <p className="tech-mono text-[10px] text-neutral-400 mt-0.5">
               {formatDate(transfer.event_date)} • {formatTime(transfer.event_date)}
             </p>
@@ -139,18 +140,15 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
              </div>
           )}
           <span className="text-xs font-semibold">{counterpartyName}</span>
-          <span className="tech-mono text-[10px] text-indigo-400 flex items-center ml-1 font-bold">
-             ★ 5.0
-          </span>
         </div>
       </div>
 
       {/* Chat Area */}
       <div ref={chatAreaRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
         <div className="text-center mb-6">
-          <span className="bg-neutral-800 text-neutral-400 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full">
-            La conversación está cifrada
-          </span>
+          <Link href="/transfers/help" className="text-xs text-neutral-400 underline underline-offset-4 hover:text-white">
+            Cómo funcionan las transferencias
+          </Link>
         </div>
 
         {/* Antes del pago (W4) y después (W5): el pago confirmado ya lo cuenta el panel de después. */}
@@ -165,10 +163,10 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
                <ShieldCheck className="w-6 h-6" />
              </div>
              <p className="text-neutral-400 text-sm font-bold uppercase tracking-wider text-center px-6">
-               Esperando a un comprador
+               Esperando a quien compre
              </p>
              <p className="text-xs text-neutral-500 text-center px-8">
-               Tu oferta está pública. Cuando un comprador inicie el trato, este chat se habilitará automáticamente.
+               Tu entrada está a la venta. Cuando alguien la reserve, se abre este chat para coordinar la entrega.
              </p>
           </div>
         ) : isLoadingChat && messages.length === 0 ? (
