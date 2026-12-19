@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CalendarDays, CheckCheck, ChevronLeft, LockOpen, MessageCircle, RefreshCw, ShieldCheck, Sparkles, UserCheck, UserPlus, Users } from "lucide-react";
+import { Bell, CalendarDays, CheckCheck, ChevronLeft, LockOpen, MessageCircle, RefreshCw, ShieldCheck, Sparkles, Ticket, UserCheck, UserPlus, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -26,7 +26,14 @@ const typeIcon: Partial<Record<string, typeof Bell>> = {
   "social.follow_request": UserCheck,
   // Te aceptaron: ya ves su perfil privado.
   "social.follow_accepted": LockOpen,
+  // Cuenta de Mercado Pago para cobrar: lleva a Ajustes → Cobros, con el mismo ícono.
+  "payments.reconnect": Wallet,
 };
+
+/** Transferencias de entradas (transfer.*): todas con el ícono de entrada. */
+function iconForType(type: string) {
+  return typeIcon[type] ?? (type.startsWith("transfer.") ? Ticket : undefined);
+}
 
 function relativeTime(value: string) {
   const elapsed = new Date(value).getTime() - Date.now();
@@ -101,7 +108,7 @@ export default function NotificationsPage() {
               const unread = group.isUnread;
               const count = groupCountLabel(group);
               // Mensajes de una crew: ícono de crew aunque la categoría sea "mensajes".
-              const Icon = typeIcon[item.type] || (item.data?.chat_kind === "crew" ? Users : categoryIcon[item.category]) || Bell;
+              const Icon = iconForType(item.type) || (item.data?.chat_kind === "crew" ? Users : categoryIcon[item.category]) || Bell;
               return (
                 <button key={item.id} type="button" onClick={() => void open(group)} className="flex min-h-[92px] w-full items-start gap-3 p-4 text-left transition-colors hover:bg-surface-2">
                   <span className={cn("mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-control", unread ? "bg-accent/12 text-accent" : "bg-surface-2 text-ink-2")}>

@@ -25,3 +25,36 @@ export async function openExternalUrl(url: string): Promise<void> {
   }
   window.location.assign(parsed.toString());
 }
+
+/**
+ * Avisa cuando se cierra el navegador de adentro de la app (`browserFinished`: la persona tocó "Listo" o volvió).
+ * Al cerrarlo la página no pasa a segundo plano, así que `visibilitychange` no se entera. En la web no hace nada.
+ */
+export function onExternalBrowserClosed(callback: () => void): () => void {
+  if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable("Browser")) return () => undefined;
+  let disposed = false;
+  let remove: (() => Promise<void>) | undefined;
+  void import("@capacitor/browser")
+    .then(({ Browser }) => Browser.addListener("browserFinished", callback))
+    .then((handle) => {
+      if (disposed) void handle.remove();
+      else remove = () => handle.remove();
+    })
+    .catch(() => undefined);
+  return () => {
+    disposed = true;
+    void remove?.();
+  };
+}
+
+/** Cierra el navegador de adentro si quedó abierto (por ejemplo al volver a la app con un link `root://`). En
+ * Android no se puede cerrar desde la app: no hace nada. */
+export async function closeExternalBrowser(): Promise<void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "ios" || !Capacitor.isPluginAvailable("Browser")) return;
+  try {
+    const { Browser } = await import("@capacitor/browser");
+    await Browser.close();
+  } catch {
+    // No había ninguno abierto.
+  }
+}

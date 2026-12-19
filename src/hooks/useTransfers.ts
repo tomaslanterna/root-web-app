@@ -9,11 +9,12 @@ import {
 } from "@/services/transfers";
 import { useAuth } from "@/context/AuthContext";
 import { useMutation } from "@/hooks/useMutation";
-import { openExternalUrl } from "@/lib/externalBrowser";
+import { onExternalBrowserClosed, openExternalUrl } from "@/lib/externalBrowser";
 import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
 import { apiErrorCode, apiErrorMessage } from "@/lib/apiErrors";
 import { compressImageToJpeg } from "@/lib/compressImage";
 import { isPdfFile, shouldPollTransfer, transferErrorMessage, TRANSFER_POLL_MS } from "@/lib/transfers";
+import { paymentAccountState } from "@/lib/mercadoPagoConnect";
 
 /** Texto para un error de transferencias o pagos: el del código conocido, si no el general. */
 export function transferErrorText(error: unknown, fallback: string): string {
@@ -192,9 +193,15 @@ export function usePaymentAccount(enabled = true) {
 
   useEffect(() => {
     if (!enabled) return;
-    return watchAppVisibility((visible) => {
+    const stopWatching = watchAppVisibility((visible) => {
       if (visible) refresh();
     });
+    // En la app la autorización se abre en el navegador de adentro: cerrarlo no pasa la página a segundo plano.
+    const stopBrowser = onExternalBrowserClosed(refresh);
+    return () => {
+      stopWatching();
+      stopBrowser();
+    };
   }, [enabled, refresh]);
 
   const connect = useMutation(async () => {
@@ -204,10 +211,8 @@ export function usePaymentAccount(enabled = true) {
 
   return {
     account,
-    /** Conectada y lista para cobrar. */
-    isConnected: Boolean(account?.connected && account.status === "active"),
-    /** Estuvo conectada pero hay que volver a autorizar. */
-    needsReconnect: Boolean(account?.connected && account.status && account.status !== "active"),
+    /** `none`, `active`, `reconnect` o `wrong_country`; null mientras carga (o si falló). */
+    state: account ? paymentAccountState(account) : null,
     isLoading: remote.isLoading,
     loadError: remote.error,
     refresh,

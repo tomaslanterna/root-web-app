@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft, Plus, Search, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import type { Transfer } from "@/services/transfers";
-import { Modal, AlertModal, ConfirmModal } from "@/components/ui/Modal";
+import { AlertModal, ConfirmModal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -23,22 +23,12 @@ export default function TransfersPage() {
   
   const { transfers, isLoading, reserve, isReserving } = useTransfers(activeTab);
   
-  // Create Modal State
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [newEventId, setNewEventId] = useState("");
-  const [newPrice, setNewPrice] = useState("");
   // Modal States
   const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "" });
 
 
   const showAlert = (title: string, message: string) => setAlertConfig({ isOpen: true, title, message });
 
-  const handleCreateTransfer = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newEventId || !newPrice) return;
-    // Publicar ahora pide tanda, ticketera, forma de entrega y comprobante (B5): ese formulario es el paso "Vender" (W3).
-    showAlert("Todavía no", "Vender entradas con Mercado Pago llega en la próxima versión.");
-  };
 
   const filteredTransfers = transfers.filter(t => 
     (t.event_name || t.event_id || "").toLowerCase().includes(search.toLowerCase())
@@ -72,8 +62,6 @@ export default function TransfersPage() {
     }
   };
 
-  const fieldClass =
-    "w-full h-12 px-3.5 rounded-control bg-bg border border-line-strong text-[15px] text-ink placeholder:text-ink-3 outline-none focus:border-accent transition-colors";
   const formatDate = (raw?: string) => {
     if (!raw) return "Fecha a confirmar";
     const date = new Date(raw);
@@ -85,48 +73,6 @@ export default function TransfersPage() {
 
   return (
     <div className="flex flex-col min-h-screen bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-      <Modal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        title="Vender una entrada"
-        footer={
-          <Button onClick={handleCreateTransfer} size="full">
-            Publicar oferta
-          </Button>
-        }
-      >
-        <form onSubmit={handleCreateTransfer} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="transfer-event" className="text-[13px] font-semibold">ID del evento</label>
-            <input
-              id="transfer-event"
-              type="text"
-              required
-              value={newEventId}
-              onChange={(e) => setNewEventId(e.target.value)}
-              className={fieldClass}
-              placeholder="ej. e1"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="transfer-price" className="text-[13px] font-semibold">Precio</label>
-            <input
-              id="transfer-price"
-              type="number"
-              inputMode="numeric"
-              required
-              value={newPrice}
-              onChange={(e) => setNewPrice(e.target.value)}
-              aria-describedby="transfer-price-help"
-              className={cn(fieldClass, "num-mono")}
-              placeholder="ej. 650"
-            />
-            <span id="transfer-price-help" className="text-xs text-ink-2">
-              Como máximo, el valor de taquilla original.
-            </span>
-          </div>
-        </form>
-      </Modal>
 
       <AlertModal
         isOpen={alertConfig.isOpen}
@@ -156,7 +102,7 @@ export default function TransfersPage() {
             <ChevronLeft className="size-[22px]" aria-hidden="true" />
           </button>
           <h1 className="font-display text-[26px] m-0 flex-1">Transfers</h1>
-          <Button onClick={() => setIsModalOpen(true)} className="h-11 pl-2.5 pr-3.5">
+          <Button onClick={() => router.push("/transfers/sell")} className="h-11 pl-2.5 pr-3.5">
             <Plus className="size-[18px]" strokeWidth={2.4} aria-hidden="true" /> Vender
           </Button>
         </header>

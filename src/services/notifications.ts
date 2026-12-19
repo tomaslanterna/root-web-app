@@ -183,6 +183,9 @@ export function notificationPath(data: unknown, userId: string): string | null {
         : null;
     case "kyc.status":
       return "/settings";
+    case "payments.reconnect":
+      // Mercado Pago cortó la conexión de la cuenta con la que se cobran las ventas de entradas.
+      return "/settings/payments";
   }
   if (type.startsWith("event.") && isUuid(payload.event_id)) return `/events/${payload.event_id}?origin=%2Fnotifications`;
   if (type.startsWith("post.") && isUuid(payload.post_id)) return `/posts/${payload.post_id}`;
