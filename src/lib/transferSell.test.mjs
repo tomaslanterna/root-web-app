@@ -110,6 +110,17 @@ test("comprobante de compra: solo PDF o mail original", () => {
   const tier = { name: "General", faceValue: 1200, currency: "UYU", soldOut: false };
   const withPhoto = { eventId: "e", tier, priceText: "1100", deliveryMethod: "nominal", ticketera: "tickantel", proof: { type: "image/png", name: "a.png", size: 10 } };
   assert.match(s.validateSellForm(withPhoto).proof, /capturas/);
+  // Entraste no da comprobante: la captura vale (sale "sin verificar"); el PDF también.
+  assert.equal(s.purchaseProofProblem({ type: "image/png", name: "captura.png", size: 1e5 }, "entraste"), null);
+  assert.equal(s.purchaseProofProblem({ type: "application/pdf", name: "e.pdf", size: 1e5 }, "entraste"), null);
+  assert.match(s.purchaseProofProblem({ type: "image/png", name: "captura.png", size: 1e5 }, "redtickets"), /capturas/);
+  assert.equal(s.validateSellForm({ ...withPhoto, ticketera: "entraste" }).proof, undefined);
+  assert.equal(s.acceptsScreenshotProof("entraste"), true);
+  assert.equal(s.acceptsScreenshotProof("tickantel"), false);
+  assert.equal(s.acceptsScreenshotProof(null), false);
+  assert.match(s.purchaseProofHint("entraste"), /Entraste no manda comprobante.*no está verificado/);
+  assert.match(s.purchaseProofHint("redtickets"), /PDF que te llegó adjunto/);
+  assert.match(s.purchaseProofHint(null), /Capturas y fotos no sirven/);
 });
 
 test("validación del formulario", () => {

@@ -16,6 +16,8 @@ import {
   sellableTiers,
   ticketeraFromUrl,
   validateSellForm,
+  acceptsScreenshotProof,
+  purchaseProofHint,
   type SellDeliveryMethod,
   type SellFormField,
 } from "@/lib/transferSell";
@@ -312,13 +314,12 @@ export function SellTicketForm({ initialEventId = null }: Props) {
           <div className="flex flex-col gap-2">
             <span className="text-sm font-bold text-ink">Comprobante de compra</span>
             <span className="text-xs text-ink-2">
-              El PDF que te mandó la ticketera o el mail de la compra (.eml), tal como llegaron. Lo comparamos con la
-              tanda y el precio que elegiste. Capturas y fotos no sirven.
+              {purchaseProofHint(ticketera)}
             </span>
             <input
               ref={fileInput}
               type="file"
-              accept="application/pdf,.pdf,message/rfc822,.eml"
+              accept={acceptsScreenshotProof(ticketera) ? "image/*,application/pdf,.pdf,message/rfc822,.eml" : "application/pdf,.pdf,message/rfc822,.eml"}
               className="sr-only"
               onChange={(e) => {
                 setProof(e.target.files?.[0] ?? null);
@@ -340,7 +341,7 @@ export function SellTicketForm({ initialEventId = null }: Props) {
               </div>
             ) : (
               <Button variant="secondary" size="full" onClick={() => fileInput.current?.click()}>
-                <Upload className="size-4" aria-hidden="true" /> Subir PDF o mail
+                <Upload className="size-4" aria-hidden="true" /> {acceptsScreenshotProof(ticketera) ? "Subir captura" : "Subir PDF o mail"}
               </Button>
             )}
             {visibleError("proof") && <FieldError>{visibleError("proof")}</FieldError>}

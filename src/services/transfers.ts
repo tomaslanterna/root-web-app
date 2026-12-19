@@ -32,6 +32,8 @@ export interface Transfer {
   service_fee?: number | null;
   delivery_method?: TransferDeliveryMethod | null;
   ticketera?: string | null;
+  /** false: la ticketera no da comprobante y solo se vio una captura (Entraste). Ausente en las sin comprobante. */
+  proof_verified?: boolean | null;
   /** Hasta cuándo dura la reserva para pagar (RESERVED / PAYMENT_PENDING). */
   reserved_until?: string | null;
   /** Hasta cuándo tiene el vendedor para entregar (PAID). */
@@ -126,9 +128,11 @@ export const transfersApi = {
   },
 
   /** Sube el comprobante de compra (foto ya en JPEG, o PDF) a la carpeta privada del vendedor. Requiere KYC. */
-  uploadTransferProof: async (file: File): Promise<string> => {
+  /** `ticketera`: con una que no da comprobante (Entraste) el backend acepta una captura. */
+  uploadTransferProof: async (file: File, ticketera?: string): Promise<string> => {
     const form = new FormData();
     form.append("file", file);
+    if (ticketera) form.append("ticketera", ticketera);
     const { data } = await api.post<{ proof_file_key: string }>("/v1/transfers/proofs", form);
     return data.proof_file_key;
   },

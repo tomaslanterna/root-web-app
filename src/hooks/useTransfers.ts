@@ -177,8 +177,10 @@ export interface PublishTransferInput extends Omit<PublishTransferRequest, "proo
 /** Vender: sube el comprobante (foto → JPEG) y publica. */
 export function usePublishTransfer() {
   const { mutate, isLoading, error, data } = useMutation(async ({ proof, ...input }: PublishTransferInput) => {
-    // Sin pasar por canvas: el backend revisa el PDF o el mail tal como salieron de la ticketera.
-    const proofFileKey = await transfersApi.uploadTransferProof(proof);
+    // El PDF o el mail van tal cual (el backend revisa que no estén editados). Solo la captura de una ticketera sin
+    // comprobante (Entraste) pasa por canvas a JPEG, como el resto de las fotos.
+    const file = isPdfFile(proof) || /\.eml$/i.test(proof.name) || proof.type === "message/rfc822" ? proof : await prepareUpload(proof);
+    const proofFileKey = await transfersApi.uploadTransferProof(file, input.ticketera);
     return transfersApi.createTransfer({ ...input, proof_file_key: proofFileKey });
   });
   return { publish: mutate, isPublishing: isLoading, publishError: error, published: data };

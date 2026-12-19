@@ -103,7 +103,29 @@ export const TICKETERAS: readonly Ticketera[] = [
   { slug: "redtickets", label: "RedTickets" },
   { slug: "passline", label: "Passline" },
   { slug: "venti", label: "Venti" },
+  { slug: "entraste", label: "Entraste" },
 ];
+
+/**
+ * Ticketeras que no dan comprobante (solo se ve la compra en su app): para ellas se acepta una captura, y quien compra
+ * ve "Comprobante sin verificar". Igual que la lista del backend (`TRANSFER_PROOF_SCREENSHOT_TICKETERAS`).
+ */
+export const SCREENSHOT_PROOF_TICKETERAS: readonly string[] = ["entraste"];
+
+export function acceptsScreenshotProof(ticketera: string | null | undefined): boolean {
+  return Boolean(ticketera) && SCREENSHOT_PROOF_TICKETERAS.includes(ticketera as string);
+}
+
+/** Qué subir como comprobante, según la ticketera. */
+export function purchaseProofHint(ticketera: string | null | undefined): string {
+  if (acceptsScreenshotProof(ticketera)) {
+    return `${ticketeraLabel(ticketera)} no manda comprobante: subí una captura de la compra en su app donde se vean el evento, la tanda y el precio. Quien compra va a ver que el comprobante no está verificado.`;
+  }
+  if (ticketera === "redtickets") {
+    return "El PDF que te llegó adjunto en el mail de compra de RedTickets, tal cual, o el mail (.eml). Lo comparamos con la tanda y el precio que elegiste. Capturas y fotos no sirven.";
+  }
+  return "El PDF que te mandó la ticketera o el mail de la compra (.eml), tal como llegaron. Lo comparamos con la tanda y el precio que elegiste. Capturas y fotos no sirven.";
+}
 
 const TICKETERA_SLUG = /^[a-z0-9][a-z0-9-]{1,39}$/;
 
@@ -170,14 +192,19 @@ export function proofFileProblem(file: { type?: string; name?: string; size?: nu
  * revisa que no esté editado (o la firma DKIM del mail) y compara el precio con el de la tanda; capturas y fotos no
  * sirven (Tomás, 19/12). La entrega (`proofFileProblem`) sigue aceptando fotos.
  */
-export function purchaseProofProblem(file: { type?: string; name?: string; size?: number } | null | undefined): string | null {
+export function purchaseProofProblem(
+  file: { type?: string; name?: string; size?: number } | null | undefined,
+  ticketera?: string | null,
+): string | null {
   if (!file) return "Subí el comprobante de compra.";
   const name = file.name ?? "";
   const type = file.type ?? "";
   const isPdf = type === "application/pdf" || /\.pdf$/i.test(name);
   const isEml = type === "message/rfc822" || /\.eml$/i.test(name);
+  const isImage = type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(name);
+  // Las capturas se pasan a JPEG antes de subir: el tamaño no importa.
+  if (isImage && acceptsScreenshotProof(ticketera)) return null;
   if (!isPdf && !isEml) {
-    const isImage = type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(name);
     return isImage
       ? "Las capturas y fotos no sirven: subí el PDF o el mail original de la ticketera."
       : "Subí el PDF o el mail (.eml) de la compra.";
@@ -207,7 +234,7 @@ export function validateSellForm(values: SellFormValues): Partial<Record<SellFor
   else if (values.tier && price > values.tier.faceValue) errors.price = "No puede superar lo que salió la entrada.";
   if (!values.deliveryMethod) errors.deliveryMethod = "Elegí cómo la vas a entregar.";
   if (!values.ticketera || !normalizeTicketeraSlug(values.ticketera)) errors.ticketera = "Elegí la ticketera.";
-  const proof = purchaseProofProblem(values.proof);
+  const proof = purchaseProofProblem(values.proof, values.ticketera);
   if (proof) errors.proof = proof;
   return errors;
 }
