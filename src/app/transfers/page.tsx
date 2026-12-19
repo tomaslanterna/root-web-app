@@ -4,14 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Plus, Search, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
-import type { Transfer } from "@/services/transfers";
-import { AlertModal, ConfirmModal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useTransfers } from "@/hooks/useTransfers";
 import { TransferListSkeleton } from "@/components/transfers/TransferSkeletons";
 import { TabIndicator } from "@/components/ui/TabIndicator";
+import { formatMoney, transferBreakdown, transferRole, transferStatusLabel } from "@/lib/transfers";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 
 export default function TransfersPage() {
@@ -21,46 +20,11 @@ export default function TransfersPage() {
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"explorar" | "mis-ofertas">("explorar");
   
-  const { transfers, isLoading, reserve, isReserving } = useTransfers(activeTab);
-  
-  // Modal States
-  const [alertConfig, setAlertConfig] = useState({ isOpen: false, title: "", message: "" });
+  const { transfers, isLoading } = useTransfers(activeTab);
 
-
-  const showAlert = (title: string, message: string) => setAlertConfig({ isOpen: true, title, message });
-
-
-  const filteredTransfers = transfers.filter(t => 
+  const filteredTransfers = transfers.filter(t =>
     (t.event_name || t.event_id || "").toLowerCase().includes(search.toLowerCase())
   );
-
-  const [selectedTransfer, setSelectedTransfer] = useState<Transfer | null>(null);
-
-  const handleTransferClick = (transfer: Transfer) => {
-    if (transfer.seller_id === user?.id || transfer.buyer_id === user?.id) {
-      router.push(`/transfers/${transfer.id}`);
-      return;
-    }
-
-    if (transfer.status?.toUpperCase() === 'AVAILABLE') {
-      setSelectedTransfer(transfer);
-    }
-  };
-
-  const confirmStartDeal = async () => {
-    if (!selectedTransfer) return;
-    try {
-      await reserve(selectedTransfer.id);
-      router.push(`/transfers/${selectedTransfer.id}`);
-      setSelectedTransfer(null);
-    } catch (error) {
-      if ((error as { response?: { status?: number } }).response?.status === 409) {
-        showAlert("Aviso", "Lo siento, alguien más ya inició el trato por esta entrada.");
-      } else {
-        showAlert("Error", "Error al intentar iniciar trato.");
-      }
-    }
-  };
 
   const formatDate = (raw?: string) => {
     if (!raw) return "Fecha a confirmar";
@@ -73,22 +37,6 @@ export default function TransfersPage() {
 
   return (
     <div className="flex flex-col min-h-screen bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-
-      <AlertModal
-        isOpen={alertConfig.isOpen}
-        onClose={() => setAlertConfig(prev => ({ ...prev, isOpen: false }))}
-        title={alertConfig.title}
-        message={alertConfig.message}
-      />
-
-      <ConfirmModal
-        isOpen={selectedTransfer !== null}
-        onClose={() => setSelectedTransfer(null)}
-        title="Iniciar trato"
-        message={selectedTransfer ? `¿Querés iniciar el trato con ${selectedTransfer.seller?.name || "este usuario"} por $ ${selectedTransfer.price || selectedTransfer.price_agreed}?` : ""}
-        onConfirm={confirmStartDeal}
-        isLoading={isReserving}
-      />
 
       <div className="w-full max-w-2xl mx-auto px-4">
         <header className="sticky top-0 z-30 -mx-4 px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg flex items-center gap-3">
@@ -156,19 +104,19 @@ export default function TransfersPage() {
             <TransferListSkeleton />
           ) : filteredTransfers.length > 0 ? (
             filteredTransfers.map((transfer) => {
-              const isNegotiating = transfer.status === "NEGOTIATING";
-              const isMine = transfer.seller_id === user?.id || transfer.buyer_id === user?.id;
-              const isAvailable = transfer.status?.toUpperCase() === "AVAILABLE";
-              const price = transfer.price_agreed ?? transfer.price;
+              const role = transferRole(transfer, user?.id);
+              const isAvailable = transfer.status === "AVAILABLE";
+              const breakdown = transferBreakdown(transfer);
+              // Quien vende ve lo que recibe; el resto, lo que paga (con el cargo de servicio).
+              const shownPrice = role === "seller" ? breakdown.price : breakdown.total;
               return (
                 <button
                   key={transfer.id}
                   type="button"
-                  onClick={() => handleTransferClick(transfer)}
-                  disabled={!isMine && !isAvailable}
+                  onClick={() => router.push(`/transfers/${transfer.id}`)}
                   className={cn(
-                    "flex gap-3 p-3 rounded-card bg-surface border border-line text-left transition-colors hover:bg-surface-2 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:hover:bg-surface",
-                    isNegotiating && "opacity-75",
+                    "flex gap-3 p-3 rounded-card bg-surface border border-line text-left transition-colors hover:bg-surface-2 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-accent",
+                    !isAvailable && role === "viewer" && "opacity-75",
                   )}
                 >
                   <span
@@ -180,20 +128,20 @@ export default function TransfersPage() {
                     <span className="text-base font-semibold truncate">{transfer.event_name || "Evento privado"}</span>
                     <span className="label-mono text-accent">{formatDate(transfer.event_date)}</span>
                     <span className="text-[13px] text-ink-2 truncate">
-                      Vende {transfer.seller?.name || "usuario verificado"}
+                      {transfer.ticket_tier_name ? `${transfer.ticket_tier_name} · ` : ""}Vende {transfer.seller?.name || "usuario verificado"}
                     </span>
                   </span>
                   <span className="shrink-0 flex flex-col items-end justify-between">
                     <span className="num-mono text-[17px] font-semibold">
-                      {price != null ? `$ ${Number(price).toLocaleString("es-AR")}` : "—"}
+                      {shownPrice > 0 ? formatMoney(shownPrice, breakdown.currency) : "—"}
                     </span>
                     <span
                       className={cn(
                         "label-mono px-2 py-1 rounded-full",
-                        isNegotiating ? "bg-surface-2 text-ink-2" : "bg-accent/12 text-accent",
+                        isAvailable ? "bg-accent/12 text-accent" : "bg-surface-2 text-ink-2",
                       )}
                     >
-                      {isNegotiating ? "En trato" : isAvailable ? "Disponible" : transfer.status}
+                      {transferStatusLabel(transfer.status, role)}
                     </span>
                   </span>
                 </button>

@@ -11,6 +11,7 @@ import { resolveDeepLinkPath } from "@/lib/deepLinks";
 import { shouldOpenUrl } from "@/lib/launchUrl";
 import { closeExternalBrowser } from "@/lib/externalBrowser";
 import { MERCADO_PAGO_RETURN_PATH } from "@/lib/mercadoPagoConnect";
+import { transferIdFromPath } from "@/lib/transferBuy";
 
 export function CapacitorSetup() {
   const router = useRouter();
@@ -22,8 +23,12 @@ export function CapacitorSetup() {
     const handleIncomingUrl = (url: string | undefined, source: "launch" | "event") => {
       const targetPath = url && resolveDeepLinkPath(url);
       if (!targetPath || !shouldOpenUrl(url, source, window.sessionStorage)) return;
-      // "Volver a root" desde el navegador de adentro, después de autorizar Mercado Pago: en iOS queda abierto encima.
-      if (source === "event" && targetPath.split(/[?#]/)[0] === MERCADO_PAGO_RETURN_PATH) void closeExternalBrowser();
+      // "Volver a root" desde el navegador de adentro, después de autorizar Mercado Pago o de pagar en su checkout: en
+      // iOS queda abierto encima.
+      const targetPathname = targetPath.split(/[?#]/)[0];
+      if (source === "event" && (targetPathname === MERCADO_PAGO_RETURN_PATH || transferIdFromPath(targetPathname))) {
+        void closeExternalBrowser();
+      }
       // La misma pantalla con otros filtros no suma un paso al volver.
       if (targetPath.split(/[?#]/)[0] === window.location.pathname) router.replace(targetPath);
       else router.push(targetPath);

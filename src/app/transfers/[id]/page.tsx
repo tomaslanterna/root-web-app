@@ -1,15 +1,18 @@
 "use client";
 
 import { useState, useEffect, useRef, use } from "react";
-import { useRouter } from "next/navigation";
-import { ChevronLeft, ShieldCheck, Ticket, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronLeft, ShieldCheck, Ticket, CheckCircle2, AlertTriangle } from "lucide-react";
 import { MessageComposer } from "@/components/ui/MessageComposer";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { TransferDealSkeleton } from "@/components/transfers/TransferSkeletons";
 import { ChatMessagesSkeleton } from "@/components/chat/ChatSkeletons";
 import { cn } from "@/lib/utils";
-import { transfersApi, type Transfer, type TransferStatus } from "@/services/transfers";
-import { useTransferActions } from "@/hooks/useTransfers";
+import type { TransferStatus } from "@/services/transfers";
+import { useTransfer, useTransferActions } from "@/hooks/useTransfers";
+import { TransferBuyPanel } from "@/components/transfers/TransferBuyPanel";
+import { buyPhase, parseCheckoutReturn } from "@/lib/transferBuy";
+import { formatMoney, reservationSecondsLeft, transferBreakdown, transferRole } from "@/lib/transfers";
 import { useAuth } from "@/context/AuthContext";
 import { useChat, useVisibleMessageReceipts } from "@/hooks/useChat";
 
@@ -20,57 +23,34 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
   const resolvedParams = use(params);
   const transferId = resolvedParams.id;
 
-  const [transfer, setTransfer] = useState<Transfer | null>(null);
-  const [isLoadingDeal, setIsLoadingDeal] = useState(true);
+  // Mientras espera el pago, `useTransfer` vuelve a consultar cada 4 s y al volver a la app.
+  const transferState = useTransfer(transferId);
+  const { transfer, refresh: refreshTransfer } = transferState;
+  const isLoadingDeal = transferState.isLoading && !transfer;
+  // Vuelta del checkout (`?status=success|pending|failure`): solo elige qué mostrar mientras llega el webhook. Se lee
+  // una vez y se saca de la URL.
+  const searchParams = useSearchParams();
+  const [checkoutReturn] = useState(() => parseCheckoutReturn(searchParams.get("status")));
+  useEffect(() => {
+    if (searchParams.get("status") === null) return;
+    window.history.replaceState(null, "", `/transfers/${transferId}`);
+  }, [searchParams, transferId]);
 
   const [message, setMessage] = useState("");
   const chatAreaRef = useRef<HTMLDivElement>(null);
   const [isConfirming, setIsConfirming] = useState(false);
-  const { updateStatus: saveStatus, pay, isPaying } = useTransferActions(transferId);
-
-  // 1. Obtener los detalles del Trato (Transfer)
-  useEffect(() => {
-    const fetchTransfer = async () => {
-      try {
-        const data = await transfersApi.getTransferById(transferId);
-        setTransfer(data);
-      } catch (err) {
-        console.error("Error fetching deal", err);
-      } finally {
-        setIsLoadingDeal(false);
-      }
-    };
-    if (transferId) {
-      fetchTransfer();
-    }
-  }, [transferId]);
+  const { updateStatus: saveStatus } = useTransferActions(transferId);
 
   // 2. Recibir actualizaciones por la conexión WebSocket compartida.
   const { messages, isLoading: isLoadingChat, sendMessage, refreshMessages } = useChat(transfer?.chat_id ?? undefined);
   useVisibleMessageReceipts(transfer?.chat_id ?? "", messages, user?.id, chatAreaRef, !isLoadingDeal);
 
-  // 3. Sincronizar estado del trato basado en el último mensaje de sistema
+  // 3. Un mensaje de sistema nuevo en el chat (pagada, entregada…) avisa que cambió el estado: se vuelve a pedir.
+  const lastSystemId = [...messages].reverse().find((m) => m.type === "system")?.id;
   useEffect(() => {
-    if (messages.length > 0 && transfer) {
-      // Buscar el último mensaje de sistema en todo el historial cargado
-      const systemMessages = messages.filter(m => m.type === "system");
-      if (systemMessages.length > 0) {
-        const latestSystemMsg = systemMessages[systemMessages.length - 1];
+    if (lastSystemId) refreshTransfer();
+  }, [lastSystemId, refreshTransfer]);
 
-        if (latestSystemMsg.content === "TICKET_SENT" && transfer.status !== "TICKET_SENT") {
-          setTransfer((prev) => (prev ? { ...prev, status: "TICKET_SENT" } : prev));
-        } else if (latestSystemMsg.content === "PAID" && transfer.status !== "PAID") {
-          setTransfer((prev) => (prev ? { ...prev, status: "PAID" } : prev));
-        } else if (latestSystemMsg.content === "COMPLETED" && transfer.status !== "COMPLETED") {
-          setTransfer((prev) => (prev ? { ...prev, status: "COMPLETED" } : prev));
-        } else if (latestSystemMsg.content === "CANCELLED" && transfer.status !== "CANCELLED") {
-          setTransfer((prev) => (prev ? { ...prev, status: "CANCELLED" } : prev));
-        } else if (latestSystemMsg.content === "DISPUTED" && transfer.status !== "DISPUTED") {
-          setTransfer((prev) => (prev ? { ...prev, status: "DISPUTED" } : prev));
-        }
-      }
-    }
-  }, [messages]);
   const formatTime = (dateStr?: string) => {
     if (!dateStr) return "";
     return new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit' }).format(new Date(dateStr));
@@ -94,18 +74,13 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
   const updateStatus = async (status: TransferStatus) => {
     try {
       await saveStatus(status);
-      setTransfer((prev) => (prev ? { ...prev, status } : prev));
+      refreshTransfer();
       setIsConfirming(false);
       // Force refresh messages to show the new system message immediately
       if (refreshMessages) refreshMessages();
     } catch (err) {
       console.error(err);
     }
-  };
-
-  const handlePayTransfer = () => {
-    if (isPaying) return;
-    pay(undefined).catch((err) => console.error("Error initiating payment", err));
   };
 
   if (isLoadingDeal) {
@@ -116,7 +91,15 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
     return <div className="p-8 text-center text-white">Transferencia no encontrada o no autorizada.</div>;
   }
 
-  const isSeller = user?.id === transfer.seller_id;
+  const role = transferRole(transfer, user?.id);
+  const isSeller = role === "seller";
+  const buying = buyPhase({
+    status: transfer.status,
+    role,
+    secondsLeft: reservationSecondsLeft(transfer.reserved_until),
+    checkoutReturn,
+  });
+  const breakdown = transferBreakdown(transfer);
   const counterpartyName = isSeller ? "Comprador" : (transfer.seller?.name || "Vendedor");
   const counterpartyAvatar = isSeller ? null : transfer.seller?.avatar_url;
 
@@ -131,9 +114,9 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
           </button>
 
           <div className="flex flex-col items-center">
-            <div className="flex items-center gap-1.5 text-indigo-400">
+            <div className="flex items-center gap-1.5 text-[#D4FF00]">
               <ShieldCheck className="w-4 h-4" />
-              <h1 className="tech-label text-sm text-indigo-400">Sala de Trato Seguro</h1>
+              <h1 className="tech-label text-sm text-[#D4FF00]">{role === "viewer" ? "Entrada a la venta" : "Transferencia"}</h1>
             </div>
           </div>
 
@@ -149,15 +132,17 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
             </p>
           </div>
           <div className="text-right">
-            <p className="tech-label text-[10px] text-neutral-500">Acordado</p>
-            <p className="num-display text-base text-[#D4FF00]">${transfer.price_agreed?.toLocaleString('es-AR')}</p>
+            <p className="tech-label text-[10px] text-neutral-500">{isSeller ? "Recibís" : "Total"}</p>
+            <p className="num-display text-base text-[#D4FF00]">
+              {formatMoney(isSeller ? breakdown.price : breakdown.total, breakdown.currency)}
+            </p>
           </div>
         </div>
       </header>
 
       {/* Contraparte */}
       <div className="shrink-0 px-4 py-2 flex items-center justify-center gap-2">
-        <span className="tech-label text-[10px] text-neutral-500">Tratando con:</span>
+        <span className="tech-label text-[10px] text-neutral-500">{role === "viewer" ? "Vende:" : "Tratando con:"}</span>
         <div className="flex items-center gap-1.5 bg-white/5 pr-3 pl-1 py-1 rounded-full border border-white/10">
           {counterpartyAvatar ? (
              <img src={counterpartyAvatar} className="w-5 h-5 rounded-full object-cover" alt="Avatar" />
@@ -181,7 +166,11 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
           </span>
         </div>
 
-        {transfer.status === "AVAILABLE" ? (
+        {buying && (
+          <TransferBuyPanel transfer={transfer} role={role} actions={transferState} checkoutReturn={checkoutReturn} />
+        )}
+
+        {role === "viewer" ? null : transfer.status === "AVAILABLE" ? (
           <div className="flex flex-col items-center justify-center py-10 space-y-3">
              <div className="w-12 h-12 bg-white/5 rounded-full flex items-center justify-center text-neutral-400">
                <ShieldCheck className="w-6 h-6" />
@@ -291,16 +280,6 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
           </button>
         )}
 
-        {(transfer.status === "NEGOTIATING" || transfer.status === "TICKET_SENT") && !isSeller && (
-          <button
-            onClick={handlePayTransfer}
-            disabled={isPaying}
-            className="w-full bg-[#009EE3] text-white font-black uppercase tracking-widest py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-[#008ACB] active:scale-[0.98] transition-all shadow-lg shadow-[#009EE3]/20 disabled:opacity-50"
-          >
-            {isPaying ? <Loader2 className="w-5 h-5 animate-spin" /> : "Pagar Transfer"}
-          </button>
-        )}
-
         {transfer.status === "TICKET_SENT" && !isSeller && (
           <div className="space-y-3">
             <button
@@ -344,7 +323,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
         )}
 
         {/* Chat Input (Oculto si el trato ya cerró o hay disputa) */}
-        {transfer.status !== "AVAILABLE" && transfer.status !== "COMPLETED" && transfer.status !== "DISPUTED" && transfer.status !== "CANCELLED" && (
+        {role !== "viewer" && transfer.status !== "AVAILABLE" && transfer.status !== "COMPLETED" && transfer.status !== "DISPUTED" && transfer.status !== "CANCELLED" && (
           <MessageComposer
             value={message}
             onChange={setMessage}
