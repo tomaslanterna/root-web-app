@@ -312,12 +312,13 @@ export function SellTicketForm({ initialEventId = null }: Props) {
           <div className="flex flex-col gap-2">
             <span className="text-sm font-bold text-ink">Comprobante de compra</span>
             <span className="text-xs text-ink-2">
-              Una captura o el PDF de la compra en la ticketera, donde se vea la entrada. Sirve para comprobar que es tuya.
+              El PDF que te mandó la ticketera o el mail de la compra (.eml), tal como llegaron. Lo comparamos con la
+              tanda y el precio que elegiste. Capturas y fotos no sirven.
             </span>
             <input
               ref={fileInput}
               type="file"
-              accept="image/*,application/pdf"
+              accept="application/pdf,.pdf,message/rfc822,.eml"
               className="sr-only"
               onChange={(e) => {
                 setProof(e.target.files?.[0] ?? null);
@@ -339,7 +340,7 @@ export function SellTicketForm({ initialEventId = null }: Props) {
               </div>
             ) : (
               <Button variant="secondary" size="full" onClick={() => fileInput.current?.click()}>
-                <Upload className="size-4" aria-hidden="true" /> Subir foto o PDF
+                <Upload className="size-4" aria-hidden="true" /> Subir PDF o mail
               </Button>
             )}
             {visibleError("proof") && <FieldError>{visibleError("proof")}</FieldError>}
@@ -366,7 +367,13 @@ export function SellTicketForm({ initialEventId = null }: Props) {
             </p>
           )}
           <Button size="full" onClick={() => void submit()} disabled={isPublishing}>
-            {isPublishing ? <Loader2 className="size-4 animate-spin" aria-label="Publicando" /> : "Publicar entrada"}
+            {isPublishing ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Revisando el comprobante…
+              </>
+            ) : (
+              "Publicar entrada"
+            )}
           </Button>
         </>
       )}

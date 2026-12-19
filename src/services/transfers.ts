@@ -135,7 +135,8 @@ export const transfersApi = {
 
   /** Publica la entrada. Requiere KYC y la cuenta de Mercado Pago conectada (`payment_account_required`). */
   createTransfer: async (params: PublishTransferRequest): Promise<Transfer> => {
-    const { data } = await api.post<Transfer>("/v1/transfers", params);
+    // Al publicar el backend lee el comprobante con Gemini (hasta ~20 s): más que los 15 s por defecto.
+    const { data } = await api.post<Transfer>("/v1/transfers", params, { timeout: 45_000 });
     return data;
   },
 

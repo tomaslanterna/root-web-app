@@ -165,6 +165,27 @@ export function proofFileProblem(file: { type?: string; name?: string; size?: nu
   return null;
 }
 
+/**
+ * Comprobante de compra al publicar: solo el PDF original de la ticketera o el mail de la compra (.eml). El backend
+ * revisa que no esté editado (o la firma DKIM del mail) y compara el precio con el de la tanda; capturas y fotos no
+ * sirven (Tomás, 19/12). La entrega (`proofFileProblem`) sigue aceptando fotos.
+ */
+export function purchaseProofProblem(file: { type?: string; name?: string; size?: number } | null | undefined): string | null {
+  if (!file) return "Subí el comprobante de compra.";
+  const name = file.name ?? "";
+  const type = file.type ?? "";
+  const isPdf = type === "application/pdf" || /\.pdf$/i.test(name);
+  const isEml = type === "message/rfc822" || /\.eml$/i.test(name);
+  if (!isPdf && !isEml) {
+    const isImage = type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(name);
+    return isImage
+      ? "Las capturas y fotos no sirven: subí el PDF o el mail original de la ticketera."
+      : "Subí el PDF o el mail (.eml) de la compra.";
+  }
+  if ((file.size ?? 0) > MAX_PROOF_BYTES) return "El archivo pesa más de 10 MB.";
+  return null;
+}
+
 export interface SellFormValues {
   eventId: string | null;
   tier: SellableTier | null;
@@ -186,7 +207,7 @@ export function validateSellForm(values: SellFormValues): Partial<Record<SellFor
   else if (values.tier && price > values.tier.faceValue) errors.price = "No puede superar lo que salió la entrada.";
   if (!values.deliveryMethod) errors.deliveryMethod = "Elegí cómo la vas a entregar.";
   if (!values.ticketera || !normalizeTicketeraSlug(values.ticketera)) errors.ticketera = "Elegí la ticketera.";
-  const proof = proofFileProblem(values.proof);
+  const proof = purchaseProofProblem(values.proof);
   if (proof) errors.proof = proof;
   return errors;
 }

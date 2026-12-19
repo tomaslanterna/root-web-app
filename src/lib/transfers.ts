@@ -171,6 +171,13 @@ const TRANSFER_ERROR_MESSAGES: Record<string, string> = {
   price_above_face_value: "El precio no puede ser mayor al de la tanda.",
   ticketera_unsupported: "Esa ticketera todavía no está habilitada.",
   proof_required: "Adjuntá el comprobante de compra.",
+  // Comprobante (el backend lo revisa al subirlo y al publicar). proof_price_mismatch no va acá: el mensaje del
+  // backend dice el precio que leyó y el de la tanda.
+  proof_not_original: "Subí el PDF o el mail original de la ticketera, sin editar: capturas y fotos no sirven.",
+  proof_unreadable: "No pudimos leer la compra en ese archivo. Subí el PDF o el mail que te mandó la ticketera.",
+  proof_event_mismatch: "El comprobante es de otro evento.",
+  proof_tier_mismatch: "El comprobante es de otra tanda. Elegí la tanda que compraste.",
+  proof_check_unavailable: "No pudimos revisar el comprobante ahora. Probá de nuevo en un rato.",
   publish_limit: "Llegaste al máximo de entradas publicadas para este evento.",
   file_too_large: "El archivo pesa más de 10 MB.",
   invalid_file: "Usá una foto (JPG, PNG o WebP) o un PDF.",
