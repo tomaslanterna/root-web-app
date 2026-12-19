@@ -44,8 +44,8 @@ export function TransferAfterPayPanel({ transfer, role, actions }: Props) {
         <Notice tone="success" title="Entrada entregada">
           Le avisamos a quien te la compró.{" "}
           {transfer.auto_complete_at
-            ? `Si no reclama antes de ${formatDeadline(transfer.auto_complete_at)}, la venta se cierra sola.`
-            : "Si no reclama, la venta se cierra sola después del evento."}
+            ? `Si no reclama antes de ${formatDeadline(transfer.auto_complete_at)}, la transfer se cierra sola.`
+            : "Si no reclama, la transfer se cierra sola después del evento."}
         </Notice>
       )}
 
@@ -72,7 +72,7 @@ export function TransferAfterPayPanel({ transfer, role, actions }: Props) {
               </Button>
               {transfer.auto_complete_at && (
                 <p className="m-0 text-xs text-ink-2 text-center">
-                  Podés reclamar hasta {formatDeadline(transfer.auto_complete_at)}. Después la venta se cierra sola.
+                  Podés reclamar hasta {formatDeadline(transfer.auto_complete_at)}. Después la transfer se cierra sola.
                 </p>
               )}
             </>
@@ -93,7 +93,7 @@ export function TransferAfterPayPanel({ transfer, role, actions }: Props) {
             />
           )}
           {phase === "claim_closed" && (
-            <p className="m-0 text-xs text-ink-2">Ya pasó el plazo para reclamar. La venta se cierra en unos minutos.</p>
+            <p className="m-0 text-xs text-ink-2">Ya pasó el plazo para reclamar. La transfer se cierra en unos minutos.</p>
           )}
         </>
       )}
@@ -146,7 +146,7 @@ export function TransferAfterPayPanel({ transfer, role, actions }: Props) {
         isOpen={confirmOpen}
         onClose={() => setConfirmOpen(false)}
         title="¿Entraste bien?"
-        message="Al confirmar se cierra la venta y ya no vas a poder reclamar."
+        message="Al confirmar se cierra la transfer y ya no vas a poder reclamar."
         confirmText="Sí, entré bien"
         isLoading={actions.isConfirming}
         onConfirm={() => {
@@ -272,7 +272,7 @@ function DisputeSummary({ dispute, role, isLoading }: { dispute: TransferDispute
         </p>
       )}
       <p className="m-0 text-[13px] text-ink-2">
-        El equipo de root revisa las dos partes y decide si se devuelve el pago o se cierra la venta. Te avisamos.
+        El equipo de root revisa las dos partes y decide si se devuelve el pago o se cierra la transfer. Te avisamos.
       </p>
     </div>
   );

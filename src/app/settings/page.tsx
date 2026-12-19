@@ -341,7 +341,7 @@ export default function SettingsPage() {
             <ChevronRight className="size-5 text-ink-3" />
           </Link>
 
-          {/* Reventa de entradas: en desarrollo, por ahora solo ADMIN (src/lib/transfersAccess.ts). */}
+          {/* Transfers de entradas: en desarrollo, por ahora solo ADMIN (src/lib/transfersAccess.ts). */}
           {canTransfer && (
             <Link
               href="/transfers"
@@ -353,14 +353,14 @@ export default function SettingsPage() {
                 </div>
                 <div>
                   <span className="font-bold text-ink block text-[15px]">Transferencias</span>
-                  <span className="text-xs text-ink-2">Reventa de entradas, en prueba (solo ADMIN)</span>
+                  <span className="text-xs text-ink-2">Transfers de entradas, en prueba (solo ADMIN)</span>
                 </div>
               </div>
               <ChevronRight className="size-5 text-ink-3" />
             </Link>
           )}
 
-          {/* Cuenta de Mercado Pago para cobrar las ventas de entradas (W2). */}
+          {/* Cuenta de Mercado Pago para cobrar las transfers de entradas (W2). */}
           {canTransfer && (
             <Link
               href="/settings/payments"

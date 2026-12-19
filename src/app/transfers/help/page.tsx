@@ -7,7 +7,7 @@ import { SwipeBack } from "@/components/ui/SwipeBack";
 import { DEFAULT_SERVICE_FEE_PERCENT, RESERVATION_MINUTES } from "@/lib/transfers";
 
 /**
- * /transfers/help (W7): cómo funciona la reventa, con las mismas reglas que aplica el backend (plazos de
+ * /transfers/help (W7): cómo funciona Transfers, con las mismas reglas que aplica el backend (plazos de
  * `docs/plan-transferencias-mp-split.md` §5). Si cambia un plazo en el backend, cambia acá.
  */
 const SECTIONS: { title: string; items: string[] }[] = [
@@ -17,7 +17,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
       "Ves el precio de la entrada, el cargo de servicio y el total antes de comprar. Nunca se revende más caro que en la ticketera.",
       `Al tocar "Comprar" la entrada queda reservada para vos ${RESERVATION_MINUTES} minutos, para que pagues con Mercado Pago.`,
       "Quien vende tiene 24 horas desde que pagás para entregártela, o hasta 6 horas antes del evento. Si no lo hace, te devolvemos el total.",
-      "Si la entrada no funciona, podés reclamar desde la transferencia hasta 24 horas después del evento. Si no reclamás, la venta se cierra sola.",
+      "Si la entrada no funciona, podés reclamar desde la transferencia hasta 24 horas después del evento. Si no reclamás, la transfer se cierra sola.",
     ],
   },
   {
@@ -43,7 +43,7 @@ const SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "Quien compra cuenta qué pasó y puede sumar capturas o un PDF.",
       "Quien vende puede responder una vez, dentro de las 48 horas.",
-      "El equipo de root revisa las dos partes y decide si se devuelve el pago o se cierra la venta. Las dos partes ven la decisión y el motivo.",
+      "El equipo de root revisa las dos partes y decide si se devuelve el pago o se cierra la transfer. Las dos partes ven la decisión y el motivo.",
     ],
   },
   {

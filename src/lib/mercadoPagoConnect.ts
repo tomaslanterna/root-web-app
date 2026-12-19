@@ -39,7 +39,7 @@ export interface ConnectOutcomeMessage {
 export function connectOutcomeMessage(outcome: MercadoPagoConnectOutcome): ConnectOutcomeMessage {
   switch (outcome) {
     case "connected":
-      return { tone: "success", title: "Mercado Pago conectado", body: "Ya podés cobrar tus ventas en tu cuenta de Mercado Pago." };
+      return { tone: "success", title: "Mercado Pago conectado", body: "Ya podés cobrar tus transfers en tu cuenta de Mercado Pago." };
     case "denied":
       return { tone: "error", title: "No se conectó", body: "No autorizaste a root en Mercado Pago. Podés intentarlo de nuevo cuando quieras." };
     case "expired":
@@ -84,7 +84,7 @@ export function paymentAccountState(account: AccountLike | null | undefined): Pa
 export function paymentAccountSummary(state: PaymentAccountState | null): string {
   switch (state) {
     case "active":
-      return "Conectado: tus ventas se cobran ahí";
+      return "Conectado: tus transfers se cobran ahí";
     case "reconnect":
       return "Volvé a conectar tu cuenta";
     case "wrong_country":
@@ -92,7 +92,7 @@ export function paymentAccountSummary(state: PaymentAccountState | null): string
     case "none":
       return "Conectalo para vender entradas";
     default:
-      return "Para cobrar tus ventas de entradas";
+      return "Para cobrar tus transfers de entradas";
   }
 }
 

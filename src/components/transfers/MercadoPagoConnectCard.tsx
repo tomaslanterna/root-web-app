@@ -21,7 +21,7 @@ interface Props {
 const COUNTRY_NAMES: Record<string, string> = { UY: "Uruguay", AR: "Argentina", BR: "Brasil" };
 
 /**
- * Estado de la cuenta de Mercado Pago del vendedor y el botón para conectarla. Las ventas se cobran a nombre del
+ * Estado de la cuenta de Mercado Pago del vendedor y el botón para conectarla. Las transfers se cobran a nombre del
  * vendedor (Mercado Pago Split): root nunca tiene la plata, solo se queda con el cargo de servicio.
  */
 export function MercadoPagoConnectCard({ payment, outcome, allowDisconnect = false }: Props) {
@@ -89,7 +89,7 @@ export function MercadoPagoConnectCard({ payment, outcome, allowDisconnect = fal
             </p>
           ) : state === "reconnect" ? (
             <p className="m-0 text-sm text-ink-2">
-              Mercado Pago cortó la conexión. Volvé a conectarla para seguir cobrando tus ventas.
+              Mercado Pago cortó la conexión. Volvé a conectarla para seguir cobrando tus transfers.
             </p>
           ) : state === "wrong_country" ? (
             <p className="m-0 text-sm text-ink-2">
@@ -142,7 +142,7 @@ export function MercadoPagoConnectCard({ payment, outcome, allowDisconnect = fal
             onClose={() => setConfirmingDisconnect(false)}
             onConfirm={disconnect}
             title="¿Desconectar Mercado Pago?"
-            message="No vas a poder publicar entradas hasta que la vuelvas a conectar. Si tenés ventas en curso, no se puede."
+            message="No vas a poder publicar entradas hasta que la vuelvas a conectar. Si tenés transfers en curso, no se puede."
             confirmText="Desconectar"
             cancelText="Cancelar"
             isLoading={payment.isDisconnecting}
