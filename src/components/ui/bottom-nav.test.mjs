@@ -14,8 +14,18 @@ test("the mobile bar is an accessible nav with real links and aria-current", () 
 
 test("tabs follow the design order and TabSwipe uses the same order", () => {
   const order = [...nav.matchAll(/\{ label: "(\w+)", href: "[^"]+", Icon:/g)].map((m) => m[1]);
-  assert.deepEqual(order, ["Eventos", "Comunidades", "Crews", "Perfil"]);
+  assert.deepEqual(order, ["Eventos", "Comunidades", "Crews", "Perfil", "Reventa"]);
   assert.match(tabSwipe, /\["\/events", "\/communities", "\/match", `\/profile\/\$\{user\.username\}`\]/);
+});
+
+test("Reventa shows only for who can use transfers, before Perfil, in the bar and in TabSwipe", () => {
+  assert.match(nav, /const items = navItems\(canUseTransfers\(user, TRANSFERS_MODE\)\);/);
+  assert.match(nav, /\[\.\.\.NAV_ITEMS\.slice\(0, -1\), TRANSFERS_ITEM, NAV_ITEMS\[NAV_ITEMS\.length - 1\]\]/);
+  assert.match(nav, /label: "Reventa", href: "\/transfers", Icon: TicketIcon, IconFill: TicketFillIcon/);
+  assert.match(tabSwipe, /\["\/events", "\/communities", "\/match", "\/transfers", `\/profile\/\$\{user\.username\}`\]/);
+  // El ancho de la barra achicada y la cápsula de escritorio siguen la cantidad de pestañas.
+  assert.match(css, /--root-nav-compact-w: calc\(var\(--root-nav-tabs, 4\) \* 58px/);
+  assert.match(css, /grid-template-columns: repeat\(var\(--root-nav-tabs, 3\), 136px\);/);
 });
 
 test("the mobile bubble is drawn by useTabBubble from the spring model, only with transform and opacity", () => {
@@ -43,7 +53,7 @@ test("reduced motion and reduced transparency are handled", () => {
 });
 
 test("the desktop capsule uses the same glass, order and sliding pill", () => {
-  assert.match(nav, /const desktopCenterItems = NAV_ITEMS\.filter\(\(item\) => item\.label !== "Perfil"\);/);
+  assert.match(nav, /const desktopCenterItems = items\.filter\(\(item\) => item\.label !== "Perfil"\);/);
   assert.match(nav, /className="root-topnav pointer-events-auto"/);
   assert.match(nav, /"--i": desktopPillIndex/);
   assert.match(nav, /className="root-topnav__item"/);

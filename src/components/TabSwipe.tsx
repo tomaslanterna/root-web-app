@@ -2,6 +2,8 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { TRANSFERS_MODE } from "@/lib/features";
+import { canUseTransfers } from "@/lib/transfersAccess";
 import { useHorizontalSwipe } from "@/hooks/useHorizontalSwipe";
 import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
 
@@ -17,8 +19,11 @@ export function TabSwipe() {
   const pathname = usePathname();
   const { user } = useAuth();
 
+  // Reventa (solo ADMIN) va antes de Perfil, como en la barra.
   const tabs = user?.username
-    ? ["/events", "/communities", "/match", `/profile/${user.username}`]
+    ? canUseTransfers(user, TRANSFERS_MODE)
+      ? ["/events", "/communities", "/match", "/transfers", `/profile/${user.username}`]
+      : ["/events", "/communities", "/match", `/profile/${user.username}`]
     : ["/events", "/login"];
   const current = pathname === "/profile" && user ? tabs.length - 1 : tabs.indexOf(pathname);
   const onTab = current >= 0;
