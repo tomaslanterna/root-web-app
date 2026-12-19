@@ -18,6 +18,7 @@ import { TermsAcceptanceSheet } from "@/components/TermsAcceptanceSheet";
 import { ReviewReminder } from "@/components/profile/ReviewReminder";
 import { EventCountrySync } from "@/components/EventCountrySheet";
 import { InterestsPrompt } from "@/components/InterestsPrompt";
+import { AppDownloadSync } from "@/components/AppDownloadPrompt";
 import { AppSplash } from "@/components/AppSplash";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { RscFetchGuard } from "@/components/RscFetchGuard";
@@ -77,6 +78,8 @@ export default function RootLayout({
         <ServiceWorkerRegister />
         <RscFetchGuard />
         <CapacitorSetup />
+        {/* Lee el ?utm_source=qr de la campaña con window.location (sin useSearchParams): va afuera del Suspense. */}
+        <AppDownloadSync />
         <ContentProtection />
         <ToastHost />
         {/* Con cacheComponents, leer la ruta (usePathname) en una pantalla con parámetros (/events/[id]) se sabe recién

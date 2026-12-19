@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { RootBootAnimation } from "@/components/brand/RootBootAnimation";
-import { hasBootMark, setBootMark } from "@/lib/bootSplash";
+import { SPLASH_GONE_EVENT, hasBootMark, setBootMark } from "@/lib/bootSplash";
 
 /** La animación arma el logo en menos de 1 s; dejamos ver la cara bailar un rato antes de irnos. */
 const MIN_VISIBLE_MS = 3000;
@@ -48,6 +48,7 @@ export function AppSplash() {
       const wait = Math.max(0, MIN_VISIBLE_MS - (performance.now() - startedAt));
       hideTimer = setTimeout(() => {
         setBootMark(storage);
+        window.dispatchEvent(new Event(SPLASH_GONE_EVENT));
         setPhase("leaving");
         removeTimer = setTimeout(() => setPhase("gone"), FADE_MS);
       }, wait);
