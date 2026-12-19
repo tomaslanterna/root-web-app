@@ -45,8 +45,8 @@ const NAV_ITEMS = [
   { label: "Perfil", href: "/profile", Icon: PersonCircleIcon, IconFill: PersonCircleFillIcon },
 ];
 
-// Reventa de entradas: solo para quien puede usarla (por ahora ADMIN, canUseTransfers), antes de Perfil.
-const TRANSFERS_ITEM = { label: "Reventa", href: "/transfers", Icon: TicketIcon, IconFill: TicketFillIcon };
+// Transfers de entradas: solo para quien puede usarla (por ahora ADMIN, canUseTransfers), antes de Perfil.
+const TRANSFERS_ITEM = { label: "Transfers", href: "/transfers", Icon: TicketIcon, IconFill: TicketFillIcon };
 
 function navItems(withTransfers: boolean) {
   if (!withTransfers) return NAV_ITEMS;

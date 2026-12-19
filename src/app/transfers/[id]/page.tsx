@@ -104,7 +104,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
 
   return (
     <div data-fixed-screen className="flex flex-col h-[100dvh] bg-bg text-ink">
-      {/* Mismo encabezado que el resto de la reventa (listado, vender, cobros). */}
+      {/* Mismo encabezado que el resto de Transfers (listado, vender, cobros). */}
       <header className="shrink-0 sticky top-0 z-40 bg-bg border-b border-line">
         <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex flex-col gap-3">
           <div className="flex items-center gap-3">
@@ -171,7 +171,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
               </div>
               <p className="m-0 mt-1 text-[15px] font-semibold text-ink">Esperando a quien compre</p>
               <p className="m-0 px-6 text-sm text-ink-2 leading-snug">
-                Tu entrada está a la venta. Cuando alguien la reserve, se abre este chat para coordinar la entrega.
+                Tu entrada está publicada en Transfers. Cuando alguien la reserve, se abre este chat para coordinar la entrega.
               </p>
             </div>
           ) : isLoadingChat && messages.length === 0 ? (
@@ -240,7 +240,7 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
 }
 
 // Tarjetas de los mensajes del sistema (pagada, entregada, reclamo…) con los colores de la app. No hay token de
-// advertencia: queda el ámbar, como en el resto de la reventa.
+// advertencia: queda el ámbar, como en el resto de Transfers.
 const CARD_STYLES: Record<CardTone, { box: string; text: string; icon: typeof CheckCircle2 }> = {
   info: { box: "border-line bg-surface", text: "text-ink", icon: Clock },
   success: { box: "border-accent/30 bg-accent/10", text: "text-accent", icon: CheckCircle2 },

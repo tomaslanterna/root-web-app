@@ -124,13 +124,13 @@ export function TransferBuyPanel({ transfer, role, actions, checkoutReturn }: Pr
 
       {phase === "expired" && (
         <Notice tone="error" title="Se venció la reserva">
-          Si la entrada sigue a la venta, en unos segundos vas a poder comprarla de nuevo.
+          Si la entrada sigue publicada, en unos segundos vas a poder comprarla de nuevo.
         </Notice>
       )}
 
       {phase === "taken" && (
         <Notice tone="muted" title="Ya no está disponible">
-          Otra persona la reservó o la compró. Si no paga a tiempo, vuelve a estar a la venta.
+          Otra persona la reservó o la compró. Si no paga a tiempo, vuelve a estar publicada.
         </Notice>
       )}
 

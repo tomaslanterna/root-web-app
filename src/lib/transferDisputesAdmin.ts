@@ -66,7 +66,7 @@ export function resolutionLabel(resolution: string | null | undefined): string {
 export function resolutionEffect(resolution: DisputeResolution): string {
   return resolution === "refund"
     ? "Mercado Pago le devuelve el total a quien compró, desde la cuenta de quien vendió. No se puede deshacer."
-    : "La venta queda completada y quien vendió se queda con la plata. No se puede deshacer.";
+    : "La transfer queda completada y quien vendió se queda con la plata. No se puede deshacer.";
 }
 
 /** "a1b2c3d4": los primeros 8 caracteres de un id, para reconocer el caso sin mostrar el id entero. */

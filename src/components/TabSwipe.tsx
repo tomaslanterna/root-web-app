@@ -19,7 +19,7 @@ export function TabSwipe() {
   const pathname = usePathname();
   const { user } = useAuth();
 
-  // Reventa (solo ADMIN) va antes de Perfil, como en la barra.
+  // Transfers (solo ADMIN) va antes de Perfil, como en la barra.
   const tabs = user?.username
     ? canUseTransfers(user, TRANSFERS_MODE)
       ? ["/events", "/communities", "/match", "/transfers", `/profile/${user.username}`]

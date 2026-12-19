@@ -131,7 +131,7 @@ export function formatCountdown(seconds: number): string {
 export function transferStatusLabel(status: TransferStatus, role: TransferRole): string {
   switch (status) {
     case "AVAILABLE":
-      return "A la venta";
+      return "Publicada";
     case "NEGOTIATING":
       return "En conversación";
     case "RESERVED":
@@ -171,7 +171,7 @@ const TRANSFER_ERROR_MESSAGES: Record<string, string> = {
   price_above_face_value: "El precio no puede ser mayor al de la tanda.",
   ticketera_unsupported: "Esa ticketera todavía no está habilitada.",
   proof_required: "Adjuntá el comprobante de compra.",
-  publish_limit: "Llegaste al máximo de entradas a la venta para este evento.",
+  publish_limit: "Llegaste al máximo de entradas publicadas para este evento.",
   file_too_large: "El archivo pesa más de 10 MB.",
   invalid_file: "Usá una foto (JPG, PNG o WebP) o un PDF.",
   // Reservar y pagar
@@ -181,7 +181,7 @@ const TRANSFER_ERROR_MESSAGES: Record<string, string> = {
   not_payable: "Esa entrada ya no se puede pagar.",
   event_started: "El evento ya empezó.",
   not_buyer: "Esta entrada está reservada para otra persona.",
-  reservation_expired: "Se venció la reserva. Si sigue a la venta, podés reservarla de nuevo.",
+  reservation_expired: "Se venció la reserva. Si sigue publicada, podés reservarla de nuevo.",
   payment_pending: "Ya hay un pago en proceso para esta entrada.",
   already_paid: "Esta entrada ya está paga.",
   seller_unavailable: "El vendedor no puede cobrar ahora. Probá más tarde.",
@@ -196,7 +196,7 @@ const TRANSFER_ERROR_MESSAGES: Record<string, string> = {
   invalid_text: "Contá un poco más (entre 10 y 2000 caracteres).",
   too_many_files: "Podés adjuntar hasta 5 archivos.",
   // Cuenta de Mercado Pago
-  open_transfers: "No podés desconectar Mercado Pago con ventas en curso.",
+  open_transfers: "No podés desconectar Mercado Pago con transfers en curso.",
 };
 
 export function transferErrorMessage(code: string | null | undefined): string | null {

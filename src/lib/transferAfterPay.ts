@@ -159,7 +159,7 @@ export function systemMessageCard(content: string, role: Role): { title: string;
       return {
         title: "Entrada enviada",
         body: seller
-          ? "Le avisamos a quien te la compró. La venta se cierra sola después del evento si no hay reclamos."
+          ? "Le avisamos a quien te la compró. La transfer se cierra sola después del evento si no hay reclamos."
           : "Revisala. Si algo no anda, reclamá desde esta pantalla antes de que venza el plazo.",
         tone: "info",
       };
@@ -178,7 +178,7 @@ export function systemMessageCard(content: string, role: Role): { title: string;
     case "CANCELLED":
       return { title: "Transferencia cancelada", body: "Esta transferencia ya no sigue.", tone: "muted" };
     case "AVAILABLE":
-      return { title: "De nuevo a la venta", body: "La reserva se venció sin pago.", tone: "muted" };
+      return { title: "De nuevo publicada", body: "La reserva se venció sin pago.", tone: "muted" };
     default:
       return { title: "Actualización", body: content, tone: "muted" };
   }

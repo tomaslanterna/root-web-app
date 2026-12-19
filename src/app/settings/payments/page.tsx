@@ -8,7 +8,7 @@ import { TransfersGate } from "@/components/transfers/TransfersGate";
 import { MercadoPagoConnectCard } from "@/components/transfers/MercadoPagoConnectCard";
 
 /**
- * /settings/payments: la cuenta de Mercado Pago con la que se cobran las ventas de entradas. La abre la fila de
+ * /settings/payments: la cuenta de Mercado Pago con la que se cobran las transfers de entradas. La abre la fila de
  * Ajustes y el aviso `payments.reconnect`. Solo quien puede usar transferencias (por ahora, ADMIN).
  */
 export default function PaymentsSettingsPage() {

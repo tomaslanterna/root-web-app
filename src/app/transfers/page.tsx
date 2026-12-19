@@ -50,8 +50,9 @@ export default function TransfersPage() {
           >
             <ChevronLeft className="size-[22px]" aria-hidden="true" />
           </button>
-          <h1 className="font-display text-[26px] m-0 flex-1">Reventa</h1>
-          <Button onClick={() => router.push("/transfers/sell")} className="h-11 pl-2.5 pr-3.5">
+          {/* "Transfers" es más ancho que "Reventa": se achica en celulares angostos para que "Vender" no se salga. */}
+          <h1 className="font-display text-[clamp(20px,5.8vw,26px)] m-0 flex-1 min-w-0 truncate">Transfers</h1>
+          <Button onClick={() => router.push("/transfers/sell")} className="h-11 pl-2.5 pr-3.5 shrink-0">
             <Plus className="size-[18px]" strokeWidth={2.4} aria-hidden="true" /> Vender
           </Button>
         </header>
