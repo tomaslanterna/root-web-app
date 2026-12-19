@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, Clock, ExternalLink, FileText, Loader2, Pa
 import { Button } from "@/components/ui/Button";
 import { ConfirmModal } from "@/components/ui/Modal";
 import { transferErrorText, useTransferDispute, type useTransfer } from "@/hooks/useTransfers";
-import { openExternalUrl } from "@/lib/externalBrowser";
+import { openFileUrl } from "@/lib/externalBrowser";
 import { DISPUTE_MAX_CHARS, DISPUTE_MAX_FILES, DISPUTE_MIN_CHARS, formatMoney, isValidDisputeText, transferBreakdown, type TransferRole } from "@/lib/transfers";
 import { afterPayPhase, deliveryInstructions, deliveryNeedsFile, formatDeadline } from "@/lib/transferAfterPay";
 import { proofFileProblem, ticketeraLabel } from "@/lib/transferSell";
@@ -226,7 +226,7 @@ function TicketAccess({ transfer, ticketera }: { transfer: Transfer; ticketera: 
       <div className="rounded-card bg-surface border border-line p-4.5 flex flex-col gap-3">
         <p className="m-0 text-[15px] font-bold text-ink">Tu entrada</p>
         <p className="m-0 text-[13px] text-ink-2">Guardala en el teléfono: el link vence en un rato (volvé a esta pantalla para otro).</p>
-        <Button variant="secondary" size="full" onClick={() => void openExternalUrl(url).catch(() => undefined)}>
+        <Button variant="secondary" size="full" onClick={() => openFileUrl(url)}>
           <ExternalLink className="size-4" aria-hidden="true" /> Ver la entrada
         </Button>
       </div>
@@ -289,7 +289,7 @@ function Quote({ label, text, files }: { label: string; text: string; files: str
             <button
               key={url}
               type="button"
-              onClick={() => void openExternalUrl(url).catch(() => undefined)}
+              onClick={() => openFileUrl(url)}
               className="h-8 px-3 rounded-full border border-line bg-surface-2 text-xs text-ink-2 inline-flex items-center gap-1.5 hover:text-ink"
             >
               <Paperclip className="size-3.5" aria-hidden="true" /> Archivo {index + 1}

@@ -27,6 +27,26 @@ export async function openExternalUrl(url: string): Promise<void> {
 }
 
 /**
+ * Abre un archivo (URL firmada: la entrada, la evidencia de un reclamo). En la web va en otra pestaña, así no se sale
+ * de la pantalla (se llama directo desde el toque, sin esperar un pedido, para que el navegador no la bloquee); en la
+ * app, en el navegador de adentro.
+ */
+export function openFileUrl(url: string): void {
+  if (Capacitor.isNativePlatform()) {
+    void openExternalUrl(url).catch(() => undefined);
+    return;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return;
+  }
+  if (parsed.protocol !== "https:") return;
+  window.open(parsed.toString(), "_blank", "noopener,noreferrer");
+}
+
+/**
  * Avisa cuando se cierra el navegador de adentro de la app (`browserFinished`: la persona tocó "Listo" o volvió).
  * Al cerrarlo la página no pasa a segundo plano, así que `visibilitychange` no se entera. En la web no hace nada.
  */
