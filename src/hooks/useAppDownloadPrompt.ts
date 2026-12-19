@@ -9,6 +9,7 @@ import {
   parsePending,
   parseSeen,
   readQrCampaign,
+  showsAppSheet,
   storePlatform,
   withoutUtm,
   type PendingAppDownload,
@@ -68,9 +69,10 @@ export function markAppDownloadShown(campaign: string) {
 }
 
 /**
- * Al abrir la web desde el QR (`?utm_source=qr`), en un celular: deja la hoja pendiente y saca los `utm_*` de la URL
- * (así no vuelve al recargar ni viaja en los links que se comparten). En la app nativa no hace nada. Lee
- * `window.location` una sola vez, sin useSearchParams: dentro del Suspense del layout haría perder el prerender.
+ * Al abrir la web desde el QR (`?utm_source=qr`), en un iPhone o iPad (por ahora no en Android, ver
+ * SHEET_PLATFORMS): deja la hoja pendiente. En cualquier navegador saca los `utm_*` de la URL (así no viajan en los
+ * links que se comparten). En la app nativa no hace nada. Lee `window.location` una sola vez, sin useSearchParams:
+ * dentro del Suspense del layout haría perder el prerender.
  */
 export function useAppDownloadCapture() {
   useEffect(() => {
@@ -81,7 +83,7 @@ export function useAppDownloadCapture() {
     // Con null el router de Next se entera del cambio (ver useCanonicalEventUrl).
     window.history.replaceState(null, "", `${pathname}${withoutUtm(search)}${hash}`);
     const platform = storePlatform(navigator.userAgent, navigator.maxTouchPoints);
-    if (!platform || readSeen().includes(campaign)) return;
+    if (!showsAppSheet(platform) || readSeen().includes(campaign)) return;
     setPending({ campaign, platform });
   }, []);
 }

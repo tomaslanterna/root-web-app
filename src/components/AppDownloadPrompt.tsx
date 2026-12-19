@@ -32,8 +32,8 @@ export function AppDownloadSync() {
 }
 
 /**
- * Quien entra a la web desde el QR de una campaña, en el celular: hoja que invita a bajar la app (App Store en iOS,
- * Google Play en Android). La monta InterestsPrompt al final de la fila de hojas (Términos → intereses → permisos →
+ * Quien entra a la web desde el QR de una campaña, en el iPhone o iPad: hoja que invita a bajar la app de App Store.
+ * En Android todavía no sale (la app no está en Google Play; ver SHEET_PLATFORMS), pero la variante ya está armada. La monta InterestsPrompt al final de la fila de hojas (Términos → intereses → permisos →
  * país → esta), así nunca sale encima de otra. Una vez por campaña en cada teléfono.
  */
 export function AppDownloadPrompt() {

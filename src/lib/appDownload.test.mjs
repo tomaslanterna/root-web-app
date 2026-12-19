@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { markSeen, parsePending, parseSeen, readQrCampaign, storePlatform, storeUrl, withoutUtm } from "./appDownload.ts";
+import { markSeen, parsePending, parseSeen, showsAppSheet, readQrCampaign, storePlatform, storeUrl, withoutUtm } from "./appDownload.ts";
 
 const UA = {
   iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1",
@@ -81,4 +81,10 @@ test("lo pendiente de la pestaña se valida al leerlo", () => {
   assert.equal(parsePending("null"), null);
   assert.equal(parsePending('{"campaign":"verano27","platform":"windows"}'), null);
   assert.equal(parsePending('{"campaign":"","platform":"android"}'), null);
+});
+
+test("por ahora la hoja sale solo en iOS (la app no está en Google Play)", () => {
+  assert.equal(showsAppSheet("ios"), true);
+  assert.equal(showsAppSheet("android"), false);
+  assert.equal(showsAppSheet(null), false);
 });

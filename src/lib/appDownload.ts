@@ -9,6 +9,16 @@ export const APP_STORE_URL = `https://apps.apple.com/app/id${APP_STORE_ID}`;
 /** Mismo paquete que `APP_ID` de src/lib/appLinks.ts. */
 export const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.emnetwork.root";
 
+/**
+ * Dónde sale la hoja. Por ahora solo iOS: la app todavía no está en Google Play. Para sumar Android, agregar
+ * "android" acá (el link de Play ya está armado en `storeUrl`).
+ */
+export const SHEET_PLATFORMS: readonly StorePlatform[] = ["ios"];
+
+export function showsAppSheet(platform: StorePlatform | null): platform is StorePlatform {
+  return platform !== null && SHEET_PLATFORMS.includes(platform);
+}
+
 /** La hoja sale solo con este valor en `utm_source`. */
 export const QR_SOURCE = "qr";
 /** Sin `utm_campaign` (o con uno inválido) la campaña se llama así. */
