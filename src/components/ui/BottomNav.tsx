@@ -18,9 +18,13 @@ import {
   PeopleIcon,
   PersonCircleFillIcon,
   PersonCircleIcon,
+  TicketFillIcon,
+  TicketIcon,
 } from "@/components/ui/RootNavIcons";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import { TRANSFERS_MODE } from "@/lib/features";
+import { canUseTransfers } from "@/lib/transfersAccess";
 import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
@@ -41,11 +45,20 @@ const NAV_ITEMS = [
   { label: "Perfil", href: "/profile", Icon: PersonCircleIcon, IconFill: PersonCircleFillIcon },
 ];
 
+// Reventa de entradas: solo para quien puede usarla (por ahora ADMIN, canUseTransfers), antes de Perfil.
+const TRANSFERS_ITEM = { label: "Reventa", href: "/transfers", Icon: TicketIcon, IconFill: TicketFillIcon };
+
+function navItems(withTransfers: boolean) {
+  if (!withTransfers) return NAV_ITEMS;
+  return [...NAV_ITEMS.slice(0, -1), TRANSFERS_ITEM, NAV_ITEMS[NAV_ITEMS.length - 1]];
+}
+
 export function BottomNav() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const items = navItems(canUseTransfers(user, TRANSFERS_MODE));
 
   const mounted = useSyncExternalStore(subscribeMounted, () => true, () => false);
   const [isMenuOpen] = useState(false);
@@ -133,10 +146,10 @@ export function BottomNav() {
   // Items para la cápsula flotante de escritorio
   // Crews y Comunidades se ven siempre: sin sesión abren una pantalla que pide cuenta (AccountRequiredScreen).
   // Mismo orden e íconos que la barra de abajo.
-  const desktopCenterItems = NAV_ITEMS.filter((item) => item.label !== "Perfil");
+  const desktopCenterItems = items.filter((item) => item.label !== "Perfil");
 
   // Items de la barra inferior mobile. Sin sesión, Perfil pasa a ser Ingresar.
-  const visibleMobileItems = NAV_ITEMS.map((item) => {
+  const visibleMobileItems = items.map((item) => {
     if (item.label === "Perfil") {
       if (user?.username) {
         return { ...item, href: `/profile/${user.username}` };
@@ -237,7 +250,7 @@ export function BottomNav() {
               data-moving={isDesktopPillMoving ? "" : undefined}
               data-choosing={desktopPendingIndex !== null ? "" : undefined}
               data-idle={desktopShownIndex < 0 ? "" : undefined}
-              style={{ "--i": desktopPillIndex } as CSSProperties}
+              style={{ "--i": desktopPillIndex, "--root-nav-tabs": desktopCenterItems.length } as CSSProperties}
             >
               <div className="root-nav__pill" aria-hidden="true" />
               {desktopCenterItems.map((item, index) => {
@@ -335,6 +348,7 @@ export function BottomNav() {
         // El gesto lateral entre pestañas (TabSwipe) no tiene que dispararse al arrastrar la píldora.
         data-no-swipe=""
         className="root-nav"
+        style={{ "--root-nav-tabs": tabCount } as CSSProperties}
         {...dragHandlers}
       >
         {/* Burbuja en 3 piezas (tapa, centro, tapa) por piel: useTabBubble las mueve solo con transform, así al

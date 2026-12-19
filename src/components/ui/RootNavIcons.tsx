@@ -84,6 +84,29 @@ export function PeopleIcon(props: IconProps) {
   );
 }
 
+// Entrada con muescas a los costados y el troquel punteado: la reventa (solo ADMIN, ver BottomNav).
+const TICKET =
+  "M5.5 6h13A2.5 2.5 0 0 1 21 8.5V10a2 2 0 0 0 0 4v1.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 15.5V14a2 2 0 0 0 0-4V8.5A2.5 2.5 0 0 1 5.5 6z";
+const TICKET_PERFORATION = "M15 8.6v1.1M15 11.45v1.1M15 14.3v1.1";
+
+export function TicketFillIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d={TICKET} fill="currentColor" />
+      <path d={TICKET_PERFORATION} stroke="#0E0E12" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function TicketIcon(props: IconProps) {
+  return (
+    <svg {...line} {...props}>
+      <path d={TICKET} />
+      <path d={TICKET_PERFORATION} />
+    </svg>
+  );
+}
+
 export function PersonCircleFillIcon(props: IconProps) {
   return (
     <svg {...base} {...props}>
