@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Loader2, Plus, Search, ShieldCheck } from "lucide-react";
+import { ChevronLeft, Plus, Search, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import type { Transfer } from "@/services/transfers";
 import { Modal, AlertModal, ConfirmModal } from "@/components/ui/Modal";
@@ -21,7 +21,7 @@ export default function TransfersPage() {
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"explorar" | "mis-ofertas">("explorar");
   
-  const { transfers, isLoading, createTransfer, isCreating, startDeal, isStartingDeal } = useTransfers(activeTab);
+  const { transfers, isLoading, reserve, isReserving } = useTransfers(activeTab);
   
   // Create Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -33,21 +33,11 @@ export default function TransfersPage() {
 
   const showAlert = (title: string, message: string) => setAlertConfig({ isOpen: true, title, message });
 
-  const handleCreateTransfer = async (e: React.FormEvent) => {
+  const handleCreateTransfer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEventId || !newPrice) return;
-    try {
-      await createTransfer({
-        event_id: newEventId,
-        price: parseFloat(newPrice),
-      });
-      setIsModalOpen(false);
-      setNewEventId("");
-      setNewPrice("");
-    } catch (error) {
-      console.error("Error creating transfer", error);
-      showAlert("Error", "Hubo un error al crear el transfer");
-    }
+    // Publicar ahora pide tanda, ticketera, forma de entrega y comprobante (B5): ese formulario es el paso "Vender" (W3).
+    showAlert("Todavía no", "Vender entradas con Mercado Pago llega en la próxima versión.");
   };
 
   const filteredTransfers = transfers.filter(t => 
@@ -70,7 +60,7 @@ export default function TransfersPage() {
   const confirmStartDeal = async () => {
     if (!selectedTransfer) return;
     try {
-      await startDeal(selectedTransfer.id);
+      await reserve(selectedTransfer.id);
       router.push(`/transfers/${selectedTransfer.id}`);
       setSelectedTransfer(null);
     } catch (error) {
@@ -100,8 +90,8 @@ export default function TransfersPage() {
         onClose={() => setIsModalOpen(false)}
         title="Vender una entrada"
         footer={
-          <Button onClick={handleCreateTransfer} disabled={isCreating} size="full">
-            {isCreating ? <Loader2 className="size-4 animate-spin" aria-label="Publicando" /> : "Publicar oferta"}
+          <Button onClick={handleCreateTransfer} size="full">
+            Publicar oferta
           </Button>
         }
       >
@@ -151,7 +141,7 @@ export default function TransfersPage() {
         title="Iniciar trato"
         message={selectedTransfer ? `¿Querés iniciar el trato con ${selectedTransfer.seller?.name || "este usuario"} por $ ${selectedTransfer.price || selectedTransfer.price_agreed}?` : ""}
         onConfirm={confirmStartDeal}
-        isLoading={isStartingDeal}
+        isLoading={isReserving}
       />
 
       <div className="w-full max-w-2xl mx-auto px-4">
