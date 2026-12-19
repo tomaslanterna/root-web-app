@@ -159,6 +159,11 @@ test("generic notification deep links are type-scoped and recipient-bound", asyn
   assert.equal(r.notificationPath({ type: "crew.match", squad_id: eventId, recipient_id: "user-a" }, "user-a"), `/chat/squad/${eventId}`);
   assert.equal(r.notificationChatPath({ type: "crew.match", squad_id: eventId, recipient_id: "user-a" }, "user-a"), null);
   assert.equal(r.notificationPath({ type: "kyc.status", recipient_id: "user-a" }, "user-a"), "/settings");
+  // Transferencias: la transferencia; volver a conectar Mercado Pago, la pantalla de cobros.
+  assert.equal(r.notificationPath({ type: "transfer.paid", transfer_id: eventId, recipient_id: "user-a" }, "user-a"), `/transfers/${eventId}`);
+  assert.equal(r.notificationPath({ type: "transfer.paid", transfer_id: "../settings", recipient_id: "user-a" }, "user-a"), null);
+  assert.equal(r.notificationPath({ type: "payments.reconnect", recipient_id: "user-a" }, "user-a"), "/settings/payments");
+  assert.equal(r.notificationPath({ type: "payments.reconnect", recipient_id: "user-b" }, "user-a"), null);
   await r.session.dispose();
 });
 

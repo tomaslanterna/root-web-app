@@ -24,6 +24,9 @@ import {
   CalendarPlus,
   FlaskConical,
   TrendingUp,
+  Ticket,
+  Wallet,
+  Scale,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useMutation } from '@/hooks/useMutation';
@@ -42,6 +45,11 @@ import { useAccountDeletion } from '@/hooks/useAccountDeletion';
 import { useNotificationPreferences } from '@/hooks/useNotifications';
 import { usePendingFollowRequestCount } from '@/hooks/useFollowRequests';
 import { useTestEventsAccess } from '@/hooks/useTestEvents';
+import { TRANSFERS_MODE } from '@/lib/features';
+import { canUseTransfers } from '@/lib/transfersAccess';
+import { canReviewTransferDisputes } from '@/lib/transferDisputesAdmin';
+import { usePaymentAccount } from '@/hooks/useTransfers';
+import { paymentAccountSummary } from '@/lib/mercadoPagoConnect';
 import { followRequestBadge } from '@/lib/followRequestCount';
 import { NotificationPreferencesSection } from '@/components/settings/NotificationPreferencesSection';
 import { SUPPORT_EMAIL } from '@/lib/support';
@@ -67,6 +75,10 @@ export default function SettingsPage() {
   const followRequestsBadge = followRequestBadge(pendingFollowRequests);
   // "Eventos de prueba": la fila aparece solo si el backend dice que la cuenta es tester (un pedido por sesión).
   const testEventsAccess = useTestEventsAccess();
+  // Cobros con Mercado Pago: solo se consulta para quien puede usar transferencias (por ahora, ADMIN).
+  const canTransfer = canUseTransfers(user, TRANSFERS_MODE);
+  const paymentAccount = usePaymentAccount(canTransfer);
+  const canReviewDisputes = canReviewTransferDisputes(user, TRANSFERS_MODE);
   const { mutate: savePrivacy, isLoading: savingPrivacy, error: privacyError } = useMutation(usersApi.setPrivacy, {
     onSuccess: (value) => {
       if (user && token) login(token, { ...user, isPrivate: value });
@@ -328,6 +340,70 @@ export default function SettingsPage() {
             </div>
             <ChevronRight className="size-5 text-ink-3" />
           </Link>
+
+          {/* Reventa de entradas: en desarrollo, por ahora solo ADMIN (src/lib/transfersAccess.ts). */}
+          {canTransfer && (
+            <Link
+              href="/transfers"
+              className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+                  <Ticket className="size-5" />
+                </div>
+                <div>
+                  <span className="font-bold text-ink block text-[15px]">Transferencias</span>
+                  <span className="text-xs text-ink-2">Reventa de entradas, en prueba (solo ADMIN)</span>
+                </div>
+              </div>
+              <ChevronRight className="size-5 text-ink-3" />
+            </Link>
+          )}
+
+          {/* Cuenta de Mercado Pago para cobrar las ventas de entradas (W2). */}
+          {canTransfer && (
+            <Link
+              href="/settings/payments"
+              className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+                  <Wallet className="size-5" />
+                </div>
+                <div>
+                  <span className="font-bold text-ink block text-[15px]">Cobros con Mercado Pago</span>
+                  <span
+                    className={cn(
+                      'text-xs block',
+                      paymentAccount.state === 'reconnect' || paymentAccount.state === 'wrong_country' ? 'text-danger' : 'text-ink-2',
+                    )}
+                  >
+                    {paymentAccountSummary(paymentAccount.state)}
+                  </span>
+                </div>
+              </div>
+              <ChevronRight className="size-5 text-ink-3" />
+            </Link>
+          )}
+
+          {/* Reclamos de transferencias (W6): solo ADMIN. */}
+          {canReviewDisputes && (
+            <Link
+              href="/settings/transfer-disputes"
+              className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+                  <Scale className="size-5" />
+                </div>
+                <div>
+                  <span className="font-bold text-ink block text-[15px]">Reclamos de transferencias</span>
+                  <span className="text-xs text-ink-2 block">Revisar y resolver (solo ADMIN)</span>
+                </div>
+              </div>
+              <ChevronRight className="size-5 text-ink-3" />
+            </Link>
+          )}
 
           {/* Eventos de prueba ocultos: solo para testers (event_testers en el backend). */}
           {testEventsAccess === 'allowed' && (

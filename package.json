@@ -14,11 +14,13 @@
     "android:icons": "node scripts/android-icons.mjs",
     "test:android-icons": "node --test scripts/android-icons.test.mjs",
     "test:push": "node --test src/services/notifications.test.mjs src/lib/notificationGroups.test.mjs src/lib/notificationPreferences.test.mjs",
+    "test:transfers": "node --test src/lib/transfers.test.mjs src/lib/transfersAccess.test.mjs src/lib/mercadoPagoConnect.test.mjs src/lib/transferSell.test.mjs src/lib/transferBuy.test.mjs src/lib/transferAfterPay.test.mjs src/lib/transferDisputesAdmin.test.mjs",
     "test:forms": "node --test src/lib/alias.test.mjs src/lib/requiredFields.test.mjs src/app/register/register.test.mjs src/app/complete-profile/complete-profile.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",
     "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.5.2",
     "@capacitor/filesystem": "^8.1.4",
     "@capacitor/geolocation": "^8.2.2",
