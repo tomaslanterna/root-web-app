@@ -2,18 +2,23 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, Ticket } from "lucide-react";
+import { Check, ChevronLeft, ShieldCheck, Ticket } from "lucide-react";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { usePaymentAccount } from "@/hooks/useTransfers";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { MercadoPagoConnectCard } from "@/components/transfers/MercadoPagoConnectCard";
+import { SellTicketForm } from "@/components/transfers/SellTicketForm";
+import { Button } from "@/components/ui/Button";
+import { useAuth } from "@/context/AuthContext";
+import { useKycGate } from "@/context/KycGateContext";
 import { MERCADO_PAGO_RETURN_PATH, parseConnectOutcome } from "@/lib/mercadoPagoConnect";
 import { cn } from "@/lib/utils";
 
 /**
  * /transfers/sell: vender una entrada. Primer paso, la cuenta de Mercado Pago (W2); acá vuelve el backend después
- * de autorizar (`?mp=connected|denied|expired|taken|error`). El resto de los pasos (evento, tanda, precio,
- * comprobante) es W3.
+ * de autorizar (`?mp=connected|denied|expired|taken|error`). Segundo, la entrada (W3, `SellTicketForm`), con la
+ * identidad verificada (el backend la exige para subir el comprobante y publicar). `?event=<id o slug>` llega con
+ * el evento ya elegido.
  */
 export default function SellTransferPage() {
   return (
@@ -28,13 +33,18 @@ function SellTransfer() {
   const params = useSearchParams();
   // El resultado de la vuelta solo elige el mensaje; se lee una vez y se saca de la URL (recargar no lo repite).
   const [outcome] = useState(() => parseConnectOutcome(params.get("mp")));
+  const [initialEvent] = useState(() => params.get("event")?.trim() || null);
   const payment = usePaymentAccount();
   const connected = payment.state === "active";
+  const { user } = useAuth();
+  const { openKycSheet } = useKycGate();
+  const verified = Boolean(user?.isKycVerified);
 
   useEffect(() => {
     if (params.get("mp") === null) return;
     // null y no el state de Next: si no, el router se entera y vuelve a renderizar con la URL vieja.
-    window.history.replaceState(null, "", MERCADO_PAGO_RETURN_PATH);
+    const event = params.get("event");
+    window.history.replaceState(null, "", event ? `${MERCADO_PAGO_RETURN_PATH}?event=${encodeURIComponent(event)}` : MERCADO_PAGO_RETURN_PATH);
   }, [params]);
 
   return (
@@ -65,19 +75,24 @@ function SellTransfer() {
           <StepTitle number={2} done={false} muted={!connected}>
             Tu entrada
           </StepTitle>
-          <div
-            className={cn(
-              "rounded-card border border-line p-4.5 flex items-center gap-3.5 text-sm",
-              connected ? "bg-surface text-ink-2" : "bg-transparent text-ink-3",
-            )}
-          >
-            <Ticket className="size-5 shrink-0" aria-hidden="true" />
-            <p className="m-0">
-              {connected
-                ? "Elegir el evento, la tanda y el precio llega en la próxima versión."
-                : "Primero conectá Mercado Pago."}
-            </p>
-          </div>
+          {connected && verified ? (
+            <SellTicketForm initialEventId={initialEvent} />
+          ) : connected ? (
+            <div className="rounded-card border border-line bg-surface p-4.5 flex flex-col gap-3.5 text-sm">
+              <p className="m-0 flex items-start gap-3 text-ink-2">
+                <ShieldCheck className="size-5 shrink-0 text-accent" aria-hidden="true" />
+                Para vender entradas tenés que verificar tu identidad. Es una sola vez y protege a quien te compra.
+              </p>
+              <Button size="full" onClick={openKycSheet}>
+                Verificar mi identidad
+              </Button>
+            </div>
+          ) : (
+            <div className="rounded-card border border-line p-4.5 flex items-center gap-3.5 text-sm bg-transparent text-ink-3">
+              <Ticket className="size-5 shrink-0" aria-hidden="true" />
+              <p className="m-0">Primero conectá Mercado Pago.</p>
+            </div>
+          )}
         </li>
       </ol>
     </main>

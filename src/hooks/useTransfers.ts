@@ -15,6 +15,7 @@ import { apiErrorCode, apiErrorMessage } from "@/lib/apiErrors";
 import { compressImageToJpeg } from "@/lib/compressImage";
 import { isPdfFile, shouldPollTransfer, transferErrorMessage, TRANSFER_POLL_MS } from "@/lib/transfers";
 import { paymentAccountState } from "@/lib/mercadoPagoConnect";
+import { eventsApi } from "@/services/events";
 
 /** Texto para un error de transferencias o pagos: el del código conocido, si no el general. */
 export function transferErrorText(error: unknown, fallback: string): string {
@@ -180,6 +181,29 @@ export function usePublishTransfer() {
     return transfersApi.createTransfer({ ...input, proof_file_key: proofFileKey });
   });
   return { publish: mutate, isPublishing: isLoading, publishError: error, published: data };
+}
+
+/** Cuánto esperar después de la última tecla antes de buscar eventos. */
+const EVENT_SEARCH_DEBOUNCE_MS = 350;
+
+/** Vender, paso del evento: eventos próximos de Uruguay (por ahora solo ahí se puede revender), con búsqueda. */
+export function useSellEventSearch(query: string, enabled = true) {
+  const [debounced, setDebounced] = useState(query.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(query.trim()), EVENT_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const remote = useRemoteData(enabled ? `events:${debounced}` : null, async () => {
+    const { data } = await eventsApi.getEvents({ country: "UY", query: debounced || undefined, limit: 20 });
+    return data ?? [];
+  });
+  return { events: remote.data ?? [], isLoading: remote.isLoading, loadError: remote.error, refresh: remote.refresh };
+}
+
+/** El evento elegido completo (las tandas vienen en el detalle). */
+export function useSellEvent(eventId: string | null) {
+  const remote = useRemoteData(eventId, () => eventsApi.getEventById(eventId ?? ""));
+  return { event: remote.data, isLoading: remote.isLoading, loadError: remote.error, refresh: remote.refresh };
 }
 
 /**
