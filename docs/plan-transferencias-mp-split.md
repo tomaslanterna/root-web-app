@@ -202,7 +202,7 @@ Embudos: venta `transfer_sell_started → payment_account_connect_returned(conne
 
 ## 4. Pruebas en sandbox
 
-Con las cuentas de prueba de N4 (una de root, varias de vendedores y compradores), de punta a punta:
+Con las cuentas de prueba de N4 (una de root, varias de vendedores y compradores), de punta a punta: (paso a paso, variables y consultas en `pruebas-sandbox-transferencias.md`)
 
 1. Vendedor conecta MP, desconecta, vuelve a conectar.
 2. Publica a precio mayor que la tanda → rechazado. A precio igual → publicada.
