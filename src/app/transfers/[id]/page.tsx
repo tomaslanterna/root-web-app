@@ -2,15 +2,16 @@
 
 import { useState, useEffect, useRef, use } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ShieldCheck, Ticket, CheckCircle2, AlertTriangle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronLeft, Clock, RotateCcw, ShieldCheck } from "lucide-react";
 import { MessageComposer } from "@/components/ui/MessageComposer";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { TransferDealSkeleton } from "@/components/transfers/TransferSkeletons";
 import { ChatMessagesSkeleton } from "@/components/chat/ChatSkeletons";
 import { cn } from "@/lib/utils";
-import type { TransferStatus } from "@/services/transfers";
-import { useTransfer, useTransferActions } from "@/hooks/useTransfers";
+import { useTransfer } from "@/hooks/useTransfers";
 import { TransferBuyPanel } from "@/components/transfers/TransferBuyPanel";
+import { TransferAfterPayPanel } from "@/components/transfers/TransferAfterPayPanel";
+import { systemMessageCard, type CardTone } from "@/lib/transferAfterPay";
 import { buyPhase, parseCheckoutReturn } from "@/lib/transferBuy";
 import { formatMoney, reservationSecondsLeft, transferBreakdown, transferRole } from "@/lib/transfers";
 import { useAuth } from "@/context/AuthContext";
@@ -38,11 +39,9 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
 
   const [message, setMessage] = useState("");
   const chatAreaRef = useRef<HTMLDivElement>(null);
-  const [isConfirming, setIsConfirming] = useState(false);
-  const { updateStatus: saveStatus } = useTransferActions(transferId);
 
   // 2. Recibir actualizaciones por la conexión WebSocket compartida.
-  const { messages, isLoading: isLoadingChat, sendMessage, refreshMessages } = useChat(transfer?.chat_id ?? undefined);
+  const { messages, isLoading: isLoadingChat, sendMessage } = useChat(transfer?.chat_id ?? undefined);
   useVisibleMessageReceipts(transfer?.chat_id ?? "", messages, user?.id, chatAreaRef, !isLoadingDeal);
 
   // 3. Un mensaje de sistema nuevo en el chat (pagada, entregada…) avisa que cambió el estado: se vuelve a pedir.
@@ -68,18 +67,6 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
       setMessage(""); // Limpiar input
     } catch (e) {
       console.error("Failed to send", e);
-    }
-  };
-
-  const updateStatus = async (status: TransferStatus) => {
-    try {
-      await saveStatus(status);
-      refreshTransfer();
-      setIsConfirming(false);
-      // Force refresh messages to show the new system message immediately
-      if (refreshMessages) refreshMessages();
-    } catch (err) {
-      console.error(err);
     }
   };
 
@@ -166,9 +153,11 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
           </span>
         </div>
 
-        {buying && (
+        {/* Antes del pago (W4) y después (W5): el pago confirmado ya lo cuenta el panel de después. */}
+        {buying && buying !== "paid" && (
           <TransferBuyPanel transfer={transfer} role={role} actions={transferState} checkoutReturn={checkoutReturn} />
         )}
+        <TransferAfterPayPanel transfer={transfer} role={role} actions={transferState} />
 
         {role === "viewer" ? null : transfer.status === "AVAILABLE" ? (
           <div className="flex flex-col items-center justify-center py-10 space-y-3">
@@ -187,59 +176,16 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
         ) : (
           messages.map((msg) => {
             if (msg.type === "system") {
-              let title = "";
-              let description = "";
-              let iconColor = "text-indigo-400";
-              let bgColor = "bg-indigo-500/10";
-              let borderColor = "border-indigo-500/30";
-
-              switch (msg.content) {
-                case "TICKET_SENT":
-                  title = "Entrada Enviada";
-                  description = "El vendedor ha adjuntado la entrada. Root la retendrá encriptada hasta el día del evento. Podrás revelar el código QR horas antes de la fiesta.";
-                  break;
-                case "PAID":
-                  title = "Transferencia Pagada";
-                  description = "El comprador ha realizado el pago. El dinero está asegurado por Root hasta que se confirme el ingreso.";
-                  iconColor = "text-green-400";
-                  bgColor = "bg-green-500/10";
-                  borderColor = "border-green-500/30";
-                  break;
-                case "COMPLETED":
-                  title = "Trato Completado";
-                  description = "El comprador ha confirmado el ingreso exitoso. El dinero será liberado al vendedor. ¡Que disfruten el evento!";
-                  iconColor = "text-[#D4FF00]";
-                  bgColor = "bg-[#D4FF00]/10";
-                  borderColor = "border-[#D4FF00]/30";
-                  break;
-                case "DISPUTED":
-                  title = "Problema Reportado";
-                  description = "Se ha reportado un problema con la entrada. El equipo de Root revisará el caso a la brevedad. Tu dinero está seguro.";
-                  iconColor = "text-red-400";
-                  bgColor = "bg-red-500/10";
-                  borderColor = "border-red-500/30";
-                  break;
-                case "CANCELLED":
-                  title = "Trato Cancelado";
-                  description = "Este trato ha sido cancelado y los fondos serán devueltos.";
-                  iconColor = "text-neutral-400";
-                  bgColor = "bg-neutral-500/10";
-                  borderColor = "border-neutral-500/30";
-                  break;
-                default:
-                  title = msg.content;
-                  description = "Actualización del sistema.";
-              }
-
+              const card = systemMessageCard(msg.content, role);
+              const style = CARD_STYLES[card.tone];
+              const CardIcon = style.icon;
               return (
-                <div key={msg.id} data-message-id={msg.id} className={`my-6 border ${borderColor} ${bgColor} rounded-xl p-4 text-center space-y-2 animate-fade-in`}>
-                  <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto ${iconColor} bg-white/5`}>
-                    <CheckCircle2 className="w-5 h-5" />
+                <div key={msg.id} data-message-id={msg.id} className={cn("my-6 border rounded-xl p-4 text-center space-y-2 animate-fade-in", style.box)}>
+                  <div className={cn("w-10 h-10 rounded-full flex items-center justify-center mx-auto bg-white/5", style.text)}>
+                    <CardIcon className="w-5 h-5" aria-hidden="true" />
                   </div>
-                  <h3 className={`font-bold text-sm ${iconColor}`}>{title}</h3>
-                  <p className="text-xs text-neutral-300 font-medium">
-                    {description}
-                  </p>
+                  <h3 className={cn("font-bold text-sm", style.text)}>{card.title}</h3>
+                  <p className="text-xs text-neutral-300 font-medium">{card.body}</p>
                 </div>
               );
             }
@@ -267,63 +213,10 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
         )}
       </div>
 
-      {/* Acción Crítica / Bottom Bar */}
-      <div className="shrink-0 bg-[#0B0D10]/95 backdrop-blur-xl border-t border-white/10 p-4 pb-8 space-y-3">
-        {/* Lógica dinámica de botones según el estado y si soy comprador o vendedor */}
-        {(transfer.status === "NEGOTIATING" || transfer.status === "PAID") && isSeller && (
-          <button
-            onClick={() => updateStatus("TICKET_SENT")}
-            className="w-full bg-indigo-500 text-white font-black uppercase tracking-widest py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-indigo-600 active:scale-[0.98] transition-all shadow-lg shadow-indigo-500/20"
-          >
-            <Ticket className="w-5 h-5" />
-            Marcar Entrada Como Enviada
-          </button>
-        )}
-
-        {transfer.status === "TICKET_SENT" && !isSeller && (
-          <div className="space-y-3">
-            <button
-              onClick={() => setIsConfirming(!isConfirming)}
-              className="w-full bg-[#D4FF00] text-black font-black uppercase tracking-widest py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-[#bce400] active:scale-[0.98] transition-all shadow-lg shadow-[#D4FF00]/20"
-            >
-              <Ticket className="w-5 h-5" />
-              {isConfirming ? "Confirmar Ingreso Exitoso" : "Mostrar Mi Entrada"}
-            </button>
-
-            {isConfirming && (
-              <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                 <button
-                  onClick={() => updateStatus("COMPLETED")}
-                  className="w-full bg-[#D4FF00] text-neutral-950 font-black uppercase tracking-widest py-4 rounded-xl flex items-center justify-center gap-2 hover:bg-[#c2ea00] active:scale-[0.98] transition-all mb-2 shadow-[0_0_20px_rgba(212,255,0,0.25)]"
-                 >
-                   Sí, Ya Ingresé Bien
-                 </button>
-                 <button
-                  onClick={() => updateStatus("DISPUTED")}
-                  className="w-full bg-red-500/10 text-red-400 border border-red-500/20 font-bold text-xs uppercase tracking-wider py-3 rounded-xl flex items-center justify-center gap-2 hover:bg-red-500/20 active:scale-[0.98] transition-all"
-                 >
-                  <AlertTriangle className="w-4 h-4" />
-                  Reportar Problema de Ingreso
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {transfer.status === "COMPLETED" && (
-           <div className="bg-[#D4FF00]/10 border border-[#D4FF00]/30 p-3 rounded-xl text-center">
-             <span className="text-[#D4FF00] font-bold text-xs uppercase tracking-wider">Trato Completado Exitosamente</span>
-           </div>
-        )}
-
-        {transfer.status === "DISPUTED" && (
-           <div className="bg-red-500/10 border border-red-500/30 p-3 rounded-xl text-center">
-             <span className="text-red-400 font-bold text-xs uppercase tracking-wider">Trato en Disputa - Soporte contactando</span>
-           </div>
-        )}
-
+      {/* Escribir en el chat (no con la transferencia cerrada) */}
+      <div className="shrink-0 bg-[#0B0D10] border-t border-white/10 p-4 pb-8 space-y-3 empty:hidden">
         {/* Chat Input (Oculto si el trato ya cerró o hay disputa) */}
-        {role !== "viewer" && transfer.status !== "AVAILABLE" && transfer.status !== "COMPLETED" && transfer.status !== "DISPUTED" && transfer.status !== "CANCELLED" && (
+        {role !== "viewer" && transfer.status !== "AVAILABLE" && !["COMPLETED", "REFUNDED", "CHARGEBACK", "CANCELLED"].includes(transfer.status) && (
           <MessageComposer
             value={message}
             onChange={setMessage}
@@ -338,3 +231,11 @@ export default function TransferDealRoomPage({ params }: { params: Promise<{ id:
     </div>
   );
 }
+
+const CARD_STYLES: Record<CardTone, { box: string; text: string; icon: typeof CheckCircle2 }> = {
+  info: { box: "border-white/15 bg-white/5", text: "text-white", icon: Clock },
+  success: { box: "border-[#D4FF00]/30 bg-[#D4FF00]/10", text: "text-[#D4FF00]", icon: CheckCircle2 },
+  warning: { box: "border-amber-400/30 bg-amber-400/10", text: "text-amber-300", icon: AlertTriangle },
+  danger: { box: "border-red-500/30 bg-red-500/10", text: "text-red-400", icon: AlertTriangle },
+  muted: { box: "border-neutral-500/30 bg-neutral-500/10", text: "text-neutral-400", icon: RotateCcw },
+};
