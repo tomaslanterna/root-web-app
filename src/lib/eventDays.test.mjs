@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addHiddenEvent,
+  dayHeading,
   eventTime,
   formatCount,
   groupEventsByDay,
@@ -34,6 +35,13 @@ test("agrupa por día: HOY y MAÑANA con la fecha completa, después el día y e
       ["nodate", "Próximamente", "", ["e"]],
     ],
   );
+});
+
+test("encabezado de un día suelto (Vista Mes), igual que en la lista", () => {
+  assert.deepEqual(dayHeading(new Date(2026, 11, 11), NOW), { label: "Hoy", detail: "Vie 11 dic" });
+  assert.deepEqual(dayHeading(new Date(2026, 11, 12), NOW), { label: "Mañana", detail: "Sáb 12 dic" });
+  assert.deepEqual(dayHeading(new Date(2026, 11, 19), NOW), { label: "Sáb 19", detail: "dic" });
+  assert.deepEqual(dayHeading(new Date(2027, 0, 1), new Date(2026, 11, 31)), { label: "Mañana", detail: "Vie 1 ene" });
 });
 
 test("los días sin eventos no aparecen y una lista vacía no tiene grupos", () => {
