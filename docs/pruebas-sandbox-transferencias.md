@@ -30,7 +30,7 @@ Un backend aparte (local o una instancia de staging) con la rama de B11 desplega
 | `MERCADOPAGO_CLIENT_ID` / `MERCADOPAGO_CLIENT_SECRET` | Credenciales **de prueba** de la aplicación. |
 | `MERCADOPAGO_TEST_MODE` | `true` |
 | `MERCADOPAGO_REDIRECT_URI` | `https://<api de prueba>/v1/payments/mercadopago/callback`, idéntica a la cargada en la aplicación. |
-| `MERCADOPAGO_WEBHOOK_SECRET` | La clave secreta de Webhooks de la aplicación (sin ella el backend no arranca con transferencias prendidas). |
+| `MERCADOPAGO_WEBHOOK_SECRET` | La clave secreta de Webhooks de la aplicación (sin ella el backend arranca, pero no crea pagos ni acepta webhooks). |
 | `PAYMENT_TOKENS_KEYS` | Clave de cifrado de los tokens de vendedores (ver `internal/services/secretbox`). **Una distinta a la de producción.** |
 | `PUBLIC_API_URL` | URL pública del backend de prueba (https, alcanzable desde internet: Mercado Pago le manda los webhooks). |
 | `FRONTEND_URL` | La web de prueba (preview de Vercel o `https://<algo>.localhost` con túnel). |
