@@ -98,9 +98,34 @@ test("comprobante", () => {
   assert.match(s.proofFileProblem(null), /comprobante/);
 });
 
+test("comprobante de compra: solo PDF o mail original", () => {
+  assert.equal(s.purchaseProofProblem({ type: "application/pdf", name: "entrada.pdf", size: 1e6 }), null);
+  assert.equal(s.purchaseProofProblem({ type: "message/rfc822", name: "compra.eml", size: 1e5 }), null);
+  assert.equal(s.purchaseProofProblem({ type: "", name: "Compra RedTickets.EML", size: 1e5 }), null);
+  assert.match(s.purchaseProofProblem({ type: "image/png", name: "captura.png", size: 1e5 }), /capturas y fotos no sirven/);
+  assert.match(s.purchaseProofProblem({ type: "", name: "IMG_1.HEIC", size: 1e6 }), /capturas y fotos no sirven/);
+  assert.match(s.purchaseProofProblem({ type: "text/plain", name: "a.txt", size: 10 }), /PDF o el mail/);
+  assert.match(s.purchaseProofProblem({ type: "application/pdf", name: "e.pdf", size: 11 * 1024 * 1024 }), /10 MB/);
+  assert.match(s.purchaseProofProblem(null), /comprobante/);
+  const tier = { name: "General", faceValue: 1200, currency: "UYU", soldOut: false };
+  const withPhoto = { eventId: "e", tier, priceText: "1100", deliveryMethod: "nominal", ticketera: "tickantel", proof: { type: "image/png", name: "a.png", size: 10 } };
+  assert.match(s.validateSellForm(withPhoto).proof, /capturas/);
+  // Entraste no da comprobante: la captura vale (sale "sin verificar"); el PDF también.
+  assert.equal(s.purchaseProofProblem({ type: "image/png", name: "captura.png", size: 1e5 }, "entraste"), null);
+  assert.equal(s.purchaseProofProblem({ type: "application/pdf", name: "e.pdf", size: 1e5 }, "entraste"), null);
+  assert.match(s.purchaseProofProblem({ type: "image/png", name: "captura.png", size: 1e5 }, "redtickets"), /capturas/);
+  assert.equal(s.validateSellForm({ ...withPhoto, ticketera: "entraste" }).proof, undefined);
+  assert.equal(s.acceptsScreenshotProof("entraste"), true);
+  assert.equal(s.acceptsScreenshotProof("tickantel"), false);
+  assert.equal(s.acceptsScreenshotProof(null), false);
+  assert.match(s.purchaseProofHint("entraste"), /Entraste no manda comprobante.*no está verificado/);
+  assert.match(s.purchaseProofHint("redtickets"), /PDF que te llegó adjunto/);
+  assert.match(s.purchaseProofHint(null), /Capturas y fotos no sirven/);
+});
+
 test("validación del formulario", () => {
   const tier = { name: "General", faceValue: 1200, currency: "UYU", soldOut: false };
-  const ok = { eventId: "e", tier, priceText: "1100", deliveryMethod: "nominal", ticketera: "tickantel", proof: { type: "image/png", name: "a.png", size: 10 } };
+  const ok = { eventId: "e", tier, priceText: "1100", deliveryMethod: "nominal", ticketera: "tickantel", proof: { type: "application/pdf", name: "entrada.pdf", size: 10 } };
   assert.deepEqual({ ...s.validateSellForm(ok) }, {});
   assert.match(s.validateSellForm({ ...ok, priceText: "1300" }).price, /superar/);
   assert.equal(s.validateSellForm({ ...ok, priceText: "1200" }).price, undefined);

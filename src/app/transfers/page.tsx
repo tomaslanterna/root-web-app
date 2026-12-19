@@ -136,6 +136,10 @@ export default function TransfersPage() {
                     <span className="text-[13px] text-ink-2 truncate">
                       {transfer.ticket_tier_name ? `${transfer.ticket_tier_name} · ` : ""}Vende {transfer.seller?.name || "usuario verificado"}
                     </span>
+                    {transfer.proof_verified === false && (
+                      // Corto: en la columna angosta "Comprobante sin verificar" se partía en dos líneas. El detalle lo explica.
+                      <span className="text-[12px] font-semibold text-amber-300 truncate">Sin verificar</span>
+                    )}
                   </span>
                   <span className="shrink-0 flex flex-col items-end justify-between">
                     <span className="num-mono text-[17px] font-semibold">

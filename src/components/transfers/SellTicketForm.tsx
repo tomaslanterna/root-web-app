@@ -16,6 +16,8 @@ import {
   sellableTiers,
   ticketeraFromUrl,
   validateSellForm,
+  acceptsScreenshotProof,
+  purchaseProofHint,
   type SellDeliveryMethod,
   type SellFormField,
 } from "@/lib/transferSell";
@@ -312,12 +314,16 @@ export function SellTicketForm({ initialEventId = null }: Props) {
           <div className="flex flex-col gap-2">
             <span className="text-sm font-bold text-ink">Comprobante de compra</span>
             <span className="text-xs text-ink-2">
-              Una captura o el PDF de la compra en la ticketera, donde se vea la entrada. Sirve para comprobar que es tuya.
+              {purchaseProofHint(ticketera)}
+            </span>
+            <span className="text-xs text-ink-2">
+              Cada publicación es una entrada. Con una compra de varias, publicás de a una con el mismo comprobante, hasta
+              las que compraste de esa tanda.
             </span>
             <input
               ref={fileInput}
               type="file"
-              accept="image/*,application/pdf"
+              accept={acceptsScreenshotProof(ticketera) ? "image/*,application/pdf,.pdf,message/rfc822,.eml" : "application/pdf,.pdf,message/rfc822,.eml"}
               className="sr-only"
               onChange={(e) => {
                 setProof(e.target.files?.[0] ?? null);
@@ -339,7 +345,7 @@ export function SellTicketForm({ initialEventId = null }: Props) {
               </div>
             ) : (
               <Button variant="secondary" size="full" onClick={() => fileInput.current?.click()}>
-                <Upload className="size-4" aria-hidden="true" /> Subir foto o PDF
+                <Upload className="size-4" aria-hidden="true" /> {acceptsScreenshotProof(ticketera) ? "Subir captura" : "Subir PDF o mail"}
               </Button>
             )}
             {visibleError("proof") && <FieldError>{visibleError("proof")}</FieldError>}
@@ -366,7 +372,13 @@ export function SellTicketForm({ initialEventId = null }: Props) {
             </p>
           )}
           <Button size="full" onClick={() => void submit()} disabled={isPublishing}>
-            {isPublishing ? <Loader2 className="size-4 animate-spin" aria-label="Publicando" /> : "Publicar entrada"}
+            {isPublishing ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Revisando el comprobante…
+              </>
+            ) : (
+              "Publicar entrada"
+            )}
           </Button>
         </>
       )}

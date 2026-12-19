@@ -170,14 +170,17 @@ export function useTransferActions(transferId: string) {
 }
 
 export interface PublishTransferInput extends Omit<PublishTransferRequest, "proof_file_key"> {
-  /** Foto o PDF del comprobante de compra. */
+  /** PDF original de la ticketera o el mail de la compra (.eml). */
   proof: File;
 }
 
 /** Vender: sube el comprobante (foto → JPEG) y publica. */
 export function usePublishTransfer() {
   const { mutate, isLoading, error, data } = useMutation(async ({ proof, ...input }: PublishTransferInput) => {
-    const proofFileKey = await transfersApi.uploadTransferProof(await prepareUpload(proof));
+    // El PDF o el mail van tal cual (el backend revisa que no estén editados). Solo la captura de una ticketera sin
+    // comprobante (Entraste) pasa por canvas a JPEG, como el resto de las fotos.
+    const file = isPdfFile(proof) || /\.eml$/i.test(proof.name) || proof.type === "message/rfc822" ? proof : await prepareUpload(proof);
+    const proofFileKey = await transfersApi.uploadTransferProof(file, input.ticketera);
     return transfersApi.createTransfer({ ...input, proof_file_key: proofFileKey });
   });
   return { publish: mutate, isPublishing: isLoading, publishError: error, published: data };

@@ -75,6 +75,18 @@ export function TransferBuyPanel({ transfer, role, actions, checkoutReturn }: Pr
         )}
       </div>
 
+      {/* Ticketera sin comprobante (Entraste): solo se vio una captura de la compra. */}
+      {transfer.proof_verified === false && (
+        <div className="flex gap-2.5 rounded-card border border-amber-400/30 bg-amber-400/10 p-3.5 text-[13px]">
+          <AlertTriangle className="size-4 shrink-0 text-amber-300 mt-0.5" aria-hidden="true" />
+          <p className="m-0 text-ink-2">
+            <span className="font-semibold text-amber-300">Comprobante sin verificar. </span>
+            {ticketera || "La ticketera"} no da comprobante de compra: revisamos una captura, que no se puede comprobar. Si
+            la entrada no funciona, reclamás y te devolvemos el total.
+          </p>
+        </div>
+      )}
+
       {(phase === "buy" || phase === "pay") && (
         <ul className="m-0 p-0 list-none flex flex-col gap-2.5 text-[13px] text-ink-2">
           {buyRules(transfer, ticketera).map((rule) => (

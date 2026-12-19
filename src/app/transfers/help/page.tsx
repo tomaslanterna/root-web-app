@@ -25,7 +25,8 @@ const SECTIONS: { title: string; items: string[] }[] = [
     items: [
       "Conectás tu cuenta de Mercado Pago de Uruguay y verificás tu identidad, una sola vez.",
       "Elegís el evento y la tanda. El precio puede ser como mucho lo que salió la entrada en la ticketera.",
-      "Subís el comprobante de compra, para que se pueda comprobar que la entrada es tuya.",
+      "Subís el comprobante de compra: el PDF o el mail original de la ticketera, no una captura. Se publica solo si es de ese evento, de esa tanda y con el precio de la tanda. Entraste no da comprobante: ahí vale una captura de la compra en su app, y quien compra ve que el comprobante no está verificado.",
+      "Cada publicación es una entrada. Con una compra de varias publicás de a una, con el mismo comprobante, hasta las que compraste de esa tanda. Un comprobante no se puede usar para más entradas que esas, tampoco desde otra cuenta.",
       "Cuando te pagan, la plata entra directo en tu cuenta de Mercado Pago: recibís el precio que pusiste, entero.",
       "Entregás la entrada a tiempo: a su nombre en la ticketera, o subiendo el archivo o el QR.",
     ],
