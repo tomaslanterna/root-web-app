@@ -67,7 +67,7 @@ test("cada campaña se muestra una vez por teléfono", () => {
 });
 
 test("links a las tiendas", () => {
-  assert.equal(storeUrl("ios", "verano27"), "https://apps.apple.com/app/id6830722698");
+  assert.equal(storeUrl("ios", "verano27"), "https://apps.apple.com/uy/app/root/id6830722698");
   const play = new URL(storeUrl("android", "verano27"));
   assert.equal(play.hostname, "play.google.com");
   assert.equal(play.searchParams.get("id"), "com.emnetwork.root");

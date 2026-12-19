@@ -3,9 +3,14 @@
 
 export type StorePlatform = "ios" | "android";
 
-/** Apple ID de root en App Store (UY y AR). Sin país en el link: Apple manda a la tienda de cada uno. */
+/** Apple ID de root en App Store (publicada en UY, AR y BR; no en EE. UU.). */
 export const APP_STORE_ID = "6830722698";
-export const APP_STORE_URL = `https://apps.apple.com/app/id${APP_STORE_ID}`;
+/**
+ * Con país: sin él, la web de Apple manda a la tienda de EE. UU., donde la app no está, y da 404 (pasa si el link se
+ * abre en un navegador dentro de otra app). En el iPhone la App Store abre la app en la tienda de la cuenta de cada
+ * uno, así que /uy/ también sirve para Argentina.
+ */
+export const APP_STORE_URL = `https://apps.apple.com/uy/app/root/id${APP_STORE_ID}`;
 /** Mismo paquete que `APP_ID` de src/lib/appLinks.ts. */
 export const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.emnetwork.root";
 
