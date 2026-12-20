@@ -7,7 +7,7 @@ import { useOpenEvent } from "@/hooks/useOpenEvent";
 import { eventPath } from "@/lib/eventPath";
 import { parseEventDate } from "@/lib/eventDays";
 import type { Event } from "@/types/events";
-import { X } from "lucide-react";
+import { EyeOff, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { featuredSwipeDismisses, featuredSwipeProgress } from "@/lib/eventDays";
 import { haptic, prefersReducedMotion } from "@/lib/haptics";
@@ -30,6 +30,8 @@ const lerp = (from: number, to: number) => `calc(${from}px + ${to - from}px * va
 
 /** Lo que tarda el destacado descartado en irse (y los demás en correrse a su lugar). */
 const DISMISS_MS = 320;
+/** Cuánto hay que mantener apretado el primer destacado para "agarrarlo". */
+const HOLD_MS = 280;
 
 interface FeaturedCardProps {
   event: Event;
@@ -63,7 +65,10 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
     velocity: number;
     locked: boolean;
     armed: boolean;
+    /** Se mantuvo apretada antes de moverla ("agarrarla"): desde ahí el dedo es de la tarjeta, no del scroll. */
+    held: boolean;
   } | null>(null);
+  const holdTimer = React.useRef<number | null>(null);
   const suppressClick = React.useRef(false);
   const [leaving, setLeaving] = React.useState(false);
 
@@ -73,13 +78,38 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
     const width = card.offsetWidth || FEATURED_CARD.width;
     // Hacia la derecha no pasa nada: se mueve poco, con resistencia, y vuelve.
     const shown = dx < 0 ? dx : dx * 0.2;
+    const lift = gesture.current?.held ? 1.03 : 1;
     card.style.transition = animate ? "transform 320ms cubic-bezier(0.2, 0.9, 0.3, 1.15)" : "none";
-    card.style.transform = shown === 0 ? "" : `translate3d(${shown}px, 0, 0) rotate(${(shown / width) * 12}deg)`;
+    card.style.transform =
+      shown === 0 && lift === 1 ? "" : `translate3d(${shown}px, 0, 0) rotate(${(shown / width) * 12}deg) scale(${lift})`;
+    const progress = featuredSwipeProgress(dx, width);
+    card.style.setProperty("--dismiss", String(progress));
     if (stampRef.current) {
       stampRef.current.style.transition = animate ? "opacity 200ms ease" : "none";
-      stampRef.current.style.opacity = String(featuredSwipeProgress(dx, width));
+      stampRef.current.style.opacity = String(progress);
+      stampRef.current.toggleAttribute("data-armed", progress >= 1);
     }
   };
+
+  const clearHold = () => {
+    if (holdTimer.current !== null) window.clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+  };
+
+  // Mientras la tarjeta está agarrada (o ya se arrastra) el dedo no scrollea la página: si no, en iOS mantener apretado
+  // y después mover se lo quedaba el scroll y la tarjeta volvía sola. Solo escucha en esta tarjeta.
+  React.useEffect(() => {
+    const card = cardRef.current;
+    if (!card || !swipeable) return;
+    const onTouchMove = (e: TouchEvent) => {
+      const g = gesture.current;
+      if (g && (g.locked || g.held) && e.cancelable) e.preventDefault();
+    };
+    card.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => card.removeEventListener("touchmove", onTouchMove);
+  }, [swipeable]);
+
+  React.useEffect(() => clearHold, []);
 
   const dismiss = (velocity = 0) => {
     if (leaving) return;
@@ -97,7 +127,11 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
       if (!reduced) card.style.transform = `translate3d(${-distance}px, ${velocity < -1 ? -10 : 18}px, 0) rotate(-22deg)`;
       card.style.opacity = reduced ? "0" : "0.6";
     }
-    if (stampRef.current) stampRef.current.style.opacity = "1";
+    card?.style.setProperty("--dismiss", "1");
+    if (stampRef.current) {
+      stampRef.current.style.opacity = "1";
+      stampRef.current.setAttribute("data-armed", "");
+    }
     if (slot) {
       slot.style.transition = `width ${DISMISS_MS}ms cubic-bezier(0.3, 0, 0.2, 1), margin-right ${DISMISS_MS}ms cubic-bezier(0.3, 0, 0.2, 1)`;
       slot.style.width = "0px";
@@ -110,8 +144,33 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
     if (!swipeable || leaving || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
     // Con la fila ya achicada (miniaturas) no se descarta nada.
     if (slotRef.current?.closest("[data-featured-collapsed]")) return;
-    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, lastX: e.clientX, lastT: e.timeStamp, velocity: 0, locked: false, armed: false };
+    gesture.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      dx: 0,
+      lastX: e.clientX,
+      lastT: e.timeStamp,
+      velocity: 0,
+      locked: false,
+      armed: false,
+      held: false,
+    };
     suppressClick.current = false;
+    clearHold();
+    // Mantener apretado "agarra" la tarjeta: se levanta un poco y vibra, y después se decide hacia dónde llevarla.
+    if (e.pointerType !== "mouse") {
+      holdTimer.current = window.setTimeout(() => {
+        holdTimer.current = null;
+        const g = gesture.current;
+        if (!g || g.locked) return;
+        g.held = true;
+        suppressClick.current = true;
+        cardRef.current?.setPointerCapture?.(g.id);
+        haptic("selection");
+        paint(0, true);
+      }, HOLD_MS);
+    }
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
@@ -120,11 +179,17 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
     const dx = e.clientX - g.x;
     const dy = e.clientY - g.y;
     if (!g.locked) {
-      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
-        gesture.current = null; // Es un scroll de la página.
+      if (!g.held) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+          clearHold();
+          gesture.current = null; // Es un scroll de la página.
+          return;
+        }
+        if (Math.abs(dx) < 8) return;
+      } else if (Math.abs(dx) < 3) {
         return;
       }
-      if (Math.abs(dx) < 8) return;
+      clearHold();
       g.locked = true;
       suppressClick.current = true;
       cardRef.current?.setPointerCapture?.(e.pointerId);
@@ -147,10 +212,13 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
   const onPointerEnd = (e: React.PointerEvent) => {
     const g = gesture.current;
     if (!g || g.id !== e.pointerId) return;
+    clearHold();
     gesture.current = null;
-    if (!g.locked) return;
+    if (!g.locked && !g.held) return;
     const width = cardRef.current?.offsetWidth || FEATURED_CARD.width;
-    if (e.type !== "pointercancel" && featuredSwipeDismisses(g.dx, g.velocity, width)) dismiss(g.velocity);
+    // Al soltar una tarjeta agarrada se decide solo por dónde quedó (no por la velocidad: el dedo pudo frenar a pensar).
+    const velocity = g.held ? 0 : g.velocity;
+    if (e.type !== "pointercancel" && g.locked && featuredSwipeDismisses(g.dx, velocity, width)) dismiss(velocity);
     else paint(0, true);
   };
 
@@ -164,7 +232,7 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
     >
       <div
         ref={cardRef}
-        className={cn("featured-card relative", swipeable && "featured-card--swipe")}
+        className={cn("featured-card relative select-none [-webkit-touch-callout:none]", swipeable && "featured-card--swipe")}
         style={{
           width: lerp(FEATURED_CARD.width, FEATURED_CARD.thumb),
           height: lerp(FEATURED_CARD.height, FEATURED_CARD.thumb),
@@ -175,6 +243,7 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
+        onContextMenu={swipeable ? (e) => e.preventDefault() : undefined}
       >
         <Link
           href={`${eventPath(event)}?origin=/events`}
@@ -214,8 +283,10 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
             {meta && <span className="text-[12px] leading-tight text-white/70 truncate">{meta}</span>}
           </span>
         </Link>
-        {/* Sello mientras se arrastra, como el "NOPE" de Tinder. */}
+        {/* Mientras se arrastra el afiche se apaga y aparece la píldora de vidrio; al pasar la marca se pinta de lima. */}
+        <span aria-hidden="true" className="featured-veil" />
         <span ref={stampRef} aria-hidden="true" className="featured-stamp" style={{ opacity: 0 }}>
+          <EyeOff className="size-[15px]" strokeWidth={2.2} aria-hidden="true" />
           No me interesa
         </span>
         <button

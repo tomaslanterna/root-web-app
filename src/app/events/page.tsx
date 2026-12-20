@@ -579,17 +579,17 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    // "No me interesa" desde los destacados (deslizar o la X): se puede deshacer, porque un deslizón se escapa fácil.
    const dismissFeatured = useCallback(
      (event: Event) => {
-       hideEvent(event.id);
+       hideEvent(event.id, "featured");
        showToast("No te lo mostramos más", { action: { label: "Deshacer", onClick: () => unhideEvent(event.id) } });
      },
      [hideEvent, unhideEvent],
    );
    const hideFromHome = useCallback(
      (event: Event) => {
-       hideEvent(event.id);
-       showToast("Listo, no te lo mostramos más.");
+       hideEvent(event.id, "menu");
+       showToast("Listo, no te lo mostramos más.", { action: { label: "Deshacer", onClick: () => unhideEvent(event.id) } });
      },
-     [hideEvent],
+     [hideEvent, unhideEvent],
    );
 
    // Afters: solo la lista del filtro (la franja de afters de esta noche quedó fuera por ahora).
