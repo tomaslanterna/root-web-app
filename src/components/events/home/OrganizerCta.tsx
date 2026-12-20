@@ -2,24 +2,29 @@
 
 import "./home.css";
 import { useRouter } from "next/navigation";
-import { ChartNoAxesColumn, ChevronRight, Megaphone, Users, type LucideIcon } from "lucide-react";
+import { ChartNoAxesColumn, Megaphone, Users, type LucideIcon } from "lucide-react";
 import { GlassSheet } from "@/components/ui/GlassSheet";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 
-/** Línea "¿Organizás un evento?" bajo los destacados. Toda la línea abre la hoja de organizadores. */
+/** Tarjeta "¿Organizás un evento?" bajo los destacados. Toda la tarjeta abre la hoja de organizadores. */
 export function OrganizerCta({ onOpen }: { onOpen: () => void }) {
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-haspopup="dialog"
-      className="org-cta w-full flex items-center gap-2 pl-4 pr-3 text-left text-[14px] leading-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent cursor-pointer"
+      className="org-cta mx-auto md:mx-0 flex items-center gap-2.5 px-[9px] text-left active:scale-[0.99] transition-transform motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
     >
-      <Megaphone className="size-4 shrink-0 text-accent" strokeWidth={2} aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate leading-tight text-[#F5F5F7]">¿Organizás un evento?</span>
-      <span className="shrink-0 inline-flex items-center gap-0.5 font-semibold text-accent" aria-hidden="true">
+      <span className="org-cta__icon shrink-0 flex items-center justify-center" aria-hidden="true">
+        <Megaphone className="size-4" strokeWidth={2.2} />
+      </span>
+      <span className="min-w-0 flex-1 flex flex-col gap-px">
+        <span className="text-[13.5px] font-semibold leading-tight text-[#F5F5F7] truncate">¿Organizás un evento?</span>
+        <span className="text-[11.5px] leading-tight text-[#8E8E93] truncate">Publicalo y medí cómo te fue</span>
+      </span>
+      {/* Parte del mismo botón: un <button> adentro de otro no es válido. */}
+      <span className="liquid-btn ml-1.5 shrink-0 inline-flex items-center justify-center" aria-hidden="true">
         Publicar
-        <ChevronRight className="size-4 opacity-70" />
       </span>
     </button>
   );
