@@ -14,7 +14,8 @@ interface AutoShareSwitchProps {
 
 /**
  * "Compartir en las fiestas": se activa antes de salir, así en la fiesta nadie tiene que sacar el celular para
- * aceptar nada. Ver `src/lib/crewFinderAutoShare.ts`.
+ * aceptar nada. Ver `src/lib/crewFinderAutoShare.ts`. En iPhone, desde que se abre root en la ventana de la fiesta, la
+ * app sigue compartiendo con el teléfono bloqueado (`RootFinderBackground.swift`, indicador azul de iOS).
  */
 export function AutoShareSwitch({ enabled, saving, onChange, className, variant = "card" }: AutoShareSwitchProps) {
   const [failed, setFailed] = useState(false);
@@ -27,8 +28,8 @@ export function AutoShareSwitch({ enabled, saving, onChange, className, variant 
         </span>
         <span className="text-[13px] leading-snug text-ink-2">
           {enabled
-            ? "Cuando abras root en una fiesta con “voy” (desde 2 h antes), tus crews te ven sin entrar acá. Apagarlo saca solo esta crew."
-            : "Activalo antes de salir: en la fiesta, con solo abrir root tus crews te ven."}
+            ? "En una fiesta con “voy”, desde que abrís root (2 h antes) hasta 1 h después del fin, tus crews te ven sin entrar acá. En iPhone, también con el teléfono bloqueado. Apagarlo saca solo esta crew."
+            : "Activalo antes de salir: en la fiesta abrís root una vez y tus crews te ven, en iPhone también con el teléfono bloqueado."}
         </span>
         {failed && (
           <span role="alert" className="text-[13px] text-rose-400">

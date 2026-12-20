@@ -475,7 +475,9 @@ test("estado en palabras", () => {
   assert.equal(f.memberStatusText(member({ location: old }), gps, "live", now), "Con root abierto, ubicación de hace 4 min");
   assert.equal(f.memberStatusText(member(), none, "live", now), "Con root abierto, buscando su GPS");
   assert.equal(f.memberStatusText(member(), none, "locked", now), "Teléfono bloqueado, responde de cerca");
+  assert.equal(f.memberStatusText(member({ location: fresh }), gps, "locked", now), "Teléfono bloqueado, sigue compartiendo");
   const older = { lat: 0, lng: 0, accuracy: 10, at: "2026-12-18T09:58:00Z" };
+  assert.equal(f.memberStatusText(member({ location: older }), gps, "locked", now), "Teléfono bloqueado, responde de cerca");
   assert.equal(f.memberStatusText(member({ live: false, location: older }), gps, "stale", now), "Hace 12 min, puede haberse movido");
   assert.equal(f.memberStatusText(member({ live: false }), none, "pending", now), "Comparte, buscando su GPS");
   assert.equal(f.memberStatusText(member(), none, "auto", now), "Aparece cuando abra root en la fiesta");

@@ -141,6 +141,21 @@ export interface FinderBackgroundDiagnostics {
   lastWakeAt?: number;
   lastError?: string;
   active?: boolean;
+  /** GPS con el teléfono bloqueado (builds con la segunda etapa; en los anteriores no vienen). */
+  backgroundFixesSent?: number;
+  backgroundFixesSaved?: number;
+  locationRunning?: boolean;
+  /** "granted", "reduced" (aproximada), "prompt" o "denied". */
+  locationPermission?: string;
+  /** El build declara el modo `location` en Info.plist. */
+  locationBackgroundMode?: boolean;
+  locationStartedAt?: number;
+  locationStopReason?: string;
+  lastBackgroundFixAt?: number;
+  lastBackgroundFixAccuracy?: number;
+  /** La última lectura era vieja y se mandó como actual (teléfono quieto). */
+  lastBackgroundFixStill?: boolean;
+  locationError?: string;
 }
 
 interface RootFinderPlugin {

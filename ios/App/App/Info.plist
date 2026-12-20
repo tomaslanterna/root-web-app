@@ -69,10 +69,10 @@
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Root necesita sincronizar tus pasos.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Usamos tu ubicación solo mientras usás la app, para mostrarte si estás en un evento en vivo y adaptar tu feed.</string>
+	<string>Usamos tu ubicación mientras usás la app, para mostrarte si estás en un evento en vivo y adaptar tu feed. Si activás "Compartir en las fiestas", también durante la fiesta, para que tu crew te encuentre aunque tengas el teléfono bloqueado.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string
-    >Necesitamos tu ubicación para mostrarte si estás en un evento en vivo y adaptar tu feed.</string>
+    >Necesitamos tu ubicación para mostrarte si estás en un evento en vivo y adaptar tu feed. Si activás "Compartir en las fiestas", tu crew te puede encontrar durante la fiesta, también con el teléfono bloqueado (vas a ver el indicador azul).</string>
 	<key>NSMotionUsageDescription</key>
 	<string
     >Necesitamos acceso al acelerómetro para contar tus pasos mientras bailas en la fiesta.</string>
@@ -84,6 +84,7 @@
 	<false />
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>location</string>
 		<string>nearby-interaction</string>
 		<string>remote-notification</string>
 	</array>
