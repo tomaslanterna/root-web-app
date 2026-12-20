@@ -3,8 +3,8 @@
 import { useMatch } from "@/context/MatchContext";
 import { Avatar } from "@/components/ui/Avatar";
 import { TemporalTag } from "@/components/match/TempCrewCards";
-import { ChevronLeft, Search, SquarePen } from "lucide-react";
-import { CrewMonogram } from "@/components/match/CrewMonogram";
+import { ChevronLeft, Search, SquarePen, Users } from "lucide-react";
+import { CrewMonogram, initialsOf, toneFor } from "@/components/match/CrewMonogram";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useChatDirectory } from "@/hooks/useChatDirectory";
@@ -14,7 +14,7 @@ import { ChatListSkeleton } from "@/components/chat/ChatSkeletons";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { NewChatSheet, type NewChatPerson } from "@/components/chat/NewChatSheet";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
-import { DayHeader } from "@/components/events/home/ViewSwitch";
+import "@/components/events/home/home.css";
 import { cn } from "@/lib/utils";
 
 type InboxFilter = "all" | "unread" | "crews";
@@ -25,6 +25,12 @@ const FILTERS: { id: InboxFilter; label: string }[] = [
 ];
 
 // Botones redondos del header, en el mismo vidrio que la cápsula de Buscar y Mensajes de la home.
+// Fila de la lista: el separador va en el texto (no en la foto), y la última fila no lo lleva.
+const ROW_ITEM = "[&:last-child_.chat-row-text]:border-b-0";
+const ROW_TEXT = "chat-row-text flex-1 min-w-0 flex flex-col gap-[3px] self-stretch justify-center py-3 border-b border-white/[0.07]";
+// Crews: cuadrado redondeado con el afiche del evento; personas: círculo. Así se distinguen de un vistazo.
+const CREW_PHOTO = "size-[54px] rounded-[16px] text-[13px] ring-1 ring-white/10";
+
 const ROUND_GLASS = "glass size-10 shrink-0 rounded-full flex items-center justify-center transition-[filter] hover:brightness-125 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function ChatList({ className, onBack, backButtonRef }: { className?: string; embedded?: boolean; onBack?: () => void; backButtonRef?: React.Ref<HTMLButtonElement> }) {
@@ -99,7 +105,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
     (sq) => filter !== "unread" && (!query || sq.name.toLowerCase().includes(query) || (sq.eventTitle ?? "").toLowerCase().includes(query)),
   );
 
-  const rowClass = "mx-2 flex items-center gap-3 px-2 py-2.5 rounded-2xl hover:bg-white/[0.04] active:bg-white/[0.07] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+  const rowClass = "group flex items-center gap-3 px-4 hover:bg-white/[0.04] active:bg-white/[0.07] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
   return (
     <div className={`flex flex-col h-full bg-bg text-ink ${className || ""}`}>
@@ -109,7 +115,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
             <ChevronLeft className="size-[22px] -ml-px" aria-hidden="true" />
           </button>
         )}
-        <h1 className="font-display text-[26px] m-0 flex-1 min-w-0 truncate">Mensajes</h1>
+        <h1 className="font-display text-[26px] m-0 flex-1 min-w-0 truncate">Chats</h1>
         <button type="button" onClick={() => setIsSearchModalOpen(true)} aria-label="Nuevo chat" className={cn(ROUND_GLASS, "text-accent")}>
           <SquarePen className="size-[19px]" aria-hidden="true" />
         </button>
@@ -155,95 +161,91 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
         </button>
       )}
 
-      {visibleSquads.length > 0 && (
-        <section aria-labelledby="inbox-squads" className="mt-6">
-          <div className="mx-4 mb-2"><DayHeader id="inbox-squads" label="Crews de eventos" detail="" /></div>
-          {visibleSquads.map((sq) => (
-            <Link key={sq.id} href={`/chat/squad/${sq.id}`} className={rowClass}>
-              <CrewMonogram
-                name={sq.eventTitle || sq.name}
-                imageUrl={sq.eventImage || undefined}
-                className="size-[52px] rounded-control text-[11px]"
-              />
-              <span className="flex-1 min-w-0 flex flex-col gap-[3px]">
-                <span className="text-base font-semibold truncate">{sq.name}</span>
-                <span className="text-sm text-ink-2 truncate">{sq.eventTitle}</span>
+      {/* Una sola lista, como WhatsApp: sin títulos de sección. Cada fila se separa de la siguiente con una línea fina que
+          arranca donde arranca el texto, y personas (foto redonda) y crews (cuadrado con el afiche) se distinguen por la foto. */}
+      <ul aria-label="Chats" className="mt-3 pb-2">
+        {visibleSquads.map((sq) => (
+          <li key={sq.id} className={ROW_ITEM}>
+            <Link href={`/chat/squad/${sq.id}`} className={rowClass}>
+              <CrewMonogram name={sq.eventTitle || sq.name} imageUrl={sq.eventImage || undefined} className={CREW_PHOTO} />
+              <span className={ROW_TEXT}>
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Users className="size-3.5 shrink-0 text-ink-3" aria-label="Crew" />
+                  <span className="text-[16px] font-semibold truncate">{sq.name}</span>
+                </span>
+                <span className="text-[14px] text-ink-2 truncate">{sq.eventTitle || "Todavía no hay mensajes"}</span>
               </span>
             </Link>
-          ))}
-        </section>
-      )}
+          </li>
+        ))}
 
-      {/* En "Crews", si solo hay crews sin chat todavía, la lista de arriba alcanza. */}
-      {!(filter === "crews" && !isLoading && visibleChats.length === 0 && visibleSquads.length > 0) && (
-      <section aria-labelledby="inbox-direct" className="mt-6">
-        <div className="mx-4 mb-2"><DayHeader id="inbox-direct" label={filter === "crews" ? "Chats de crews" : filter === "unread" ? "Sin leer" : "Conversaciones"} detail="" /></div>
         {isLoading ? (
-          <ChatListSkeleton />
+          <li><ChatListSkeleton /></li>
         ) : visibleChats.length === 0 ? (
-          // Si la carga falló ya se ve el aviso con Reintentar: decir "no tenés conversaciones" sería falso.
-          error ? null : <p className="mx-4 py-6 text-center text-[15px] text-ink-2">
-            {query
-              ? "No hay conversaciones con ese nombre."
-              : filter === "unread"
-                ? "Estás al día: no tenés mensajes sin leer."
-                : filter === "crews"
-                  ? "Todavía no estás en ninguna crew."
-                  : "Todavía no tenés conversaciones."}
-          </p>
+          // Si la carga falló ya se ve el aviso con Reintentar: decir "no tenés chats" sería falso.
+          error || (filter === "crews" && visibleSquads.length > 0) ? null : (
+            <li className="mx-4 py-10 text-center text-[15px] text-ink-2">
+              {query
+                ? "No hay chats con ese nombre."
+                : filter === "unread"
+                  ? "Estás al día: no tenés mensajes sin leer."
+                  : filter === "crews"
+                    ? "Todavía no estás en ninguna crew."
+                    : "Todavía no tenés chats."}
+            </li>
+          )
         ) : (
           visibleChats.map(({ chat, otherUser, title }) => {
             const unread = chat.unread_count ?? 0;
+            const isCrew = chat.type === "CREWS";
             return (
-              <Link key={chat.id} href={`/chat/${chat.id}`} className={rowClass}>
-                {chat.crew_type === "temporary" ? (
-                  <span
-                    aria-hidden="true"
-                    className="size-[52px] rounded-2xl shrink-0 bg-surface-2 bg-cover bg-center ring-1 ring-white/10"
-                    style={chat.event_image?.trim() ? { backgroundImage: `url(${chat.event_image.trim()})` } : undefined}
-                  />
-                ) : (
-                  <Avatar
-                    src={otherUser?.avatarUrl}
-                    fallback={otherUser?.name || "U"}
-                    username={chat.type !== "CREWS" ? otherUser?.username : undefined}
-                    className="size-[52px] rounded-full shrink-0 ring-1 ring-white/10"
-                  />
-                )}
-                <span className="flex-1 min-w-0 flex flex-col gap-[3px]">
-                  <span className="flex justify-between items-baseline gap-2">
-                    <span className="text-base font-semibold truncate">
-                      {title}
-                      {chat.type !== "CREWS" && otherUser?.isKycVerified && <VerifiedBadge className="ml-1" />}
-                      {chat.type !== "CREWS" && otherUser?.username && (
-                        <span className="font-normal text-ink-3"> @{otherUser.username}</span>
-                      )}
-                      {chat.crew_type === "temporary" && <span className="ml-2 align-middle"><TemporalTag /></span>}
+              <li key={chat.id} className={ROW_ITEM}>
+                <Link href={`/chat/${chat.id}`} className={rowClass}>
+                  {isCrew ? (
+                    <CrewMonogram name={title} imageUrl={chat.event_image?.trim() || undefined} className={CREW_PHOTO} />
+                  ) : (
+                    <span className="relative size-[54px] shrink-0 rounded-full" style={{ backgroundColor: toneFor(otherUser?.name || title) }}>
+                      <Avatar
+                        src={otherUser?.avatarUrl}
+                        fallback={initialsOf(otherUser?.name || "U")}
+                        name={otherUser?.name}
+                        username={otherUser?.username}
+                        className="size-full rounded-full border-0 bg-transparent text-[17px] font-semibold"
+                      />
                     </span>
-                    <span className={`num-mono text-xs shrink-0 ${unread ? "text-accent" : "text-ink-3"}`}>
-                      {formatChatTime(chat.updated_at)}
-                    </span>
-                  </span>
-                  <span className="flex justify-between items-center gap-2">
-                    <span className={`text-sm truncate ${unread ? "text-ink font-medium" : "text-ink-2"}`}>
-                      {chat.last_message || "Todavía no hay mensajes"}
-                    </span>
-                    {!!unread && (
-                      <span
-                        aria-label={`${unread} sin leer`}
-                        className="num-mono min-w-[22px] h-[22px] px-1.5 shrink-0 rounded-full bg-accent text-on-accent text-xs font-semibold flex items-center justify-center"
-                      >
-                        {unread}
+                  )}
+                  <span className={ROW_TEXT}>
+                    <span className="flex justify-between items-baseline gap-2">
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        {isCrew && <Users className="size-3.5 shrink-0 self-center text-ink-3" aria-label="Crew" />}
+                        <span className={cn("text-[16px] truncate", unread ? "font-bold" : "font-semibold")}>{title}</span>
+                        {!isCrew && otherUser?.isKycVerified && <VerifiedBadge className="shrink-0" />}
+                        {chat.crew_type === "temporary" && <span className="shrink-0"><TemporalTag /></span>}
                       </span>
-                    )}
+                      <span className={cn("text-[13px] shrink-0 tabular-nums", unread ? "text-accent font-semibold" : "text-ink-3")}>
+                        {formatChatTime(chat.updated_at)}
+                      </span>
+                    </span>
+                    <span className="flex justify-between items-center gap-2">
+                      <span className={cn("text-[14px] truncate", unread ? "text-ink" : "text-ink-2")}>
+                        {chat.last_message || "Todavía no hay mensajes"}
+                      </span>
+                      {!!unread && (
+                        <span
+                          aria-label={`${unread} sin leer`}
+                          className="min-w-[20px] h-[20px] px-1.5 shrink-0 rounded-full bg-accent text-on-accent text-[12px] font-bold tabular-nums flex items-center justify-center"
+                        >
+                          {unread}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                </span>
-              </Link>
+                </Link>
+              </li>
             );
           })
         )}
-      </section>
-      )}
+      </ul>
       </PullToRefresh>
 
       <NewChatSheet
