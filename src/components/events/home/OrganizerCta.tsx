@@ -13,17 +13,17 @@ export function OrganizerCta({ onOpen }: { onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       aria-haspopup="dialog"
-      className="org-cta mx-auto md:mx-0 flex items-center gap-2.5 px-[9px] text-left active:scale-[0.99] transition-transform motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+      className="org-cta mx-auto md:mx-0 flex items-center gap-2.5 px-[11px] max-[380px]:gap-2 max-[380px]:px-[9px] text-left active:scale-[0.99] transition-transform motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
     >
       <span className="org-cta__icon shrink-0 flex items-center justify-center" aria-hidden="true">
-        <Megaphone className="size-4" strokeWidth={2.2} />
+        <Megaphone className="size-[18px]" strokeWidth={2.2} />
       </span>
       <span className="min-w-0 flex-1 flex flex-col gap-px">
-        <span className="text-[13.5px] font-semibold leading-tight text-[#F5F5F7] truncate">¿Organizás un evento?</span>
-        <span className="text-[11.5px] leading-tight text-[#8E8E93] truncate">Publicalo y medí cómo te fue</span>
+        <span className="text-[14.5px] font-semibold leading-tight text-[#F5F5F7] truncate">¿Organizás un evento?</span>
+        <span className="text-[12.5px] leading-tight text-[#8E8E93] truncate">Publicalo y medí cómo te fue</span>
       </span>
       {/* Parte del mismo botón: un <button> adentro de otro no es válido. */}
-      <span className="liquid-btn ml-1.5 shrink-0 inline-flex items-center justify-center" aria-hidden="true">
+      <span className="liquid-btn ml-1.5 max-[380px]:ml-0 shrink-0 inline-flex items-center justify-center" aria-hidden="true">
         Publicar
       </span>
     </button>
