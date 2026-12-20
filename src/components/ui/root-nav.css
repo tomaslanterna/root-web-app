@@ -42,12 +42,15 @@
 
   /* Forma */
   /* Mathi (2026-12-18): primero 2/3 del original (68 px → 46 px); quedó muy fina y se subió a 56 px (~5/6 del original). */
-  --root-nav-h: 56px;
+  /* Mathi (2026-12-20): del tamaño de la de Instagram, medida en su iPhone (393 pt): 60 de alto, a 22 de cada costado
+     y a 22 del borde de abajo, burbuja de 76 × 48 con 6 arriba y abajo. */
+  --root-nav-h: 60px;
   --root-nav-inset: 14px;
+  --root-nav-side: 22px;
   --root-nav-pad: 6px;
   --root-radius-pill: 999px;
-  --root-pill-inset-x: 3.75px; /* píldora = slot - 7,5 px (80 px en 390 pt) */
-  --root-pill-inset-y: 4px; /* 48 px de alto */
+  --root-pill-inset-x: 3.75px; /* píldora = slot - 7,5 px (~77 px en 393 pt, Instagram 76) */
+  --root-pill-inset-y: 6px; /* 48 px de alto */
   --root-icon-size: 22px;
 
   /* Movimiento */
@@ -62,12 +65,12 @@
 
 .root-nav {
   position: fixed;
-  /* Emil (2026-12-20): mismo alto, íconos y etiquetas, pero más angosta, como la cápsula de WhatsApp: pestañas de
-     78 px centradas (324 px con 4) en vez de ocupar todo el ancho menos 14 px. En pantallas chicas no baja de 14 px. */
-  left: max(var(--root-nav-inset), calc(50% - var(--root-nav-w) / 2));
-  right: max(var(--root-nav-inset), calc(50% - var(--root-nav-w) / 2));
-  /* requiere viewport-fit=cover; 28px en iPhone con Face ID */
-  bottom: max(var(--root-nav-inset), calc(var(--root-safe-bottom) - 6px));
+  /* Mathi (2026-12-20): como Instagram, todo el ancho menos 22 px de cada lado (349 px en un iPhone de 393 pt). Reemplaza
+     a la cápsula angosta de pestañas de 78 px (Emil, mismo día). */
+  left: var(--root-nav-side);
+  right: var(--root-nav-side);
+  /* requiere viewport-fit=cover; 22px en iPhone con Face ID, como Instagram */
+  bottom: max(var(--root-nav-inset), calc(var(--root-safe-bottom) - 12px));
   height: var(--root-nav-h);
   padding: 0 var(--root-nav-pad);
   display: flex;
@@ -96,7 +99,6 @@
    los íconos; al subir (o volver arriba) recupera el tamaño del diseño. La píldora acompaña porque mide en %. */
 .root-nav {
   /* --root-nav-tabs lo pone BottomNav: 4 pestañas, 5 con Transfers (ADMIN). */
-  --root-nav-w: calc(var(--root-nav-tabs, 4) * 78px + 2 * var(--root-nav-pad));
   --root-nav-compact-w: calc(var(--root-nav-tabs, 4) * 58px + 2 * var(--root-nav-pad));
   /* Achicar/agrandar un poco más lento que el resto (pedido de Emil, 2026-12-02): ~1,5× los tiempos anteriores. */
   transition: translate 200ms ease-out, opacity 200ms ease-out,

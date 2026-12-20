@@ -14,8 +14,8 @@ vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Mo
 });
 const { createTabMotion, bubbleGeometry } = exported;
 
-// Barra grande de un iPhone de 390 pt (362 × 56) y achicada (244 × 46).
-const big = () => bubbleGeometry(362, 56);
+// Barra grande de un iPhone de 393 pt (349 × 60) y achicada (244 × 46).
+const big = () => bubbleGeometry(349, 60);
 const compact = () => bubbleGeometry(244, 46);
 const center = (g, i) => g.pad + g.slot * (i + 0.5);
 
@@ -42,12 +42,12 @@ function runTap(g, from, to, { reduced = false, until = 1.5 } = {}) {
   return { m, peak, overshoot, settledAt, maxStep, last: m.frame(until) };
 }
 
-test("geometry: 80 × 48 resting and 94 × 64 lifted on the big bar, 52 × 38 and 64 × 52 on the compact one", () => {
+test("geometry: 76,75 × 48 resting and 90,75 × 64 lifted on the big bar, 52 × 38 and 64 × 52 on the compact one", () => {
   const g = big();
-  assert.equal(g.slot, 87.5);
-  assert.equal(g.rest.w, 80);
+  assert.equal(g.slot, 84.25);
+  assert.equal(g.rest.w, 76.75);
   assert.equal(g.rest.h, 48);
-  assert.equal(g.lifted.w, 94);
+  assert.equal(g.lifted.w, 90.75);
   assert.equal(g.lifted.h, 64);
   const c = compact();
   assert.equal(c.slot, 58);
@@ -121,7 +121,7 @@ test("dragging follows the finger, never leaves the bar by more than 2 pt and se
   for (; t < 1; t += 1 / 120) {
     m.dragTo(-60 + t * 600, t); // pasa de punta a punta y se sale
     const f = m.frame(t);
-    assert.ok(f.left >= -2.5 && f.right <= 362 + 2.5, `se sale: ${f.left} ${f.right}`);
+    assert.ok(f.left >= -2.5 && f.right <= 349 + 2.5, `se sale: ${f.left} ${f.right}`);
     assert.equal(f.settled, false);
     if (t > 0.15) assert.ok(f.items.every((it) => it.tint === 0), "mientras se arrastra no queda lima en ninguna");
   }
