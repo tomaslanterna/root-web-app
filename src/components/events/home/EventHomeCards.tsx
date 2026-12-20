@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Check, Plus } from "lucide-react";
 import { useLongPress } from "@/hooks/useLongPress";
+import { useOpenEvent } from "@/hooks/useOpenEvent";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import { rememberFlyerRatio } from "@/lib/flyerRatio";
 import { eventPath } from "@/lib/eventPath";
@@ -173,6 +174,7 @@ function VoyCircle({ event, onToggleGoing }: { event: Event; onToggleGoing: (eve
 /** Vista Afiches: afiche 169×212 con Voy arriba a la derecha y amigos abajo a la izquierda; nombre y "hora · lugar". */
 function EventPosterCardBase({ event, onToggleGoing, onOpenMenu, priority, hidden }: CardProps) {
   const { ref, handlers } = useCardPress(event, onOpenMenu);
+  const openEvent = useOpenEvent();
   const { time, place } = eventMeta(event);
   const meta = [time, place].filter(Boolean).join(" · ");
   const friends = (event.followedGoing ?? []).slice(0, 3);
@@ -185,6 +187,7 @@ function EventPosterCardBase({ event, onToggleGoing, onOpenMenu, priority, hidde
     >
       <Link
         href={href(event)}
+        onClick={() => openEvent(event)}
         draggable={false}
         aria-label={[event.title, meta].filter(Boolean).join(", ")}
         className="group flex flex-col gap-2 outline-none active:scale-[0.98] transition-transform duration-[120ms] motion-reduce:transition-none"
@@ -289,6 +292,7 @@ export function VoyPill({ event, onToggleGoing }: { event: Event; onToggleGoing:
 /** Vista Agenda: fila de 76px con el afiche desenfocado de fondo. */
 function EventAgendaRowBase({ event, onToggleGoing, onOpenMenu, priority, hidden }: CardProps) {
   const { ref, handlers } = useCardPress(event, onOpenMenu);
+  const openEvent = useOpenEvent();
   const src = posterSrc(event);
   const { time, place } = eventMeta(event);
 
@@ -296,10 +300,23 @@ function EventAgendaRowBase({ event, onToggleGoing, onOpenMenu, priority, hidden
     <div ref={ref} {...handlers} className={cn("agenda-row select-none [-webkit-touch-callout:none]", hidden && "invisible")}>
       {src && (
         // Imagen chiquita: desenfocada no hace falta más resolución.
-        <Image src={src} alt="" fill sizes="64px" quality={40} loading="lazy" draggable={false} className="agenda-row__bg object-cover" aria-hidden="true" />
+        <Image
+          src={src}
+          alt=""
+          fill
+          sizes="64px"
+          quality={40}
+          loading="lazy"
+          draggable={false}
+          className="agenda-row__bg object-cover"
+          aria-hidden="true"
+          // La proporción del flyer, para que el detalle no tenga que esperar a la imagen para armarse.
+          onLoad={(e) => rememberFlyerRatio(src, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+        />
       )}
       <Link
         href={href(event)}
+        onClick={() => openEvent(event)}
         draggable={false}
         aria-label={[event.title, time, place].filter(Boolean).join(", ")}
         className="absolute inset-0 rounded-[14px] outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] active:bg-white/[0.04]"

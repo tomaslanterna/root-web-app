@@ -3,6 +3,7 @@
 import "./home.css";
 import * as React from "react";
 import Link from "next/link";
+import { useOpenEvent } from "@/hooks/useOpenEvent";
 import { eventPath } from "@/lib/eventPath";
 import { parseEventDate } from "@/lib/eventDays";
 import type { Event } from "@/types/events";
@@ -21,6 +22,7 @@ const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "
 const lerp = (from: number, to: number) => `calc(${from}px + ${to - from}px * var(--p, 0))`;
 
 function FeaturedCard({ event, priority }: { event: Event; priority: boolean }) {
+  const openEvent = useOpenEvent();
   const date = parseEventDate(event.date);
   const valid = !Number.isNaN(date.getTime());
   const { time, place } = eventMeta(event);
@@ -29,6 +31,7 @@ function FeaturedCard({ event, priority }: { event: Event; priority: boolean }) 
   return (
     <Link
       href={`${eventPath(event)}?origin=/events`}
+      onClick={() => openEvent(event)}
       aria-label={[event.title, valid ? `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}` : "", meta].filter(Boolean).join(", ")}
       className="relative block shrink-0 snap-start overflow-hidden bg-[#16161A] outline-none focus-visible:shadow-[0_0_0_2px_var(--color-bg),0_0_0_4px_var(--color-accent)] active:scale-[0.98] transition-transform duration-[120ms] motion-reduce:transition-none"
       style={{
