@@ -234,84 +234,17 @@
   }
 }
 
-/* ---------- Tarjeta "¿Organizás un evento?" ---------- */
+/* ---------- "¿Organizás un evento?": una sola línea de 44px, sin brillos ---------- */
 .org-cta {
-  position: relative;
-  height: 66px;
-  border-radius: 20px;
-  background: #131316;
-  overflow: hidden;
-  isolation: isolate;
-  box-shadow:
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.1),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 8px 24px rgba(0, 0, 0, 0.35);
+  height: 44px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  transition: background-color 160ms ease-out;
 }
 
-.org-cta::before {
-  /* Resplandor lima detrás del ícono. */
-  content: "";
-  position: absolute;
-  left: -22px;
-  top: 50%;
-  width: 120px;
-  height: 120px;
-  translate: 0 -50%;
-  background: radial-gradient(circle, rgba(212, 255, 0, 0.12), rgba(212, 255, 0, 0) 65%);
-  pointer-events: none;
-  z-index: -1;
-}
-
-.org-cta__icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #e6ff5c, #c6ee00);
-  color: #0a0a0d;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -1px 0 rgba(0, 0, 0, 0.08), 0 4px 14px rgba(212, 255, 0, 0.25);
-}
-
-/* Botón "Publicar" de vidrio líquido. */
-.liquid-btn {
-  position: relative;
-  height: 36px;
-  border-radius: 18px;
-  padding: 0 14px;
-  color: #d4ff00;
-  font-size: 14px;
-  font-weight: 600;
-  isolation: isolate;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06) 48%, rgba(212, 255, 0, 0.1));
-  -webkit-backdrop-filter: blur(14px) saturate(180%);
-  backdrop-filter: blur(14px) saturate(180%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.28),
-    inset 0 -6px 10px -6px rgba(212, 255, 0, 0.45),
-    0 4px 14px rgba(0, 0, 0, 0.35);
-}
-
-/* Reflejo curvo en la mitad de arriba. */
-.liquid-btn::after {
-  content: "";
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  top: 2px;
-  height: 46%;
-  border-radius: 18px 18px 40% 40% / 18px 18px 100% 100%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
-  pointer-events: none;
-}
-
-/* Resplandor lima detrás del botón. */
-.liquid-btn::before {
-  content: "";
-  position: absolute;
-  inset: -14px -18px;
-  z-index: -1;
-  background: radial-gradient(closest-side, rgba(212, 255, 0, 0.18), rgba(212, 255, 0, 0));
-  pointer-events: none;
+.org-cta:active {
+  background: rgba(255, 255, 255, 0.09);
 }
 
 /* ---------- Selector de vista (Afiches / Agenda / Mes) ---------- */
