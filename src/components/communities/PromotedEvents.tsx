@@ -5,23 +5,18 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   CalendarDays,
-  ExternalLink,
-  Flame,
+  ChevronRight,
   Loader2,
-  MapPin,
   Music,
   Plus,
   SlidersHorizontal,
-  Sparkles,
-  Ticket,
   Trash2,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 import { CommunityManageEventsModal } from "./CommunityManageEventsModal";
 import { useCommunityPromotedEvents } from "@/hooks/useCommunities";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
-import type { Event } from "@/types/events";
 import { eventPath } from "@/lib/eventPath";
+import { INFO_GLASS_PILL, INFO_LABEL, INFO_ROW, INFO_SECTION } from "./infoStyles";
 
 interface PromotedEventsProps {
   communityId: string;
@@ -62,203 +57,94 @@ export function PromotedEvents({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-        <div>
-          <h2 className="flex items-center gap-2 tech-label text-xs text-neutral-300">
-            <CalendarDays className="h-4 w-4 text-[#D4FF00]" /> Eventos Promocionados
-          </h2>
-          <p className="mt-0.5 text-[11px] text-neutral-500">
-            Fechas oficiales y festivales impulsados por el equipo de RRPP
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1.5 rounded-full bg-[#D4FF00]/10 px-2.5 py-1">
-            <span className="num-display text-xs text-white">{promotedEvents.length}</span>
-            <span className="tech-label text-[9px] text-[#D4FF00]">{promotedEvents.length === 1 ? "evento" : "eventos"}</span>
-          </span>
-
-          {isRRPP && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsManageModalOpen(true)}
-              className="gap-1.5 border-[#D4FF00]/30 hover:bg-[#D4FF00]/10 hover:text-[#D4FF00]"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Gestionar Eventos</span>
-            </Button>
-          )}
-        </div>
+    <div className="flex flex-col gap-2">
+      {/* Título chico como en la info de la crew; quien gestiona elige los eventos con la píldora de vidrio. */}
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <h3 className={INFO_LABEL}>
+          Eventos promocionados
+          {promotedEvents.length > 0 && <span className="ml-1.5 font-normal tabular-nums text-white/40">{promotedEvents.length}</span>}
+        </h3>
+        {isRRPP && (
+          <button type="button" onClick={() => setIsManageModalOpen(true)} className={INFO_GLASS_PILL}>
+            <SlidersHorizontal className="size-3.5 text-[#D4FF00]" aria-hidden="true" />
+            Gestionar
+          </button>
+        )}
       </div>
 
       {error && (
-        <p role="alert" className="text-xs text-red-400">
+        <p role="alert" className="m-0 px-1 text-xs text-red-400">
           {error}
         </p>
       )}
 
-      {/* Grid or Empty */}
       {isLoading && promotedEvents.length === 0 ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="h-7 w-7 animate-spin text-[#D4FF00]" />
+        <div className={`${INFO_SECTION} flex justify-center py-8`}>
+          <Loader2 className="size-6 animate-spin text-[#D4FF00]" aria-label="Cargando eventos" />
         </div>
       ) : promotedEvents.length === 0 ? (
-        <div className="rounded-3xl border-0 bg-[#111114] p-12 text-center shadow-xl">
-          <Music className="mx-auto mb-3 h-10 w-10 text-neutral-600" />
-          <h3 className="text-sm font-black uppercase tracking-wider text-white">
-            Sin eventos promocionados
-          </h3>
-          <p className="mx-auto mt-1 max-w-sm text-xs text-neutral-400">
+        <div className={`${INFO_SECTION} flex flex-col items-center gap-1 px-5 py-6 text-center`}>
+          <span className="mb-1.5 flex size-11 items-center justify-center rounded-full bg-white/[0.06]">
+            <CalendarDays className="size-5 text-white/50" aria-hidden="true" />
+          </span>
+          <p className="m-0 text-[15px] font-semibold text-white">Todavía no hay eventos</p>
+          <p className="m-0 max-w-xs text-[13px] text-white/50">
             {isRRPP
-              ? "Aún no asociaste ningún evento a la comunidad. Hace click en 'Gestionar Eventos' para seleccionar las fechas destacadas."
-              : "El RRPP aún no asoció eventos a esta comunidad. Próximamente se anunciarán nuevas fechas."}
+              ? "Elegí las fechas que querés destacar para los miembros."
+              : "Cuando el equipo destaque fechas, van a aparecer acá."}
           </p>
           {isRRPP && (
-            <Button
-              variant="primary"
-              size="sm"
+            <button
+              type="button"
               onClick={() => setIsManageModalOpen(true)}
-              className="mt-5"
+              className="mt-3 flex h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-[14px] font-semibold text-on-accent transition-transform active:scale-[0.98]"
             >
-              <Plus className="h-4 w-4" /> Seleccionar eventos ahora
-            </Button>
+              <Plus className="size-4" aria-hidden="true" /> Elegir eventos
+            </button>
           )}
         </div>
       ) : (
-        <div className="grid gap-3.5 sm:gap-4 md:grid-cols-2">
+        <ul className={`${INFO_SECTION} m-0 list-none divide-y divide-white/[0.06] p-0`}>
           {promotedEvents.map((event) => {
             const eventDate = parseEventRealDate(event.date);
             const isValidDate = !Number.isNaN(eventDate.getTime());
-            const formattedDay = isValidDate ? eventDate.getDate() : "--";
-            const formattedMonth = isValidDate
-              ? eventDate
-                  .toLocaleDateString("es-AR", { month: "short" })
-                  .toUpperCase()
-                  .replace(".", "")
+            const when = isValidDate
+              ? eventDate.toLocaleDateString("es-AR", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "")
               : "";
-
+            const meta = [when, event.location].filter(Boolean).join(" · ");
             return (
-              <div
-                key={event.id}
-                className="group relative flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl border-0 bg-[#111114] shadow-[0_12px_32px_-12px_rgba(0,0,0,0.6)] hover:bg-[#16171D] transition-all duration-300 hover:shadow-2xl"
-              >
-                {/* Banner with date badge */}
-                <div className="relative h-36 w-full overflow-hidden bg-neutral-900 sm:h-48">
-                  {event.cinematicBannerUrl ? (
-                    <Image
-                      src={event.cinematicBannerUrl}
-                      alt={event.title}
-                      fill
-                      unoptimized
-                      sizes="(min-width: 768px) 50vw, 100vw"
-                      className="object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-neutral-900 text-neutral-600">
-                      <Music className="h-10 w-10" />
-                    </div>
-                  )}
-
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#111114] via-black/20 to-transparent" />
-
-                  {/* Date badge */}
-                  <div className="absolute left-3 top-3 sm:left-4 sm:top-4 flex flex-col items-center justify-center rounded-xl sm:rounded-2xl border-0 bg-black/75 px-2.5 py-1 sm:px-3 sm:py-1.5 shadow-md backdrop-blur-md">
-                    <span className="num-display text-sm sm:text-base leading-none text-[#D4FF00]">
-                      {formattedDay}
-                    </span>
-                    <span className="tech-label text-[8px] sm:text-[9px] text-white">
-                      {formattedMonth}
-                    </span>
-                  </div>
-
-                  {/* Genre pill */}
-                  {event.genre && (
-                    <span className="absolute right-3 top-3 sm:right-4 sm:top-4 rounded-full border-0 bg-black/75 px-2.5 py-0.5 tech-label text-[8px] sm:text-[9px] text-neutral-200 backdrop-blur-md shadow-sm">
-                      {event.genre}
-                    </span>
-                  )}
-                </div>
-
-                {/* Details */}
-                <div className="flex flex-1 flex-col justify-between p-3.5 sm:p-5">
-                  <div className="space-y-2">
-                    <h3 className="text-sm sm:text-base font-black uppercase leading-tight tracking-tight text-white group-hover:text-[#D4FF00] transition-colors">
-                      {event.title}
-                    </h3>
-
-                    <p className="flex items-center gap-1.5 text-[11px] sm:text-xs text-neutral-400">
-                      <MapPin className="h-3 w-3 shrink-0 text-[#D4FF00]" />
-                      <span className="truncate">{event.location}</span>
-                    </p>
-
-                    {event.lineup && event.lineup.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-0.5">
-                        {event.lineup.slice(0, 3).map((artist, idx) => (
-                          <span
-                            key={idx}
-                            className="rounded-md bg-white/5 px-1.5 py-0.5 text-[9px] font-bold text-neutral-300"
-                          >
-                            {artist}
-                          </span>
-                        ))}
-                        {event.lineup.length > 3 && (
-                          <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[9px] font-bold text-neutral-500">
-                            +{event.lineup.length - 3}
-                          </span>
-                        )}
-                      </div>
+              <li key={event.id} className="flex items-center">
+                <Link href={eventPath(event)} className={`${INFO_ROW} min-w-0 flex-1`}>
+                  <span className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-white/[0.06]">
+                    {event.cinematicBannerUrl ? (
+                      <Image src={event.cinematicBannerUrl} alt="" fill unoptimized sizes="48px" className="object-cover" />
+                    ) : (
+                      <span className="flex size-full items-center justify-center">
+                        <Music className="size-5 text-white/40" aria-hidden="true" />
+                      </span>
                     )}
-                  </div>
-
-                  {/* Card Footer: Price & Link button */}
-                  <div className="mt-3.5 flex items-center justify-between border-t border-white/[0.06] pt-2.5">
-                    <div>
-                      {event.isFree ? (
-                        <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] sm:text-xs font-black uppercase text-emerald-400">
-                          Gratis
-                        </span>
-                      ) : event.price ? (
-                        <div className="text-[11px] sm:text-xs flex items-baseline gap-1">
-                          <span className="tech-label text-[9px] text-neutral-500">Desde</span>
-                          <span className="num-display text-sm text-white">
-                            ${event.price.toLocaleString("es-AR")}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-[10px] font-bold text-neutral-400">
-                          Tickets
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {isRRPP && (
-                        <button
-                          type="button"
-                          onClick={() => void handleRemoveSingle(event.id)}
-                          aria-label="Quitar evento de la comunidad"
-                          className="rounded-xl border-0 bg-white/5 p-2 text-neutral-400 shadow-sm transition-colors hover:bg-red-500/15 hover:text-red-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-
-                      <Link href={eventPath(event)}>
-                        <Button variant="primary" size="sm" className="h-9 px-3 gap-1 text-xs">
-                          <span>Ver Evento</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              </div>
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-[15px] font-medium text-white">{event.title}</span>
+                    {meta && <span className="truncate text-xs text-white/45">{meta}</span>}
+                  </span>
+                  {!isRRPP && <ChevronRight className="size-4 shrink-0 text-white/30" aria-hidden="true" />}
+                </Link>
+                {isRRPP && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveSingle(event.id)}
+                    disabled={isSaving}
+                    aria-label={`Quitar ${event.title} de la comunidad`}
+                    className="mr-2 flex size-10 shrink-0 items-center justify-center rounded-full text-white/40 transition-colors hover:bg-red-500/15 hover:text-red-400 disabled:opacity-50"
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </button>
+                )}
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
       {/* RRPP Modal to Manage Events */}
