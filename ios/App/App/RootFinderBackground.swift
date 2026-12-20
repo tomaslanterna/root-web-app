@@ -19,6 +19,12 @@ import UIKit
 ///   crew te ve moverte en el radar. Arranca solo con la app abierta (iOS no deja empezarlo bloqueado con ese permiso)
 ///   y se corta al terminar la ventana, al apagar el interruptor o al cerrar sesión. La Live Activity dice
 ///   "Compartiendo con tu crew" mientras tanto.
+/// - Bluetooth directo con el teléfono bloqueado (Fase 3, Mathi 20/12): en esa misma ventana el aviso trae las claves
+///   del Bluetooth directo (`nearby`), que se guardan en el teléfono, y `RootNearbyLink` sigue anunciando y buscando
+///   con el teléfono bloqueado (modos `bluetooth-central` y `bluetooth-peripheral`). Quien te busca con la pantalla
+///   abierta se conecta, te escribe su token y le respondés el tuyo en la misma conexión: la sesión UWB arranca sin
+///   esperar a este aviso ni al push, y también sin datos en la fiesta (con las claves guardadas). Solo con el permiso
+///   de Bluetooth ya dado (lo pide la hoja de permisos de la página; acá nunca).
 /// - Ningún permiso nuevo.
 /// - Mientras la pantalla de búsqueda está abierta, las sesiones las maneja la página (`RootFinderPlugin`): acá solo
 ///   se avisa y se pasan tokens.
@@ -102,6 +108,11 @@ final class RootFinderBackground {
         var lastBackgroundFixAt: Double?
         var lastBackgroundFixAccuracy: Double?
         var lastBackgroundFixStill: Bool?
+        // Bluetooth directo con el teléfono bloqueado.
+        var bluetoothTokens = 0
+        var lastBluetoothTokenAt: Double?
+        var bluetoothStarts = 0
+        var lastBluetoothStartAt: Double?
     }
 
     private static let statsKey = "root.finder.background.stats"
@@ -141,6 +152,18 @@ final class RootFinderBackground {
         put("lastBackgroundFixAccuracy", stats.lastBackgroundFixAccuracy)
         put("lastBackgroundFixStill", stats.lastBackgroundFixStill)
         put("locationError", location.lastError)
+        // Bluetooth directo (Fase 3).
+        out["bluetoothBackgroundModes"] = Self.bluetoothModesDeclared
+        out["bluetoothTokens"] = stats.bluetoothTokens
+        out["bluetoothStarts"] = stats.bluetoothStarts
+        put("lastBluetoothTokenAt", stats.lastBluetoothTokenAt)
+        put("lastBluetoothStartAt", stats.lastBluetoothStartAt)
+        if let store = validNearbyStore() {
+            out["bluetoothKeysFriends"] = store.friends.count
+            out["bluetoothKeysAt"] = store.savedAt * 1000
+        }
+        if let nearby = plugin?.nearbySnapshot() { out["bluetooth"] = nearby }
+        out["bluetoothPermission"] = plugin?.canUseNearby ?? false
         return out
     }
 
@@ -157,21 +180,30 @@ final class RootFinderBackground {
             self?.didEnterBackground()
         }
         center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            // La pantalla de búsqueda vuelve a contar para el Bluetooth directo.
+            self?.plugin?.applyNearby()
             self?.schedule(after: 0.5)
         }
     }
 
-    /// Lo llama el plugin al cargar: arranca el ciclo si hay una fiesta.
+    /// Lo llama el plugin al cargar: arranca el ciclo si hay una fiesta. Con las claves guardadas, el Bluetooth directo
+    /// arranca ya, sin esperar al aviso (puede no haber datos).
     func start() {
-        DispatchQueue.main.async { self.schedule(after: 2) }
+        DispatchQueue.main.async {
+            self.applyStoredNearby()
+            self.schedule(after: 2)
+        }
     }
 
     private static func nowSec() -> TimeInterval { Date().timeIntervalSince1970 }
 
     private var isBackground: Bool { UIApplication.shared.applicationState != .active }
 
+    /// La pantalla de búsqueda está abierta: arma ella las sesiones (también si hace rato que no llama a prepare/start,
+    /// mientras tenga prendido el Bluetooth directo). Así un token que llega por Bluetooth no arranca acá una sesión
+    /// sin cámara que la página después tendría que reiniciar con cámara.
     private var pageOwnsSessions: Bool {
-        !isBackground && Self.nowSec() - pageActiveAt < Self.pageOwnsFor
+        !isBackground && (Self.nowSec() - pageActiveAt < Self.pageOwnsFor || plugin?.pageHandlesNearby == true)
     }
 
     /// Una fiesta con "voy" desde 2 h antes del inicio hasta 1 h después del fin (las que guardó el bootstrap nativo o
@@ -192,6 +224,8 @@ final class RootFinderBackground {
         stats.enteredBackgroundAt = Self.nowSec() * 1000
         stats.liveActivityAtBackground = liveActivityPresent()
         saveStats()
+        // Sin fiesta, el Bluetooth directo de la pantalla de búsqueda se apaga al bloquear.
+        plugin?.applyNearby()
         guard inPartyWindow(), !unsupported else { return }
         // Unos segundos para avisar una vez más antes de que iOS suspenda la app (con una sesión UWB corriendo y la
         // Live Activity, iOS la deja seguir).
@@ -246,6 +280,7 @@ final class RootFinderBackground {
         guard !unsupported, plugin != nil, inPartyWindow(), let auth = RootSessionStore.shared.load() else {
             sharingActive = false
             stopLocation(unsupported ? "backend sin el endpoint" : (inPartyWindow() ? "sin sesión" : "terminó la ventana"))
+            clearNearby()
             clearCrewLine()
             finishWakes()
             endBackgroundTask()
@@ -265,6 +300,8 @@ final class RootFinderBackground {
         request.setValue("Bearer \(auth.token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         var body: [String: Any] = ["uwb": offers]
+        // Las claves del Bluetooth directo, solo si este iPhone lo puede usar y no las tiene (o son de hace 10 min).
+        if wantsNearbyKeys(userId: auth.userId) { body["nearby"] = true }
         // La ubicación va solo con el teléfono bloqueado o en otra app: con root abierta la manda la página.
         let sentFix = isBackground && sharingActive ? location.currentFix() : nil
         if let fix = sentFix {
@@ -298,15 +335,25 @@ final class RootFinderBackground {
                     self.stats.lastError = "sesión vencida"
                     self.sharingActive = false
                     self.stopLocation("sesión vencida")
+                    self.clearNearby()
                     self.clearCrewLine()
                     delay = Self.idlePoll
                 } else if status == 200, let data,
                           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
                     self.stats.lastError = nil
-                    delay = self.apply(json)
+                    self.lastPollOkAt = Self.nowSec()
+                    delay = self.apply(json, userId: auth.userId)
                 } else {
                     self.stats.lastError = error.map { $0.localizedDescription } ?? "HTTP \(status)"
                     delay = Self.defaultPoll
+                    // Sin datos en la fiesta: el Bluetooth directo sigue con las claves guardadas, y lo que dijo el
+                    // backend hace rato (quién te busca) deja de valer para no mantener sesiones de más.
+                    if Self.nowSec() - self.lastPollOkAt > Self.peersStaleAfter, !self.peers.isEmpty {
+                        self.peers.removeAll()
+                        self.updateCrewLine()
+                    }
+                    if !self.pageOwnsSessions { self.releaseOwned(all: false) }
+                    self.applyStoredNearby()
                 }
                 self.saveStats()
                 self.finishWakes()
@@ -317,6 +364,7 @@ final class RootFinderBackground {
                 if self.unsupported {
                     self.sharingActive = false
                     self.stopLocation("backend sin el endpoint")
+                    self.clearNearby()
                     self.clearCrewLine()
                     self.endBackgroundTask()
                     return
@@ -331,7 +379,7 @@ final class RootFinderBackground {
     }
 
     /// Aplica la respuesta y devuelve cuándo volver a avisar.
-    private func apply(_ json: [String: Any]) -> TimeInterval {
+    private func apply(_ json: [String: Any], userId: String) -> TimeInterval {
         let active = json["active"] as? Bool ?? false
         stats.active = active
         sharingActive = active
@@ -342,8 +390,14 @@ final class RootFinderBackground {
             peers.removeAll()
             releaseOwned(all: true)
             stopLocation("el backend dice que no comparte (sin fiesta o sin el interruptor)")
+            clearNearby()
             clearCrewLine()
             return nextPoll
+        }
+        if let nearby = json["nearby"] as? [String: Any] {
+            saveNearby(nearby, userId: userId, until: (json["until"] as? String).flatMap(Self.parseDate))
+        } else {
+            applyStoredNearby()
         }
         let now = Self.nowSec()
         var next: [String: Peer] = [:]
@@ -366,7 +420,8 @@ final class RootFinderBackground {
                 if plugin.backgroundToken(peerId) == nil {
                     prepared = plugin.backgroundPrepare(peerId) != nil || prepared
                 }
-                guard let token = peer.token else { continue }
+                // Un token por Bluetooth reciente es más nuevo que el del backend.
+                guard let token = freshDirectToken(peerId) ?? peer.token else { continue }
                 if !plugin.backgroundRunning(peerId, token: token) {
                     if plugin.backgroundStart(peerId, token: token) {
                         owned[peerId] = now
@@ -392,13 +447,169 @@ final class RootFinderBackground {
         guard let plugin else { return }
         let now = Self.nowSec()
         for (peerId, since) in owned {
-            let needed = peers[peerId].map { $0.searchingYou || $0.live } ?? false
+            // También quien te sigue mandando su token por Bluetooth (sin datos el backend no lo dice).
+            let needed = (peers[peerId].map { $0.searchingYou || $0.live } ?? false) || freshDirectToken(peerId) != nil
             if all || pageOwnsSessions || (!needed && now - since > Self.releaseAfter) {
                 owned.removeValue(forKey: peerId)
                 if !pageOwnsSessions { plugin.backgroundStop(peerId) }
             } else if needed {
                 owned[peerId] = now
             }
+        }
+    }
+
+    // MARK: - Bluetooth directo con el teléfono bloqueado (Fase 3)
+
+    /// Las claves del Bluetooth directo que dio el backend en el aviso (`nearby`), guardadas para que anden aunque en la
+    /// fiesta no haya datos. Solo de esta cuenta y hasta el fin de la ventana que dijo el backend (`until`).
+    private struct NearbyStore: Codable {
+        struct Key: Codable {
+            let day: String
+            let key: String
+        }
+
+        var userId: String
+        var mine: [Key]
+        var friends: [String: [Key]]
+        var savedAt: Double
+        var until: Double
+    }
+
+    private static let nearbyStoreKey = "root.finder.nearby"
+    /// Cada cuánto se vuelven a pedir las claves (alguien prende el interruptor, entra a la crew, cambia el día).
+    private static let nearbyRefresh: TimeInterval = 10 * 60
+    /// Sin `until` del backend, las claves guardadas valen esto.
+    private static let nearbyDefaultLife: TimeInterval = 8 * 3600
+    /// Un token por Bluetooth manda sobre el del backend mientras es de hace menos que esto (el otro lo reenvía cada
+    /// 15 s mientras está conectado), igual que `freshestToken` de la página.
+    private static let directTokenFresh: TimeInterval = 45
+    /// Sin respuesta del backend por más que esto, lo que dijo la última vez (quién te busca) ya no vale.
+    private static let peersStaleAfter: TimeInterval = 120
+
+    private var nearbyStore: NearbyStore? = RootNativeStore.get(RootFinderBackground.nearbyStoreKey)
+    private var directTokens: [String: (token: String, at: TimeInterval)] = [:]
+    private var lastPollOkAt: TimeInterval = 0
+
+    /// El build declara los dos modos de Bluetooth en segundo plano (sin ellos, bloqueado iOS deja de anunciar).
+    static let bluetoothModesDeclared: Bool = {
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
+        return modes.contains("bluetooth-central") && modes.contains("bluetooth-peripheral")
+    }()
+
+    private static func parseDate(_ value: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: value) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: value)
+    }
+
+    private func wantsNearbyKeys(userId: String) -> Bool {
+        guard plugin?.canUseNearby == true else { return false }
+        guard let store = validNearbyStore(), store.userId == userId else { return true }
+        return Self.nowSec() - store.savedAt > Self.nearbyRefresh
+    }
+
+    /// Las claves guardadas si siguen sirviendo: misma cuenta, ventana sin terminar y una fiesta armada.
+    private func validNearbyStore() -> NearbyStore? {
+        guard let store = nearbyStore else { return nil }
+        guard let auth = RootSessionStore.shared.load(), auth.userId == store.userId, store.until > Self.nowSec() else {
+            nearbyStore = nil
+            RootNativeStore.set(Self.nearbyStoreKey, nil as NearbyStore?)
+            return nil
+        }
+        return store
+    }
+
+    private func saveNearby(_ json: [String: Any], userId: String, until: Date?) {
+        func keys(_ items: Any?) -> [NearbyStore.Key] {
+            ((items as? [[String: Any]]) ?? []).compactMap { item in
+                guard let day = item["day"] as? String, let key = item["key"] as? String,
+                      RootNearbyLink.DayKey(day: day, base64Key: key) != nil else { return nil }
+                return NearbyStore.Key(day: day, key: key)
+            }
+        }
+        let mine = keys(json["keys"])
+        guard !mine.isEmpty else {
+            // El backend no tiene el secreto de las claves: no hay Bluetooth directo.
+            clearNearby()
+            return
+        }
+        var friends: [String: [NearbyStore.Key]] = [:]
+        for item in (json["peers"] as? [[String: Any]]) ?? [] {
+            guard let peerId = item["userId"] as? String, !peerId.isEmpty else { continue }
+            let list = keys(item["keys"])
+            if !list.isEmpty { friends[peerId] = list }
+        }
+        let now = Self.nowSec()
+        nearbyStore = NearbyStore(
+            userId: userId,
+            mine: mine,
+            friends: friends,
+            savedAt: now,
+            until: until?.timeIntervalSince1970 ?? now + Self.nearbyDefaultLife
+        )
+        RootNativeStore.set(Self.nearbyStoreKey, nearbyStore)
+        applyStoredNearby()
+    }
+
+    /// Prende (o apaga) el Bluetooth directo del teléfono bloqueado con las claves guardadas: solo en la ventana de una
+    /// fiesta, con la sesión de la misma cuenta y si el backend no dijo que se dejó de compartir.
+    private func applyStoredNearby() {
+        guard let plugin else { return }
+        guard !unsupported, inPartyWindow(), let store = validNearbyStore() else {
+            plugin.setBackgroundNearby(nil)
+            return
+        }
+        func dayKeys(_ list: [NearbyStore.Key]) -> [RootNearbyLink.DayKey] {
+            list.compactMap { RootNearbyLink.DayKey(day: $0.day, base64Key: $0.key) }
+        }
+        var friends: [String: [RootNearbyLink.DayKey]] = [:]
+        for (peerId, list) in store.friends {
+            let keys = dayKeys(list)
+            if !keys.isEmpty { friends[peerId] = keys }
+        }
+        plugin.setBackgroundNearby(RootNearbyLink.Keys(mine: dayKeys(store.mine), friends: friends))
+    }
+
+    private func clearNearby() {
+        nearbyStore = nil
+        RootNativeStore.set(Self.nearbyStoreKey, nil as NearbyStore?)
+        directTokens.removeAll()
+        plugin?.setBackgroundNearby(nil)
+    }
+
+    private func freshDirectToken(_ peerId: String) -> String? {
+        guard let direct = directTokens[peerId], Self.nowSec() - direct.at < Self.directTokenFresh else { return nil }
+        return direct.token
+    }
+
+    /// Llegó por Bluetooth el token que generó para vos alguien de la crew (lo llama el plugin, en el hilo principal).
+    /// Si la pantalla de búsqueda no está manejando las sesiones (teléfono bloqueado, otra pantalla), se arma acá: tu
+    /// sesión para esa persona (su token le vuelve en la misma conexión) y se corre con el suyo, sin cámara.
+    func directToken(peerId: String, token: String) {
+        let now = Self.nowSec()
+        directTokens = directTokens.filter { now - $0.value.at < 10 * 60 }
+        directTokens[peerId] = (token, now)
+        if isBackground {
+            stats.bluetoothTokens += 1
+            stats.lastBluetoothTokenAt = now * 1000
+            saveStats()
+        }
+        guard !pageOwnsSessions, !unsupported, inPartyWindow(), validNearbyStore() != nil, let plugin else { return }
+        if plugin.backgroundToken(peerId) == nil { _ = plugin.backgroundPrepare(peerId) }
+        if plugin.backgroundRunning(peerId, token: token) {
+            if owned[peerId] != nil { owned[peerId] = now }
+            return
+        }
+        guard plugin.backgroundStart(peerId, token: token) else { return }
+        owned[peerId] = now
+        if isBackground {
+            stats.backgroundStarts += 1
+            stats.lastBackgroundStartAt = now * 1000
+            stats.bluetoothStarts += 1
+            stats.lastBluetoothStartAt = now * 1000
+            saveStats()
         }
     }
 

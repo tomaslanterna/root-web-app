@@ -117,6 +117,11 @@ export interface RootFinderNearbyStateEvent {
   advertising: boolean;
   links: number;
   peers: string[];
+  /** Builds con la Fase 3: tokens escritos y recibidos, y respuestas en la misma conexión. */
+  offersSent?: number;
+  offersReceived?: number;
+  repliesSent?: number;
+  repliesReceived?: number;
 }
 
 /**
@@ -156,6 +161,26 @@ export interface FinderBackgroundDiagnostics {
   /** La última lectura era vieja y se mandó como actual (teléfono quieto). */
   lastBackgroundFixStill?: boolean;
   locationError?: string;
+  /** Bluetooth directo con el teléfono bloqueado (builds con la Fase 3; en los anteriores no vienen). */
+  bluetoothBackgroundModes?: boolean;
+  /** Permiso de Bluetooth dado y iPhone con UWB. */
+  bluetoothPermission?: boolean;
+  /** Personas de tus crews con claves guardadas (solo mientras valen: fiesta con el interruptor). */
+  bluetoothKeysFriends?: number;
+  bluetoothKeysAt?: number;
+  /** Tokens que llegaron por Bluetooth con el teléfono bloqueado y sesiones que arrancaron por eso. */
+  bluetoothTokens?: number;
+  lastBluetoothTokenAt?: number;
+  bluetoothStarts?: number;
+  lastBluetoothStartAt?: number;
+  bluetooth?: {
+    running: boolean;
+    offersSent?: number;
+    offersReceived?: number;
+    repliesSent?: number;
+    repliesReceived?: number;
+    lastTokenAt?: number;
+  };
 }
 
 interface RootFinderPlugin {
