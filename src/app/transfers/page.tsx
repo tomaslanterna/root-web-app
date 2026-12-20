@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft, Plus, Search, ShieldCheck } from "lucide-react";
-import { SwipeBack } from "@/components/ui/SwipeBack";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -41,7 +40,8 @@ export default function TransfersPage() {
 
       <div className="w-full max-w-2xl mx-auto px-4">
         <header className="sticky top-0 z-30 -mx-4 px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg flex items-center gap-3">
-          <SwipeBack onBack={goBack} />
+          {/* Sin SwipeBack: /transfers es una pestaña y el swipe lo maneja TabSwipe (a la derecha, Crews). Con los dos,
+              el gesto también hacía "volver" y quedaba en la pestaña anterior (Perfil). */}
           <button
             type="button"
             onClick={goBack}
