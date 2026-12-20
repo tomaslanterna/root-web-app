@@ -30,5 +30,15 @@ test("sin título \"Próximos eventos\": los eventos van por día y el selector 
   assert.doesNotMatch(page, /"Próximos eventos"/);
   assert.match(page, /groupEventsByDay\(displayEvents, new Date\(\)\)/);
   assert.match(page, /<DayHeader id=\{`day-\$\{firstDay\.key\}`\}/);
-  assert.match(page, /<ViewSwitch value=\{viewMode\} onChange=\{setViewMode\} \/>/);
+  assert.match(page, /<ViewSwitch value=\{viewMode\} onChange=\{changeView\} \/>/);
+});
+
+test("la Vista Mes muestra los eventos del día debajo del mes, sin hoja, y los filtros usan .glass", () => {
+  const month = fs.readFileSync(new URL("../../components/events/EventCalendarView.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(month, /BottomSheet/);
+  assert.match(month, /<EventAgendaRow/);
+  assert.match(month, /aria-pressed=\{dayKey === selectedDayKey\}/);
+  assert.equal(page.match(/"home-chip", !\w+ && "glass"/g)?.length, 4);
+  const css = fs.readFileSync(new URL("../globals.css", import.meta.url), "utf8");
+  assert.equal(css.match(/^ {2}\.glass \{/gm)?.length, 1, "una sola definición de .glass");
 });

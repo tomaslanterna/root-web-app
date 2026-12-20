@@ -3,7 +3,7 @@ import { Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Acceso a la búsqueda global (eventos, personas y comunidades) desde cualquier header. */
-export function SearchButton({ className }: { className?: string }) {
+export function SearchButton({ className, iconClassName }: { className?: string; iconClassName?: string }) {
   return (
     <Link
       href="/search"
@@ -14,7 +14,7 @@ export function SearchButton({ className }: { className?: string }) {
         className,
       )}
     >
-      <Search className="size-5" aria-hidden="true" />
+      <Search className={cn("size-5", iconClassName)} aria-hidden="true" />
     </Link>
   );
 }

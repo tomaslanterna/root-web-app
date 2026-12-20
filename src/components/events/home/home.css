@@ -9,6 +9,227 @@
   box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+/* ---------- Reflejo del primer destacado detrás del header ----------
+   El header y el bloque de filtros son opacos (los eventos pasan por detrás), así que cada uno pinta su parte del
+   mismo reflejo, alineada al borde de arriba de la pantalla con --glow-top. La imagen no cambia con el scroll: el
+   blur se calcula una sola vez. */
+.home-glow {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.home-glow__layer {
+  position: absolute;
+  inset-inline: 0;
+  top: var(--glow-top, 0px);
+  height: 300px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000, rgba(0, 0, 0, 0.6) 45%, transparent);
+  mask-image: linear-gradient(180deg, #000, rgba(0, 0, 0, 0.6) 45%, transparent);
+}
+
+.home-glow__image {
+  position: absolute;
+  left: -60px;
+  top: -120px;
+  width: calc(100% + 120px);
+  height: 420px;
+  opacity: 0.55;
+  filter: blur(48px) saturate(1.7) brightness(0.55);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .home-glow {
+    display: none;
+  }
+}
+
+/* ---------- Filtros: chips de 28px ---------- */
+.home-chip {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: #f5f5f7;
+  user-select: none;
+}
+
+.home-chip[data-active] {
+  border: 1px solid transparent;
+  background: #d4ff00;
+  color: #0a0a0d;
+}
+
+.home-chip button {
+  position: relative;
+  height: 100%;
+  border-radius: 14px;
+  touch-action: manipulation;
+}
+
+/* El chip mide 28px; el área táctil llega a 44px sin mover nada. */
+.home-chip button::before {
+  content: "";
+  position: absolute;
+  inset: -9px 0;
+}
+
+/* ---------- Vista Mes ---------- */
+.month-grid {
+  --day-w: 46px;
+  --day-h: 55px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, var(--day-w)));
+  column-gap: 4px;
+  justify-content: center;
+}
+
+.month-grid--days {
+  /* 55 de afiche + 3 de la tarjeta de atrás + 6 = una fila cada 64px. */
+  row-gap: 6px;
+}
+
+.month-day {
+  position: relative;
+  height: calc(var(--day-h) + 3px);
+  color: #f5f5f7;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.month-day__poster,
+.month-day__behind {
+  position: absolute;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.month-day__poster {
+  inset: 0 0 3px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  transition: box-shadow 160ms ease-out;
+}
+
+/* El borde va encima del afiche. */
+.month-day__poster::after,
+.month-day__behind::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+}
+
+.month-day__behind {
+  inset: 4px 4px 0;
+}
+
+.month-day__shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0) 40%);
+}
+
+.month-day__number {
+  position: absolute;
+  left: 5px;
+  top: 4px;
+  z-index: 1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.month-day__more {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.month-day__circle {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--day-h) / 2);
+  translate: -50% -50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  color: rgba(245, 245, 247, 0.7);
+}
+
+.month-day[data-past] .month-day__circle {
+  color: rgba(245, 245, 247, 0.25);
+}
+
+.month-day[data-past] .month-day__image {
+  filter: grayscale(1) brightness(0.45);
+}
+
+.month-day[data-today] .month-day__number,
+.month-day[data-today] .month-day__circle {
+  color: #d4ff00;
+}
+
+.month-day[aria-pressed="true"] .month-day__circle {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.month-day[data-today] .month-day__circle {
+  background: rgba(212, 255, 0, 0.1);
+  border-color: rgba(212, 255, 0, 0.45);
+}
+
+.month-day[aria-pressed="true"] .month-day__poster {
+  box-shadow: 0 0 0 2px #0a0a0d, 0 0 0 3.5px #d4ff00;
+}
+
+.month-day:focus-visible .month-day__poster,
+.month-day:focus-visible .month-day__circle {
+  outline: 2px solid #f5f5f7;
+  outline-offset: 4px;
+}
+
+@media (min-width: 768px) {
+  .month-grid {
+    --day-w: 64px;
+    --day-h: 77px;
+    column-gap: 10px;
+  }
+}
+
+.month-day-events {
+  animation: month-day-events-in 180ms ease-out;
+}
+
+@keyframes month-day-events-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* ---------- Tarjeta "¿Organizás un evento?" ---------- */
 .org-cta {
   position: relative;
@@ -89,7 +310,7 @@
   pointer-events: none;
 }
 
-/* ---------- Selector de vista (Afiches / Agenda / Calendario) ---------- */
+/* ---------- Selector de vista (Afiches / Agenda / Mes) ---------- */
 .view-switch {
   height: 30px;
   padding: 2px;

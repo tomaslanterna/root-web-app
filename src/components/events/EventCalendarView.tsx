@@ -1,35 +1,27 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import {
-  ArrowRight,
-  Calendar as CalendarIcon,
-  CheckCircle2,
-  Clock,
-  Flame,
-  Layers,
-  MapPin,
-  Sparkles,
-  Tag,
-  Ticket,
-  X,
-} from "lucide-react";
+import "./home/home.css";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { Event } from "@/types/events";
-import { EventCard } from "@/components/ui/EventCard";
-import { BottomSheet } from "@/components/ui/BottomSheet";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
-import { eventPath } from "@/lib/eventPath";
+import { dayHeading } from "@/lib/eventDays";
+import { EventAgendaRow, Poster, type OpenEventMenu } from "./home/EventHomeCards";
+import { DayHeader } from "./home/ViewSwitch";
 
 interface EventCalendarViewProps {
   events: Event[];
+  onToggleGoing: (event: Event) => void;
+  onOpenMenu: OpenEventMenu;
+  /** Evento abierto en el menú de mantener apretado: su fila se esconde detrás de la vista previa. */
+  openMenuId?: string;
+  /** Selector de vista, a la derecha del primer mes. */
+  viewSwitch: ReactNode;
+  /** Alto de lo que queda fijo arriba (header + filtros), para no dejar el día elegido tapado. */
+  stickyHeight: () => number;
 }
 
 const WEEKDAYS = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"];
-
-const fallbackBanner =
-  "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?q=80&w=1200&auto=format&fit=crop";
 
 function formatDayKey(date: Date): string {
   const y = date.getFullYear();
@@ -43,6 +35,8 @@ function parseEventDate(dateString: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+const countLabel = (count: number) => `${count} ${count === 1 ? "evento" : "eventos"}`;
+
 interface MonthData {
   year: number;
   month: number; // 0-11
@@ -51,11 +45,13 @@ interface MonthData {
   yearLabel: string;
   daysInMonth: number;
   firstDayOffset: number; // 0 for Monday, ..., 6 for Sunday
-  daysWithEventsCount: number;
-  totalEventsCount: number;
 }
 
-export function EventCalendarView({ events }: EventCalendarViewProps) {
+/**
+ * Vista Mes: los meses uno debajo del otro con afiches chicos, y los eventos del día elegido (hoy por defecto) debajo de
+ * su mes, con las mismas filas de la vista Agenda.
+ */
+export function EventCalendarView({ events, onToggleGoing, onOpenMenu, openMenuId, viewSwitch, stickyHeight }: EventCalendarViewProps) {
   const today = useMemo(() => new Date(), []);
   const todayKey = useMemo(() => formatDayKey(today), [today]);
 
@@ -88,19 +84,14 @@ export function EventCalendarView({ events }: EventCalendarViewProps) {
       const lastDay = new Date(year, month + 1, 0);
       const daysInMonth = lastDay.getDate();
 
-      const rawLabel = new Intl.DateTimeFormat("es-AR", { month: "long" }).format(firstDay);
-      const label = rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1);
-
       monthsMap.set(key, {
         year,
         month,
         key,
-        label,
+        label: new Intl.DateTimeFormat("es-AR", { month: "long" }).format(firstDay),
         yearLabel: String(year),
         daysInMonth,
         firstDayOffset,
-        daysWithEventsCount: 0,
-        totalEventsCount: 0,
       });
     };
 
@@ -118,410 +109,142 @@ export function EventCalendarView({ events }: EventCalendarViewProps) {
       }
     }
 
-    const result = Array.from(monthsMap.values()).sort((a, b) =>
-      a.key.localeCompare(b.key)
-    );
+    return Array.from(monthsMap.values()).sort((a, b) => a.key.localeCompare(b.key));
+  }, [events, today]);
 
-    // Calcular totales de eventos por mes
-    for (const m of result) {
-      let daysWithEvents = 0;
-      let totalEvs = 0;
-      for (let day = 1; day <= m.daysInMonth; day++) {
-        const dayKey = `${m.year}-${String(m.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-        const dayEvents = eventsByDay.get(dayKey);
-        if (dayEvents && dayEvents.length > 0) {
-          daysWithEvents++;
-          totalEvs += dayEvents.length;
-        }
-      }
-      m.daysWithEventsCount = daysWithEvents;
-      m.totalEventsCount = totalEvs;
-    }
+  const [selectedDayKey, setSelectedDayKey] = useState(todayKey);
+  const selectedEvents = eventsByDay.get(selectedDayKey) ?? [];
+  const heading = useMemo(() => {
+    const [y, m, d] = selectedDayKey.split("-").map(Number);
+    return dayHeading(new Date(y, m - 1, d), today);
+  }, [selectedDayKey, today]);
 
-    return result;
-  }, [events, eventsByDay, today]);
+  const headingRef = useRef<HTMLDivElement>(null);
+  // Día recién tocado y dónde estaba en la pantalla.
+  const tapped = useRef<{ button: HTMLElement; top: number } | null>(null);
 
-  // Día seleccionado para inspeccionar eventos en modal / drawer
-  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
-  const [lastSelectedDayKey, setLastSelectedDayKey] = useState<string | null>(null);
+  const selectDay = (dayKey: string, button: HTMLElement) => {
+    if (dayKey === selectedDayKey) return;
+    tapped.current = { button, top: button.getBoundingClientRect().top };
+    setSelectedDayKey(dayKey);
+  };
 
-  useEffect(() => {
-    if (selectedDayKey) {
-      setLastSelectedDayKey(selectedDayKey);
-    }
+  // Al elegir un día de otro mes, la lista que estaba más arriba se va: se corrige el scroll para que el día tocado quede
+  // bajo el dedo (Safari no lo hace solo).
+  useLayoutEffect(() => {
+    if (!tapped.current) return;
+    const { button, top } = tapped.current;
+    const moved = button.getBoundingClientRect().top - top;
+    if (Math.abs(moved) > 1) window.scrollBy({ top: moved, behavior: "instant" });
   }, [selectedDayKey]);
 
-  const activeDayKey = selectedDayKey ?? lastSelectedDayKey;
-  const isDaySheetOpen = Boolean(selectedDayKey);
-
-  const selectedDayEvents = useMemo(() => {
-    if (!activeDayKey) return [];
-    return eventsByDay.get(activeDayKey) || [];
-  }, [activeDayKey, eventsByDay]);
-
-  const selectedDayFormatted = useMemo(() => {
-    if (!activeDayKey) return "";
-    const [y, m, d] = activeDayKey.split("-").map(Number);
-    const dateObj = new Date(y, m - 1, d);
-    return new Intl.DateTimeFormat("es-AR", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-    }).format(dateObj);
-  }, [activeDayKey]);
+  // Si el encabezado del día quedó fuera de la pantalla, scroll suave hasta que se vea con su primera fila.
+  useEffect(() => {
+    const target = headingRef.current;
+    if (!tapped.current || !target) return;
+    tapped.current = null;
+    target.style.scrollMarginTop = `${stickyHeight() + 12}px`;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }, [selectedDayKey, stickyHeight]);
 
   return (
-    <div className="space-y-10 animate-in fade-in duration-300">
-      {/* Feed Vertical de Meses estilo Recuerdos BeReal */}
-      {monthsList.map((month) => (
-        <section
-          key={month.key}
-          className="space-y-4 rounded-3xl sm:rounded-4xl bg-[#111114] border-0 p-3.5 sm:p-6 shadow-2xl"
-        >
-          {/* Header del Mes: Nombre, Año y Contador de Eventos */}
-          <div className="sticky top-[4.5rem] z-20 -mx-1 px-3 py-2.5 rounded-2xl bg-[#0B0D10] border-0 flex items-center justify-between shadow-xl">
-            <div className="flex items-center gap-2.5 sm:gap-3">
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-2xl bg-[#D4FF00]/10 flex items-center justify-center text-[#D4FF00] shadow-sm">
-                <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
-              </div>
-              <div>
-                <h3 className="text-base sm:text-xl font-black uppercase tracking-wider text-white flex items-center gap-2">
-                  <span>{month.label}</span>
-                  <span className="text-neutral-500 font-extrabold">{month.yearLabel}</span>
-                </h3>
-              </div>
-            </div>
-
-            <span className="px-3 py-1 rounded-full bg-[#D4FF00]/10 text-[#D4FF00] text-[10px] sm:text-xs font-black uppercase tracking-wider">
-              {month.totalEventsCount === 0
-                ? "0 eventos"
-                : `${month.totalEventsCount} ${month.totalEventsCount === 1 ? "evento" : "eventos"}`}
-            </span>
+    <div className="flex flex-col gap-[26px] [overflow-anchor:none] md:w-full md:max-w-[560px] md:mx-auto">
+      {monthsList.map((month, monthIndex) => (
+        <section key={month.key} aria-labelledby={`month-${month.key}`} className="flex flex-col">
+          <div className="flex items-center justify-between gap-3 min-h-[30px]">
+            <DayHeader id={`month-${month.key}`} label={month.label} detail={month.yearLabel} />
+            {monthIndex === 0 && viewSwitch}
           </div>
 
-          {/* Días de la semana */}
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-3 text-center pt-1 pb-1">
-            {WEEKDAYS.map((day) => (
-              <div
+          <div className="month-grid -mx-2 mt-3.5" aria-hidden="true">
+            {WEEKDAYS.map((day, index) => (
+              <span
                 key={day}
-                className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-neutral-500 py-1"
+                className={cn(
+                  "text-center font-display text-[9px] leading-none tracking-[0.04em]",
+                  index === 4 || index === 5 ? "text-[rgba(245,245,247,0.55)]" : "text-[rgba(142,142,147,0.7)]",
+                )}
               >
                 {day}
-              </div>
+              </span>
             ))}
           </div>
 
-          {/* Cuadrícula mensual con CARDS MÁS GRANDES */}
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-3">
-            {/* Celdas de relleno para alinear con el día inicial */}
-            {Array.from({ length: month.firstDayOffset }).map((_, i) => (
-              <div
-                key={`empty-${month.key}-${i}`}
-                className="aspect-[3/4] sm:aspect-[4/5] rounded-2xl sm:rounded-3xl bg-white/[0.01] border border-white/[0.02] opacity-20"
-              />
-            ))}
-
-            {/* Días del Mes */}
+          <div className="month-grid month-grid--days -mx-2 mt-[9px]">
             {Array.from({ length: month.daysInMonth }).map((_, index) => {
               const dayNum = index + 1;
-              const dayKey = `${month.year}-${String(month.month + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
-              const dayEvents = eventsByDay.get(dayKey) || [];
-              const hasEvents = dayEvents.length > 0;
-              const isToday = dayKey === todayKey;
-              const isSelected = dayKey === selectedDayKey;
-
-              const mainEvent = dayEvents[0];
-              const bannerUrl = mainEvent?.cinematicBannerUrl?.trim() || fallbackBanner;
-
-              if (hasEvents) {
-                const count = dayEvents.length;
-                const secondEvent = count > 1 ? dayEvents[1] : null;
-                const thirdEvent = count > 2 ? dayEvents[2] : null;
-                const secondBanner = secondEvent?.cinematicBannerUrl?.trim() || fallbackBanner;
-                const thirdBanner = thirdEvent?.cinematicBannerUrl?.trim() || fallbackBanner;
-
-                return (
-                  <button
-                    type="button"
-                    key={dayKey}
-                    onClick={() => setSelectedDayKey(dayKey)}
-                    className="relative aspect-[3/4] sm:aspect-[4/5] cursor-pointer select-none group text-left p-0 border-0 bg-transparent"
-                  >
-                    {/* Tarjeta de fondo 3 (si hay 3 o más eventos) */}
-                    {count >= 3 && (
-                      <div
-                        className="pointer-events-none absolute inset-0 rounded-2xl sm:rounded-3xl overflow-hidden border border-white/10 opacity-40 shadow-md transition-all duration-300 ease-out translate-x-1.5 -translate-y-1.5 sm:translate-x-2.5 sm:-translate-y-2.5 rotate-3 group-hover:translate-x-2.5 group-hover:-translate-y-2.5 group-hover:rotate-6 group-hover:opacity-60"
-                        style={{
-                          backgroundImage: `url(${thirdBanner})`,
-                          backgroundSize: "cover",
-                          backgroundPosition: "center",
-                        }}
-                      >
-                        <div className="absolute inset-0 bg-black/70" />
-                      </div>
-                    )}
-
-                    {/* Tarjeta de fondo 2 (si hay 2 o más eventos) */}
-                    {count >= 2 && (
-                      <div
-                        className="pointer-events-none absolute inset-0 rounded-2xl sm:rounded-3xl overflow-hidden border border-white/15 opacity-65 shadow-md transition-all duration-300 ease-out translate-x-1 -translate-y-1 sm:translate-x-1.5 sm:-translate-y-1.5 rotate-1.5 group-hover:translate-x-1.5 group-hover:-translate-y-1.5 group-hover:rotate-3 group-hover:opacity-85"
-                        style={{
-                          backgroundImage: `url(${secondBanner})`,
-                          backgroundSize: "cover",
-                          backgroundPosition: "center",
-                        }}
-                      >
-                        <div className="absolute inset-0 bg-black/55" />
-                        {/* Brillo superior en la tarjeta secundaria */}
-                        <div className="pointer-events-none absolute inset-x-2 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/30 to-transparent" />
-                      </div>
-                    )}
-
-                    {/* Tarjeta principal (frontal) */}
-                    <div
-                      className={cn(
-                        "relative w-full h-full rounded-2xl sm:rounded-3xl overflow-hidden transition-all duration-300 active:scale-95 shadow-xl shadow-black/60",
-                        isSelected
-                          ? "ring-2 sm:ring-4 ring-[#D4FF00] scale-[1.04] shadow-[0_0_25px_rgba(212,255,0,0.5)] z-20"
-                          : count > 1
-                            ? "border border-white/[0.12] border-t-white/[0.22] hover:border-[#D4FF00]/80 group-hover:scale-[1.02] z-10"
-                            : "border border-white/[0.10] border-t-white/[0.20] hover:border-[#D4FF00]/80 hover:scale-[1.03] z-10"
-                      )}
-                    >
-                      {/* Imagen de fondo del evento principal */}
-                      <div
-                        role="img"
-                        aria-label={`Evento del día ${dayNum}: ${mainEvent.title}`}
-                        className="absolute inset-0 bg-cover bg-center transition-transform duration-700 ease-out group-hover:scale-115"
-                        style={{ backgroundImage: `url(${bannerUrl})` }}
-                      />
-
-                      {/* Gradiente oscuro superior e inferior */}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/65 group-hover:from-black/80 transition-colors" />
-
-                      {/* Borde superior decorativo estilo Liquid Glass */}
-                      <div className="pointer-events-none absolute inset-x-2 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/40 to-transparent opacity-70" />
-
-                      {/* Número de día en píldora frosted visible */}
-                      <div className="absolute top-1.5 left-1.5 sm:top-2.5 sm:left-2.5 z-10">
-                        <span
-                          className={cn(
-                            "num-display flex items-center justify-center w-6 h-6 sm:w-8 sm:h-8 rounded-full text-xs sm:text-sm shadow-lg backdrop-blur-md transition-colors",
-                            isSelected
-                              ? "bg-[#D4FF00] text-neutral-950"
-                              : isToday
-                                ? "bg-[#D4FF00] text-neutral-950"
-                                : "bg-black/75 text-white border border-white/25"
-                          )}
-                        >
-                          {dayNum}
-                        </span>
-                      </div>
-
-                      {/* Badge apilado con icono de cartas / indicador de stack */}
-                      {count > 1 && (
-                        <div className="absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 z-10">
-                          <span className="num-display flex items-center gap-1 px-1.5 sm:px-2 h-4 sm:h-5 rounded-full bg-[#D4FF00] text-neutral-950 text-[9px] sm:text-[10px] shadow-lg backdrop-blur-md">
-                            <Layers className="w-2.5 h-2.5 sm:w-3 sm:h-3 stroke-[2.5]" />
-                            <span>{count}</span>
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Pie de la card con título del evento o badge de HOY */}
-                      <div className="absolute inset-x-1.5 bottom-1.5 sm:inset-x-2.5 sm:bottom-2.5 z-10 flex flex-col gap-0.5">
-                        {isToday && (
-                          <span className="tech-label inline-block w-fit px-1.5 py-0.5 rounded-md bg-[#D4FF00] text-neutral-950 text-[8px] sm:text-[9px] shadow-sm">
-                            HOY
-                          </span>
-                        )}
-                        <p className="text-[9px] sm:text-[11px] font-black uppercase tracking-tight text-white drop-shadow-md line-clamp-1 group-hover:text-[#D4FF00] transition-colors">
-                          {mainEvent.title}
-                        </p>
-                        {count > 1 ? (
-                          <p className="text-[8px] sm:text-[9px] font-bold text-[#D4FF00]/90 truncate">
-                            +{count - 1} {count - 1 === 1 ? "más" : "más"}
-                          </p>
-                        ) : mainEvent.location ? (
-                          <p className="hidden sm:block text-[9px] font-semibold text-neutral-300 truncate opacity-85">
-                            {mainEvent.location}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                  </button>
-                );
-              }
-
-              // Día sin eventos: Card espaciosa en dark obsidian interactiva
+              const dayKey = `${month.key}-${String(dayNum).padStart(2, "0")}`;
+              const dayEvents = eventsByDay.get(dayKey) ?? [];
+              const [first, second] = dayEvents;
               return (
                 <button
                   type="button"
                   key={dayKey}
-                  onClick={() => setSelectedDayKey(dayKey)}
-                  className={cn(
-                    "relative aspect-[3/4] sm:aspect-[4/5] rounded-2xl sm:rounded-3xl border flex flex-col items-center justify-center select-none transition-all cursor-pointer",
-                    isToday
-                      ? "border-[#D4FF00]/50 bg-[#D4FF00]/10 shadow-sm shadow-[#D4FF00]/15"
-                      : "border-white/5 bg-[#14171F]/40 hover:bg-[#14171F]/60"
-                  )}
+                  onClick={(e) => selectDay(dayKey, e.currentTarget)}
+                  aria-pressed={dayKey === selectedDayKey}
+                  aria-current={dayKey === todayKey ? "date" : undefined}
+                  aria-label={`${dayNum} de ${month.label}, ${first ? countLabel(dayEvents.length) : "sin eventos"}`}
+                  data-today={dayKey === todayKey || undefined}
+                  data-past={dayKey < todayKey || undefined}
+                  className="month-day"
+                  // El primer día cae en su columna; los demás siguen solos.
+                  style={index === 0 ? { gridColumnStart: month.firstDayOffset + 1 } : undefined}
                 >
-                  <span
-                    className={cn(
-                      "num-display text-xs sm:text-base",
-                      isToday ? "text-[#D4FF00]" : "text-neutral-500"
-                    )}
-                  >
-                    {dayNum}
-                  </span>
-                  {isToday && (
-                    <span className="tech-label text-[7px] sm:text-[8px] text-[#D4FF00] mt-0.5">
-                      Hoy
-                    </span>
+                  {first ? (
+                    <>
+                      {second && (
+                        <span className="month-day__behind">
+                          <Poster event={second} sizes="48px" className="size-full brightness-[0.35]" />
+                        </span>
+                      )}
+                      <span className="month-day__poster">
+                        <Poster event={first} sizes="(min-width: 768px) 64px, 48px" className="month-day__image size-full" />
+                        <span className="month-day__shade" />
+                        <span className="month-day__number">{dayNum}</span>
+                        {second && <span className="month-day__more home-glass-dark">+{dayEvents.length - 1}</span>}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="month-day__circle">{dayNum}</span>
                   )}
                 </button>
               );
             })}
           </div>
+
+          {selectedDayKey.startsWith(month.key) && (
+            <div key={selectedDayKey} className="month-day-events mt-4">
+              {/* Margen de abajo: la barra de navegación y la primera fila. */}
+              <div
+                ref={headingRef}
+                className="flex items-center min-h-[30px] scroll-mb-[calc(var(--root-mobile-nav-clearance)+96px)]"
+              >
+                <DayHeader
+                  id={`day-${selectedDayKey}`}
+                  label={heading.label}
+                  detail={selectedEvents.length > 0 ? `${heading.detail} · ${countLabel(selectedEvents.length)}` : heading.detail}
+                />
+              </div>
+              {selectedEvents.length > 0 ? (
+                <div className="mt-1.5 flex flex-col gap-2">
+                  {selectedEvents.map((event) => (
+                    <EventAgendaRow
+                      key={event.id}
+                      event={event}
+                      onToggleGoing={onToggleGoing}
+                      onOpenMenu={onOpenMenu}
+                      hidden={openMenuId === event.id}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p className="m-0 mt-1.5 text-[13px] text-[#8E8E93]">No hay fiestas este día</p>
+              )}
+            </div>
+          )}
         </section>
       ))}
-
-      {/* BottomSheet de eventos del día con resize manual y diseño Nocturno Editorial */}
-      <BottomSheet
-        isOpen={isDaySheetOpen}
-        onClose={() => setSelectedDayKey(null)}
-        icon={<CalendarIcon className="h-5 w-5 text-accent shrink-0" />}
-        title={
-          <span className="capitalize">{selectedDayFormatted}</span>
-        }
-        subtitle={
-          selectedDayEvents.length === 0
-            ? "Sin eventos programados"
-            : selectedDayEvents.length === 1
-              ? "1 evento programado"
-              : `${selectedDayEvents.length} eventos programados`
-        }
-        ariaLabel={`Eventos del día ${selectedDayFormatted}`}
-      >
-        {selectedDayEvents.length === 0 ? (
-          <div className="py-12 text-center space-y-3">
-            <CalendarIcon className="w-10 h-10 mx-auto text-ink-3 stroke-[1.5]" />
-            <p className="text-sm font-bold uppercase tracking-wider text-ink-2">
-              No hay fiestas ni eventos agendados para este día
-            </p>
-            <p className="text-xs text-ink-3">
-              Revisá los días marcados con fotos o el próximo fin de semana.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3 pt-1 pb-2">
-            {selectedDayEvents.map((ev) => {
-              const banner = ev.cinematicBannerUrl?.trim() || fallbackBanner;
-              const priceLabel =
-                ev.price == null
-                  ? null
-                  : ev.price === 0
-                    ? "Gratis"
-                    : `$${ev.price.toLocaleString("es-AR")}`;
-
-              const evDate = parseEventRealDate(ev.date);
-              const timeString = !Number.isNaN(evDate.getTime())
-                ? new Intl.DateTimeFormat("es-AR", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                    hour12: false,
-                  }).format(evDate)
-                : null;
-
-              return (
-                <Link
-                  key={ev.id}
-                  href={`${eventPath(ev)}?origin=/events`}
-                  className="group relative flex items-stretch gap-3 sm:gap-4 p-2.5 sm:p-3 rounded-card bg-surface-2 border border-line hover:border-line-strong hover:bg-surface-2/80 transition-all duration-200 shadow-sm active:scale-[0.99]"
-                >
-                  {/* IMAGEN A LA IZQUIERDA (Poster / Thumbnail) */}
-                  <div className="relative w-24 sm:w-32 aspect-[3/4] rounded-thumb overflow-hidden shrink-0 bg-surface shadow-sm">
-                    <div
-                      role="img"
-                      aria-label={`Flyer de ${ev.title}`}
-                      className="w-full h-full bg-cover bg-center transition-transform duration-500 ease-out group-hover:scale-105"
-                      style={{ backgroundImage: `url(${banner})` }}
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent pointer-events-none" />
-
-                    {/* Badge de género / categoría flotante sobre el flyer */}
-                    {ev.genre && (
-                      <div className="absolute bottom-1.5 left-1.5 right-1.5 z-10">
-                        <span className="block truncate text-center px-1.5 py-0.5 rounded-md bg-black/80 backdrop-blur-md text-[8px] sm:text-[9px] font-bold uppercase tracking-wider text-accent">
-                          {ev.genre}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* DATA A LA DERECHA */}
-                  <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
-                    {/* Arriba: Horario y Precio */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        {timeString ? (
-                          <span className="tech-mono flex items-center gap-1 text-[10px] sm:text-xs font-semibold text-ink-2">
-                            <Clock className="w-3 h-3 text-accent shrink-0" />
-                            <span>{timeString} HS</span>
-                          </span>
-                        ) : (
-                          <span className="tech-label text-ink-3">
-                            Noche
-                          </span>
-                        )}
-
-                        {priceLabel && (
-                          <span className="num-display px-2 py-0.5 rounded-full bg-accent/15 text-accent text-[10px] sm:text-xs font-bold">
-                            {priceLabel}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Título del evento */}
-                      <h5 className="text-sm sm:text-base font-semibold uppercase tracking-tight text-ink line-clamp-2 group-hover:text-accent transition-colors pt-0.5">
-                        {ev.title}
-                      </h5>
-
-                      {/* Ubicación */}
-                      {ev.location && (
-                        <div className="flex items-center gap-1.5 text-ink-2 text-[11px] sm:text-xs pt-0.5">
-                          <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-accent shrink-0" />
-                          <span className="truncate font-medium">{ev.location}</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Abajo: Asistentes confirmados y flecha Call-To-Action */}
-                    <div className="flex items-center justify-between pt-2 border-t border-line mt-1">
-                      {ev.goingCount > 0 ? (
-                        <div className="flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold uppercase text-ink-2">
-                          <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-accent shrink-0" />
-                          <span className="num-display text-xs text-ink font-bold">{ev.goingCount}</span>
-                          <span className="tech-label text-[9px] text-ink-3">confirmados</span>
-                        </div>
-                      ) : (
-                        <span className="tech-label text-ink-3">
-                          Fiesta confirmada
-                        </span>
-                      )}
-
-                      <span className="tech-label flex items-center gap-1 text-accent group-hover:translate-x-1 transition-transform font-bold">
-                        <span>Ver</span>
-                        <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[2.5]" />
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </BottomSheet>
     </div>
   );
 }
