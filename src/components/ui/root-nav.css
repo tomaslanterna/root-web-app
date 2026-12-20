@@ -62,8 +62,10 @@
 
 .root-nav {
   position: fixed;
-  left: var(--root-nav-inset);
-  right: var(--root-nav-inset);
+  /* Emil (2026-12-20): mismo alto, íconos y etiquetas, pero más angosta, como la cápsula de WhatsApp: pestañas de
+     78 px centradas (324 px con 4) en vez de ocupar todo el ancho menos 14 px. En pantallas chicas no baja de 14 px. */
+  left: max(var(--root-nav-inset), calc(50% - var(--root-nav-w) / 2));
+  right: max(var(--root-nav-inset), calc(50% - var(--root-nav-w) / 2));
   /* requiere viewport-fit=cover; 28px en iPhone con Face ID */
   bottom: max(var(--root-nav-inset), calc(var(--root-safe-bottom) - 6px));
   height: var(--root-nav-h);
@@ -96,6 +98,7 @@
    los íconos; al subir (o volver arriba) recupera el tamaño del diseño. La píldora acompaña porque mide en %. */
 .root-nav {
   /* --root-nav-tabs lo pone BottomNav: 4 pestañas, 5 con Transfers (ADMIN). */
+  --root-nav-w: calc(var(--root-nav-tabs, 4) * 78px + 2 * var(--root-nav-pad));
   --root-nav-compact-w: calc(var(--root-nav-tabs, 4) * 58px + 2 * var(--root-nav-pad));
   /* Achicar/agrandar un poco más lento que el resto (pedido de Emil, 2026-12-02): ~1,5× los tiempos anteriores. */
   transition: translate 200ms ease-out, opacity 200ms ease-out,
