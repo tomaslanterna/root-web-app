@@ -99,7 +99,7 @@ export function useTabBubble(navRef: RefObject<HTMLElement | null>, shownIndex: 
   const motion = useRef<TabMotion | null>(null);
   const parts = useRef<Parts | null>(null);
   const frame = useRef(0);
-  const barH = useRef(50);
+  const barH = useRef(56);
   const shown = useRef(shownIndex);
 
   // El cuadro siguiente se pide por la ref: un useCallback no puede nombrarse a sí mismo.
@@ -133,7 +133,7 @@ export function useTabBubble(navRef: RefObject<HTMLElement | null>, shownIndex: 
     const nav = navRef.current;
     if (!ready || !nav) return;
     parts.current = collect(nav);
-    barH.current = nav.offsetHeight || 50;
+    barH.current = nav.offsetHeight || 56;
     const reducedQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (!motion.current) {
       motion.current = createTabMotion(bubbleGeometry(nav.offsetWidth, barH.current, count, NAV_PAD), Math.max(0, shown.current), {

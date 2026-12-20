@@ -14,9 +14,9 @@ vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Mo
 });
 const { createTabMotion, bubbleGeometry } = exported;
 
-// Barra grande de 362 × 50 y achicada (228 × 42).
-const big = () => bubbleGeometry(362, 50);
-const compact = () => bubbleGeometry(228, 42);
+// Barra grande de un iPhone de 390 pt (362 × 56) y achicada (244 × 46).
+const big = () => bubbleGeometry(362, 56);
+const compact = () => bubbleGeometry(244, 46);
 const center = (g, i) => g.pad + g.slot * (i + 0.5);
 
 /** Recorre un toque de `from` a `to` y junta lo que pasó. */
@@ -42,19 +42,19 @@ function runTap(g, from, to, { reduced = false, until = 1.5 } = {}) {
   return { m, peak, overshoot, settledAt, maxStep, last: m.frame(until) };
 }
 
-test("geometry: 80 × 42 resting and 94 × 58 lifted on the big bar, 48 × 34 and 60 × 48 on the compact one", () => {
+test("geometry: 80 × 48 resting and 94 × 64 lifted on the big bar, 52 × 38 and 64 × 52 on the compact one", () => {
   const g = big();
   assert.equal(g.slot, 87.5);
   assert.equal(g.rest.w, 80);
-  assert.equal(g.rest.h, 42);
+  assert.equal(g.rest.h, 48);
   assert.equal(g.lifted.w, 94);
-  assert.equal(g.lifted.h, 58);
+  assert.equal(g.lifted.h, 64);
   const c = compact();
-  assert.equal(c.slot, 54);
-  assert.equal(c.rest.w, 48);
-  assert.equal(c.rest.h, 34);
-  assert.equal(c.lifted.w, 60);
-  assert.equal(c.lifted.h, 48);
+  assert.equal(c.slot, 58);
+  assert.equal(c.rest.w, 52);
+  assert.equal(c.rest.h, 38);
+  assert.equal(c.lifted.w, 64);
+  assert.equal(c.lifted.h, 52);
 });
 
 test("a tap lifts in place first, stretches like a drop and settles in under 0.7 s", () => {
