@@ -224,6 +224,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    const collapseSpacerRef = useRef<HTMLDivElement>(null);
    const submitBannerRef = useRef<HTMLDivElement>(null);
    const submitBannerInnerRef = useRef<HTMLDivElement>(null);
+   const liveBannerRef = useRef<HTMLDivElement>(null);
    const lastFetchedQueryRef = useRef("");
    const lastLoadRef = useRef("");
    // Zonas con eventos en este país: se piden recién al abrir un filtro que las usa.
@@ -242,6 +243,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      let bannerRange = 0;
      let range = 0;
      let lastCollapse = -1;
+     let lastTop = -1;
      const measure = () => {
        titleRange = featuredTitleRef.current?.scrollHeight ?? 0;
        cardRange = featuredTitleRef.current ? FEATURED_SHRINK : 0;
@@ -256,7 +258,15 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
        const spacer = collapseSpacerRef.current;
        const header = headerRef.current;
        if (!bar || !anchor || !spacer || !header) return;
-       const passed = header.getBoundingClientRect().bottom - anchor.getBoundingClientRect().top;
+       const headerBottom = header.getBoundingClientRect().bottom;
+       const anchorTop = anchor.getBoundingClientRect().top;
+       // Con la fiesta del día arriba, el bloque arranca más abajo que el header: su parte del reflejo se corre igual.
+       const top = Math.round(Math.max(headerBottom, anchorTop));
+       if (top !== lastTop) {
+         lastTop = top;
+         bar.style.setProperty("--glow-top", `${-top}px`);
+       }
+       const passed = headerBottom - anchorTop;
        const collapse = Math.min(range, Math.max(0, passed));
        if (collapse === lastCollapse) return;
        lastCollapse = collapse;
@@ -290,7 +300,12 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      remeasure();
      window.addEventListener("scroll", schedule, { passive: true });
      window.addEventListener("resize", remeasure);
+     // La fiesta del día aparece cuando responde el backend, sin scroll de por medio.
+     const observer = new ResizeObserver(schedule);
+     if (liveBannerRef.current) observer.observe(liveBannerRef.current);
+     if (headerRef.current) observer.observe(headerRef.current);
      return () => {
+       observer.disconnect();
        window.removeEventListener("scroll", schedule);
        window.removeEventListener("resize", remeasure);
        if (frame) cancelAnimationFrame(frame);
@@ -1063,7 +1078,9 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
            )}
 
            {/* Live Activity Banner */}
-           <LiveEventBanner />
+           <div ref={liveBannerRef} className="flow-root !my-0">
+             <LiveEventBanner />
+           </div>
 
            {/* Punto de anclaje para fijar el bloque bajo el header */}
            <div ref={collapseAnchorRef} aria-hidden="true" className="!my-0 !p-0 h-0" />
@@ -1074,7 +1091,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              style={{ top: headerHeight }}
              className="sticky z-30 -mx-5 px-5 md:-mx-6 md:px-6 bg-bg !mt-0 !mb-0"
            >
-             <HeaderGlow src={glowSrc} top={headerHeight} className="-z-10" />
+             <HeaderGlow src={glowSrc} className="-z-10" />
              {showFeaturedRail && (
                <FeaturedRail
                  events={featuredEvents}
