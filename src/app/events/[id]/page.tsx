@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { useMutation } from "@/hooks/useMutation";
 import { eventsApi, knownEventId } from "@/services/events";
+import { eventPreview } from "@/lib/eventPreview";
 import type { Event, RSVPResponse } from "@/types/events";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
@@ -66,8 +67,12 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   // `origin` solo se usa si se entró directo, sin pantalla previa en la app.
   const goBack = useBackNavigation(origin || "/events");
   const { id: eventId } = use(params);
-  const [event, setEvent] = useState<Event | null>(() => openedEvents.get(eventId) ?? null);
-  const [hasLoaded, setHasLoaded] = useState(() => openedEvents.has(eventId));
+  // Primero el detalle ya abierto; si no, el evento de la tarjeta que se tocó en el home (vista previa), así la
+  // pantalla aparece sin skeleton y se completa cuando llega el detalle.
+  const [event, setEvent] = useState<Event | null>(() => openedEvents.get(eventId) ?? eventPreview<Event>(eventId));
+  const [hasLoaded, setHasLoaded] = useState(() => openedEvents.has(eventId) || eventPreview(eventId) != null);
+  // true hasta que llega el detalle: la vista previa no trae artistas, afters, crews temporales ni RRPPs.
+  const [isPreview, setIsPreview] = useState(() => !openedEvents.has(eventId) && eventPreview(eventId) != null);
   const [isAttendeesOpen, setIsAttendeesOpen] = useState(false);
   const reviewLink = useEventReviewLink(event, !!user?.username);
   const [isTicketsExpanded, setIsTicketsExpanded] = useState(false);
@@ -110,9 +115,17 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   // Si el póster no carga (sin red, URL vencida) se deja el fondo liso en vez del ícono roto con el texto alternativo.
   const [bannerFailed, setBannerFailed] = useState(false);
   const { mutate: fetchEvent } = useMutation<Event, string>(
+    // Si se tocó la tarjeta en el home, el pedido ya salió en ese momento: se usa ese en vez de hacer otro.
     async (id) => {
-      const response = await eventsApi.getEventById(id);
-      return response;
+      const pending = eventsApi.takeEventDetailRequest(id);
+      if (pending) {
+        try {
+          return await pending;
+        } catch {
+          // Falló el adelantado: se pide de nuevo como siempre.
+        }
+      }
+      return eventsApi.getEventById(id);
     },
     {
       onSuccess: (response) => {
@@ -121,10 +134,13 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
         openedEvents.set(response.id, response);
         if (response.slug) openedEvents.set(response.slug, response);
         setEvent(response);
+        setIsPreview(false);
         setLoadFailedOffline(false);
         setHasLoaded(true);
       },
       onError: (error) => {
+        // Si quedó la vista previa, las crews temporales se piden aparte en vez de esperar un detalle que no llegó.
+        setIsPreview(false);
         setLoadFailedOffline(isNetworkError(error));
         setHasLoaded(true);
       },
@@ -186,12 +202,13 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   }, [event]);
 
   // Crews temporales: si el backend no tiene el endpoint, la sección no aparece.
+  // Con la vista previa todavía no se sabe si el detalle trae el resumen: se espera al detalle (si no, se pediría aparte).
   const tempCrewEvent = useMemo<TempCrewEventRef | null>(
     () =>
-      event
+      event && !isPreview
         ? { id: event.id, slug: event.slug, title: event.title, date: event.date, location: event.location, cinematicBannerUrl: event.cinematicBannerUrl }
         : null,
-    [event],
+    [event, isPreview],
   );
   // Si el detalle del evento ya trae el resumen (`event.tempCrews`), no hay otra llamada. Siempre con el id:
   // la URL puede traer el slug.
