@@ -3,6 +3,7 @@
 import "./home.css";
 import * as React from "react";
 import Link from "next/link";
+import { useOpenEvent } from "@/hooks/useOpenEvent";
 import { eventPath } from "@/lib/eventPath";
 import { parseEventDate } from "@/lib/eventDays";
 import type { Event } from "@/types/events";
@@ -43,6 +44,7 @@ interface FeaturedCardProps {
  * atrás se corren. Adentro, la tarjeta, que es lo que se arrastra y sale volando girada, como en Tinder.
  */
 function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardProps) {
+  const openEvent = useOpenEvent();
   const date = parseEventDate(event.date);
   const valid = !Number.isNaN(date.getTime());
   const { time, place } = eventMeta(event);
@@ -184,6 +186,9 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
               e.stopPropagation();
               suppressClick.current = false;
             }
+          }}
+          onClick={(e) => {
+            if (!e.defaultPrevented) openEvent(event);
           }}
           className="absolute inset-0 block overflow-hidden rounded-[inherit] bg-[#16161A] outline-none focus-visible:shadow-[0_0_0_2px_var(--color-bg),0_0_0_4px_var(--color-accent)] active:scale-[0.98] transition-transform duration-[120ms] motion-reduce:transition-none"
         >

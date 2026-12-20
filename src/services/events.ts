@@ -1,6 +1,7 @@
 import { api } from "@/lib/api";
 import { aftersDemo, isAftersDemo } from "@/services/aftersDemo";
 import { isEventUuid } from "@/lib/eventPath";
+import { hasEventRequest, holdEventRequest, rememberEventPreview, takeEventRequest } from "@/lib/eventPreview";
 import type { EventCountry } from "@/lib/eventCountry";
 import type { Event, EventAttendee, EventComment, EventListResponse, EventRSVPStatus, EventZone, PaginatedResponse, RSVPResponse } from "@/types/events";
 
@@ -57,6 +58,19 @@ export const eventsApi = {
     if (isAftersDemo() && data && !data.afters) return { ...data, afters: await aftersDemo.embedForEvent(data) };
     return data;
   },
+
+  /**
+   * Al tocar un evento del home: se guarda como vista previa y se pide el detalle ya, en paralelo con la carga de la
+   * pantalla. El detalle lo toma con `takeEventDetailRequest` en vez de pedirlo de nuevo.
+   */
+  openEvent: (event: Event): void => {
+    rememberEventPreview(event);
+    if (hasEventRequest(event.id)) return;
+    holdEventRequest(event, eventsApi.getEventById(event.id));
+  },
+
+  /** El detalle pedido al tocar la tarjeta (UUID o slug), o null si no hay uno reciente. */
+  takeEventDetailRequest: (idOrSlug: string): Promise<Event> | null => takeEventRequest<Event>(idOrSlug),
 
   getFeaturedEvents: async (country?: EventCountry): Promise<{ data: Event[] }> => {
     const { data } = await api.get<{ data: Event[] }>("/v1/events/featured", { params: { country } });
