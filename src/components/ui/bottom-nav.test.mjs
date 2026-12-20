@@ -43,8 +43,8 @@ test("the mobile bubble is drawn by useTabBubble from the spring model, only wit
 test("glass material keeps the design values and the WebKit prefix first", () => {
   assert.match(css, /--root-glass-tint: rgba\(28, 28, 32, 0\.2\);/);
   assert.match(css, /-webkit-backdrop-filter: blur\(var\(--root-glass-blur\)\)[\s\S]*?\n\s*backdrop-filter: blur/);
-  assert.match(css, /--root-nav-h: 56px;/);
-  assert.match(css, /bottom: max\(var\(--root-nav-inset\), calc\(var\(--root-safe-bottom\) - 6px\)\);/);
+  assert.match(css, /--root-nav-h: 60px;/);
+  assert.match(css, /bottom: max\(var\(--root-nav-inset\), calc\(var\(--root-safe-bottom\) - 12px\)\);/);
 });
 
 test("reduced motion and reduced transparency are handled", () => {

@@ -81,7 +81,7 @@ export const TIMING = {
 };
 
 /** Alto de la barra grande y de la achicada: entre los dos, la burbuja se interpola. */
-const BAR_H_BIG = 56;
+const BAR_H_BIG = 60;
 const BAR_H_COMPACT = 46;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -94,7 +94,7 @@ const easeOut = (t: number) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 const smoothstep = (a: number, b: number, x: number) => smooth((x - a) / (b - a));
 
 /**
- * Medidas de la burbuja según el tamaño real de la barra. Grande (56 pt): 80 × 48 apoyada en una pestaña de 87,5 pt,
+ * Medidas de la burbuja según el tamaño real de la barra. Grande (60 pt): 76 × 48 apoyada en una pestaña de 84 pt,
  * 94 × 64 levantada. Achicada (46 pt): 52 × 38 y 64 × 52.
  */
 export function bubbleGeometry(barW: number, barH: number, count = 4, pad = 6): BubbleGeometry {
