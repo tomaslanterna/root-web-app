@@ -52,6 +52,7 @@ export function WallComposer({ isRRPP, isPublishing, onPublish }: WallComposerPr
       maxLength={MAX_LENGTH}
       hint={hint}
       error={error}
+      variant="chat"
     />
   );
 }

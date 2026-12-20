@@ -4,7 +4,8 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, Info } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
+import { CommunityCover } from "@/components/communities/CommunityCover";
 import { CommunityDetailSkeleton } from "@/components/communities/CommunityDetailSkeleton";
 import { BroadcastChannel } from "@/components/communities/BroadcastChannel";
 import { CommunityInfoPanel } from "@/components/communities/CommunityInfoPanel";
@@ -27,8 +28,8 @@ interface CommunityDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-const stripButton =
-  "flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-accent";
+const glassRound =
+  "glass flex size-11 shrink-0 items-center justify-center rounded-full text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 // Canal primero: es la pestaña que se abre por defecto (anuncios del equipo; ahí llevan las notificaciones). Antes
 // "Muro" estaba primera pero se abría "Canal" y parecía un error.
@@ -128,50 +129,61 @@ export default function CommunityDetailPage({ params }: CommunityDetailPageProps
   // tab, y la caja para escribir queda fija abajo.
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-bg text-ink md:h-[calc(100dvh-6rem)]">
+      {/* Encabezado como el del chat de crew (iOS 26 / WhatsApp): volver redondo de vidrio y una cápsula con la portada,
+          el nombre y los integrantes que abre la info. Debajo, Canal / Muro en un segmentado de vidrio. */}
       <header className="shrink-0 pt-[var(--root-safe-top)] md:pt-0">
-        <div className="mx-auto flex h-14 w-full max-w-4xl items-center gap-2 px-2 sm:px-4 lg:max-w-none lg:px-0">
+        <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-3 pt-2 pb-3 sm:px-6 lg:max-w-none lg:px-0">
           <SwipeBack onBack={goBack} />
-          <button type="button" onClick={goBack} aria-label="Volver" className={stripButton}>
-            <ChevronLeft className="size-[22px]" aria-hidden="true" />
+          <button type="button" onClick={goBack} aria-label="Volver" className={glassRound}>
+            <ChevronLeft className="size-6 -ml-0.5" aria-hidden="true" />
           </button>
-          <h1 className="m-0 min-w-0 flex-1 truncate text-center text-base font-semibold">{community.name}</h1>
-          <button
-            type="button"
-            onClick={() => setIsInfoOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={isInfoOpen}
-            aria-label={`Ver información de ${community.name}`}
-            className={stripButton}
-          >
-            <Info className="size-5" aria-hidden="true" />
-          </button>
+          <div className="glass min-w-0 h-12 rounded-full">
+            <button
+              type="button"
+              onClick={() => setIsInfoOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={isInfoOpen}
+              aria-label={`Ver información de ${community.name}`}
+              className="relative h-full max-w-full rounded-full pl-1.5 pr-4 flex items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <span className="relative size-9 shrink-0 overflow-hidden rounded-full bg-surface-2">
+                <CommunityCover coverImageUrl={community.coverImageUrl} category={community.category} sizes="36px" />
+              </span>
+              <span className="min-w-0 flex flex-col leading-tight">
+                <h1 className="m-0 truncate text-[15px] font-bold text-ink">{community.name}</h1>
+                <span className="truncate text-xs text-white/70">
+                  {community.membersCount.toLocaleString("es-AR")} {community.membersCount === 1 ? "integrante" : "integrantes"}
+                </span>
+              </span>
+            </button>
+          </div>
         </div>
-      </header>
 
-      <nav aria-label="Navegación de la comunidad" className="mx-auto w-full max-w-4xl shrink-0 px-4 pb-3 sm:px-6 lg:max-w-none lg:px-0">
-        <div role="tablist" className="relative flex p-[2px] rounded-lg bg-surface border border-line">
-          <TabIndicator variant="pill" />
-          {TABS.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                role="tab"
-                type="button"
-                aria-selected={isActive}
-                aria-controls={`community-tab-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "relative z-[1] h-7 flex-1 rounded-[6px] text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                  isActive ? "text-bg" : "text-ink-2 hover:text-ink",
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+        <nav aria-label="Navegación de la comunidad" className="mx-auto w-full max-w-4xl px-3 pb-3 sm:px-6 lg:max-w-none lg:px-0">
+          <div role="tablist" className="glass relative flex h-9 rounded-full p-[3px] !scale-100 md:w-72">
+            <TabIndicator variant="pill" className="rounded-full bg-accent" />
+            {TABS.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  role="tab"
+                  type="button"
+                  aria-selected={isActive}
+                  aria-controls={`community-tab-${tab.id}`}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={cn(
+                    "relative z-[1] flex-1 rounded-full text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
+                    isActive ? "text-on-accent" : "text-ink-2 hover:text-ink",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      </header>
 
       <main className="flex min-h-0 w-full flex-1 flex-col">
         {TABS.map((tab) =>
