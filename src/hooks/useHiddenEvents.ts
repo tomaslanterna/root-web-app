@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { addHiddenEvent, hiddenEventsKey, parseHiddenEvents } from "@/lib/eventDays";
+import { addHiddenEvent, hiddenEventsKey, parseHiddenEvents, removeHiddenEvent } from "@/lib/eventDays";
 import { readLocal, subscribeLocal, writeLocal } from "@/lib/localStore";
 
 /**
@@ -28,5 +28,18 @@ export function useHiddenEvents() {
     [key],
   );
 
-  return { hidden: hidden as ReadonlySet<string>, hide };
+  /** "Deshacer": vuelve a mostrarlo. */
+  const unhide = useCallback(
+    (eventId: string) => {
+      setSession((current) => {
+        const next = new Set(current);
+        next.delete(eventId);
+        return next;
+      });
+      if (key) writeLocal(key, JSON.stringify(removeHiddenEvent(parseHiddenEvents(readLocal(key)), eventId)));
+    },
+    [key],
+  );
+
+  return { hidden: hidden as ReadonlySet<string>, hide, unhide };
 }

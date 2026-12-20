@@ -141,3 +141,25 @@ export function parseHiddenEvents(value: string | null | undefined): string[] {
 export function addHiddenEvent(list: readonly string[], id: string): string[] {
   return [...list.filter((item) => item !== id), id].slice(-HIDDEN_EVENTS_MAX);
 }
+
+/** Saca un id ("Deshacer" después de "No me interesa"). */
+export function removeHiddenEvent(list: readonly string[], id: string): string[] {
+  return list.filter((item) => item !== id);
+}
+
+/**
+ * Deslizar el primer destacado a la izquierda, estilo Tinder: se descarta si se lo llevó más de un tercio del ancho, o
+ * si lo tiró rápido (≥ 0,5 px/ms) y ya se movió al menos 40 px. Hacia la derecha nunca se descarta.
+ */
+export const FEATURED_SWIPE = { distance: 0.34, velocity: 0.5, minFlick: 40 } as const;
+
+export function featuredSwipeDismisses(dx: number, velocity: number, width: number): boolean {
+  if (dx >= 0 || width <= 0) return false;
+  return -dx >= width * FEATURED_SWIPE.distance || (velocity <= -FEATURED_SWIPE.velocity && -dx >= FEATURED_SWIPE.minFlick);
+}
+
+/** Cuánto se ve el sello "No me interesa" (0–1) mientras se arrastra. */
+export function featuredSwipeProgress(dx: number, width: number): number {
+  if (dx >= 0 || width <= 0) return 0;
+  return Math.min(1, -dx / (width * FEATURED_SWIPE.distance));
+}

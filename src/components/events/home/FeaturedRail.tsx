@@ -6,12 +6,19 @@ import Link from "next/link";
 import { eventPath } from "@/lib/eventPath";
 import { parseEventDate } from "@/lib/eventDays";
 import type { Event } from "@/types/events";
+import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { featuredSwipeDismisses, featuredSwipeProgress } from "@/lib/eventDays";
+import { haptic, prefersReducedMotion } from "@/lib/haptics";
 import { Poster, eventMeta } from "./EventHomeCards";
 
 /**
  * Destacados que se achican con el scroll. Todo cuelga de `--p` (0 arriba, 1 colapsado), que pone la página en el
  * bloque fijo según cuánto se scrolleó: las tarjetas pasan de 224×282 a miniaturas de 52×52, la fecha y el texto se
- * desvanecen y al final de la fila aparece el "+" de organizadores.
+ * desvanecen.
+ *
+ * "No me interesa", estilo Tinder: el primero se desliza a la izquierda (sale volando girado y el siguiente pasa a ser el
+ * primero, y con él cambia el reflejo del fondo); todos tienen además una X (la forma de hacerlo en escritorio).
  */
 export const FEATURED_CARD = { width: 224, height: 282, thumb: 52 } as const;
 
@@ -20,45 +27,204 @@ const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "
 
 const lerp = (from: number, to: number) => `calc(${from}px + ${to - from}px * var(--p, 0))`;
 
-function FeaturedCard({ event, priority }: { event: Event; priority: boolean }) {
+/** Lo que tarda el destacado descartado en irse (y los demás en correrse a su lugar). */
+const DISMISS_MS = 320;
+
+interface FeaturedCardProps {
+  event: Event;
+  priority: boolean;
+  /** Solo el primero se puede deslizar (los demás se descartan con la X): así la fila sigue scrolleando con el dedo. */
+  swipeable: boolean;
+  onDismiss: (event: Event) => void;
+}
+
+/**
+ * Tarjeta de destacado. Afuera, el lugar en la fila (`slot`): al descartarla su ancho y su espacio van a 0 y las de
+ * atrás se corren. Adentro, la tarjeta, que es lo que se arrastra y sale volando girada, como en Tinder.
+ */
+function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardProps) {
   const date = parseEventDate(event.date);
   const valid = !Number.isNaN(date.getTime());
   const { time, place } = eventMeta(event);
   const meta = [time, place].filter(Boolean).join(" · ");
 
+  const slotRef = React.useRef<HTMLDivElement>(null);
+  const cardRef = React.useRef<HTMLDivElement>(null);
+  const stampRef = React.useRef<HTMLSpanElement>(null);
+  const gesture = React.useRef<{
+    id: number;
+    x: number;
+    y: number;
+    dx: number;
+    lastX: number;
+    lastT: number;
+    velocity: number;
+    locked: boolean;
+    armed: boolean;
+  } | null>(null);
+  const suppressClick = React.useRef(false);
+  const [leaving, setLeaving] = React.useState(false);
+
+  const paint = (dx: number, animate: boolean) => {
+    const card = cardRef.current;
+    if (!card) return;
+    const width = card.offsetWidth || FEATURED_CARD.width;
+    // Hacia la derecha no pasa nada: se mueve poco, con resistencia, y vuelve.
+    const shown = dx < 0 ? dx : dx * 0.2;
+    card.style.transition = animate ? "transform 320ms cubic-bezier(0.2, 0.9, 0.3, 1.15)" : "none";
+    card.style.transform = shown === 0 ? "" : `translate3d(${shown}px, 0, 0) rotate(${(shown / width) * 12}deg)`;
+    if (stampRef.current) {
+      stampRef.current.style.transition = animate ? "opacity 200ms ease" : "none";
+      stampRef.current.style.opacity = String(featuredSwipeProgress(dx, width));
+    }
+  };
+
+  const dismiss = (velocity = 0) => {
+    if (leaving) return;
+    setLeaving(true);
+    haptic("medium");
+    const card = cardRef.current;
+    const slot = slotRef.current;
+    const reduced = prefersReducedMotion();
+    if (card) {
+      const width = card.offsetWidth || FEATURED_CARD.width;
+      const distance = window.innerWidth + width;
+      card.style.transition = reduced
+        ? `opacity ${DISMISS_MS}ms ease`
+        : `transform ${DISMISS_MS}ms cubic-bezier(0.4, 0, 0.9, 0.6), opacity ${DISMISS_MS}ms ease`;
+      if (!reduced) card.style.transform = `translate3d(${-distance}px, ${velocity < -1 ? -10 : 18}px, 0) rotate(-22deg)`;
+      card.style.opacity = reduced ? "0" : "0.6";
+    }
+    if (stampRef.current) stampRef.current.style.opacity = "1";
+    if (slot) {
+      slot.style.transition = `width ${DISMISS_MS}ms cubic-bezier(0.3, 0, 0.2, 1), margin-right ${DISMISS_MS}ms cubic-bezier(0.3, 0, 0.2, 1)`;
+      slot.style.width = "0px";
+      slot.style.marginRight = `calc(-1 * ${lerp(12, 10)})`;
+    }
+    window.setTimeout(() => onDismiss(event), DISMISS_MS);
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!swipeable || leaving || !e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+    // Con la fila ya achicada (miniaturas) no se descarta nada.
+    if (slotRef.current?.closest("[data-featured-collapsed]")) return;
+    gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, lastX: e.clientX, lastT: e.timeStamp, velocity: 0, locked: false, armed: false };
+    suppressClick.current = false;
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    if (!g.locked) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        gesture.current = null; // Es un scroll de la página.
+        return;
+      }
+      if (Math.abs(dx) < 8) return;
+      g.locked = true;
+      suppressClick.current = true;
+      cardRef.current?.setPointerCapture?.(e.pointerId);
+    }
+    const dt = e.timeStamp - g.lastT;
+    if (dt > 0) g.velocity = g.velocity * 0.4 + ((e.clientX - g.lastX) / dt) * 0.6;
+    g.lastX = e.clientX;
+    g.lastT = e.timeStamp;
+    g.dx = dx;
+    // Un toquecito al pasar la marca, como en Tinder.
+    const width = cardRef.current?.offsetWidth || FEATURED_CARD.width;
+    const armed = featuredSwipeProgress(dx, width) >= 1;
+    if (armed !== g.armed) {
+      g.armed = armed;
+      if (armed) haptic("selection");
+    }
+    paint(dx, false);
+  };
+
+  const onPointerEnd = (e: React.PointerEvent) => {
+    const g = gesture.current;
+    if (!g || g.id !== e.pointerId) return;
+    gesture.current = null;
+    if (!g.locked) return;
+    const width = cardRef.current?.offsetWidth || FEATURED_CARD.width;
+    if (e.type !== "pointercancel" && featuredSwipeDismisses(g.dx, g.velocity, width)) dismiss(g.velocity);
+    else paint(0, true);
+  };
+
+  const dateLabel = valid ? `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}` : "";
+
   return (
-    <Link
-      href={`${eventPath(event)}?origin=/events`}
-      aria-label={[event.title, valid ? `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}` : "", meta].filter(Boolean).join(", ")}
-      className="relative block shrink-0 snap-start overflow-hidden bg-[#16161A] outline-none focus-visible:shadow-[0_0_0_2px_var(--color-bg),0_0_0_4px_var(--color-accent)] active:scale-[0.98] transition-transform duration-[120ms] motion-reduce:transition-none"
-      style={{
-        width: lerp(FEATURED_CARD.width, FEATURED_CARD.thumb),
-        height: lerp(FEATURED_CARD.height, FEATURED_CARD.thumb),
-        borderRadius: lerp(18, 13),
-      }}
+    <div
+      ref={slotRef}
+      className="relative shrink-0 snap-start"
+      style={{ width: lerp(FEATURED_CARD.width, FEATURED_CARD.thumb), height: lerp(FEATURED_CARD.height, FEATURED_CARD.thumb) }}
     >
-      <Poster event={event} priority={priority} sizes="224px" className="absolute inset-0" />
-      <span aria-hidden="true" className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.1)] pointer-events-none" />
-      {valid && (
-        <span
-          aria-hidden="true"
-          className="home-glass-dark absolute top-2.5 left-2.5 min-w-[42px] px-2 pt-[7px] pb-[6px] rounded-[12px] flex flex-col items-center gap-[3px] text-[#F5F5F7]"
-          style={{ opacity: "calc(1 - var(--p, 0) * 4)" }}
-        >
-          <span className="font-display text-[9px] leading-none tracking-[0.02em] text-white/75">{WEEKDAYS[date.getDay()]}</span>
-          <span className="font-display text-[18px] leading-none tracking-[0.02em] tabular-nums">{date.getDate()}</span>
-          <span className="font-display text-[9px] leading-none tracking-[0.02em] text-white/75">{MONTHS[date.getMonth()]}</span>
-        </span>
-      )}
-      <span
-        aria-hidden="true"
-        className="absolute inset-x-0 bottom-0 pt-16 px-3.5 pb-3.5 flex flex-col gap-1 bg-gradient-to-b from-black/0 via-black/60 to-black/90"
-        style={{ opacity: "calc(1 - var(--p, 0) * 3)" }}
+      <div
+        ref={cardRef}
+        className={cn("featured-card relative", swipeable && "featured-card--swipe")}
+        style={{
+          width: lerp(FEATURED_CARD.width, FEATURED_CARD.thumb),
+          height: lerp(FEATURED_CARD.height, FEATURED_CARD.thumb),
+          borderRadius: lerp(18, 13),
+          transformOrigin: "50% 110%",
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
       >
-        <span className="text-[16px] font-bold leading-tight text-white truncate">{event.title}</span>
-        {meta && <span className="text-[12px] leading-tight text-white/70 truncate">{meta}</span>}
-      </span>
-    </Link>
+        <Link
+          href={`${eventPath(event)}?origin=/events`}
+          aria-label={[event.title, dateLabel, meta].filter(Boolean).join(", ")}
+          draggable={false}
+          onClickCapture={(e) => {
+            if (suppressClick.current || leaving) {
+              e.preventDefault();
+              e.stopPropagation();
+              suppressClick.current = false;
+            }
+          }}
+          className="absolute inset-0 block overflow-hidden rounded-[inherit] bg-[#16161A] outline-none focus-visible:shadow-[0_0_0_2px_var(--color-bg),0_0_0_4px_var(--color-accent)] active:scale-[0.98] transition-transform duration-[120ms] motion-reduce:transition-none"
+        >
+          <Poster event={event} priority={priority} sizes="224px" className="absolute inset-0" />
+          <span aria-hidden="true" className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.1)] pointer-events-none" />
+          {valid && (
+            <span
+              aria-hidden="true"
+              className="home-glass-dark absolute top-2.5 left-2.5 min-w-[42px] px-2 pt-[7px] pb-[6px] rounded-[12px] flex flex-col items-center gap-[3px] text-[#F5F5F7]"
+              style={{ opacity: "calc(1 - var(--p, 0) * 4)" }}
+            >
+              <span className="font-display text-[9px] leading-none tracking-[0.02em] text-white/75">{WEEKDAYS[date.getDay()]}</span>
+              <span className="font-display text-[18px] leading-none tracking-[0.02em] tabular-nums">{date.getDate()}</span>
+              <span className="font-display text-[9px] leading-none tracking-[0.02em] text-white/75">{MONTHS[date.getMonth()]}</span>
+            </span>
+          )}
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 pt-16 px-3.5 pb-3.5 flex flex-col gap-1 bg-gradient-to-b from-black/0 via-black/60 to-black/90"
+            style={{ opacity: "calc(1 - var(--p, 0) * 3)" }}
+          >
+            <span className="text-[16px] font-bold leading-tight text-white truncate">{event.title}</span>
+            {meta && <span className="text-[12px] leading-tight text-white/70 truncate">{meta}</span>}
+          </span>
+        </Link>
+        {/* Sello mientras se arrastra, como el "NOPE" de Tinder. */}
+        <span ref={stampRef} aria-hidden="true" className="featured-stamp" style={{ opacity: 0 }}>
+          No me interesa
+        </span>
+        <button
+          type="button"
+          aria-label={`No me interesa: ${event.title}`}
+          title="No me interesa"
+          onClick={() => dismiss()}
+          disabled={leaving}
+          className="featured-dismiss home-glass-dark absolute top-2.5 right-2.5 size-8 rounded-full flex items-center justify-center text-[#F5F5F7]"
+        >
+          <X className="size-4" strokeWidth={2.4} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -77,9 +243,11 @@ interface FeaturedRailProps {
   isLoading: boolean;
   /** Bloque del título: la página lo pliega con el scroll. */
   titleRef: React.Ref<HTMLDivElement>;
+  /** "No me interesa" (deslizar el primero o tocar la X), cuando terminó de irse. */
+  onDismiss: (event: Event) => void;
 }
 
-export function FeaturedRail({ events, isLoading, titleRef }: FeaturedRailProps) {
+export function FeaturedRail({ events, isLoading, titleRef, onDismiss }: FeaturedRailProps) {
   return (
     <section aria-labelledby="events-featured">
       <div ref={titleRef} className="overflow-hidden">
@@ -94,7 +262,9 @@ export function FeaturedRail({ events, isLoading, titleRef }: FeaturedRailProps)
         >
           {isLoading && events.length === 0
             ? [0, 1, 2].map((i) => <FeaturedSkeleton key={i} />)
-            : events.map((event, index) => <FeaturedCard key={event.id} event={event} priority={index < 2} />)}
+            : events.map((event, index) => (
+                <FeaturedCard key={event.id} event={event} priority={index < 2} swipeable={index === 0} onDismiss={onDismiss} />
+              ))}
         </div>
       </div>
     </section>
