@@ -236,12 +236,14 @@
 
 /* ---------- Tarjeta "¿Organizás un evento?" ----------
    Emil (20/12): mismo diseño a todo el ancho de la página, alineada con las demás tarjetas. No angostarla:
-   con el ancho de su contenido quedaba chica. */
+   con el ancho de su contenido quedaba chica. Después pidió "un poco más grande, como una ticketera de verdad":
+   76px, ícono de 44 y "Publicar" de 38. El texto no crece más: a 390px de ancho ya no entra (en celulares
+   de menos de 380px vuelven el ícono de 40 y "Publicar" de 14px). */
 .org-cta {
   position: relative;
-  height: 64px;
+  height: 76px;
   width: 100%;
-  border-radius: 20px;
+  border-radius: 22px;
   background: #131316;
   overflow: hidden;
   isolation: isolate;
@@ -266,9 +268,9 @@
 }
 
 .org-cta__icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
   background: linear-gradient(180deg, #e6ff5c, #c6ee00);
   color: #0a0a0d;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -1px 0 rgba(0, 0, 0, 0.08), 0 3px 12px rgba(212, 255, 0, 0.25);
@@ -277,11 +279,11 @@
 /* Botón "Publicar" de vidrio líquido. */
 .liquid-btn {
   position: relative;
-  height: 34px;
-  border-radius: 17px;
-  padding: 0 14px;
+  height: 38px;
+  border-radius: 19px;
+  padding: 0 12px;
   color: #d4ff00;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   isolation: isolate;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06) 48%, rgba(212, 255, 0, 0.1));
@@ -294,6 +296,18 @@
     0 4px 14px rgba(0, 0, 0, 0.35);
 }
 
+@media (max-width: 379.98px) {
+  .org-cta__icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .liquid-btn {
+    font-size: 14px;
+  }
+}
+
 /* Reflejo curvo en la mitad de arriba. */
 .liquid-btn::after {
   content: "";
@@ -302,7 +316,7 @@
   right: 8%;
   top: 2px;
   height: 46%;
-  border-radius: 17px 17px 40% 40% / 17px 17px 100% 100%;
+  border-radius: 19px 19px 40% 40% / 19px 19px 100% 100%;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
   pointer-events: none;
 }
