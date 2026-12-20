@@ -38,6 +38,18 @@
   height: 420px;
   opacity: 0.55;
   filter: blur(48px) saturate(1.7) brightness(0.55);
+  transition: opacity 600ms ease;
+}
+
+/* Afiche nuevo esperando a cargar: entra con el fundido de arriba (HeaderGlow). */
+.home-glow__image[data-ready="false"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-glow__image {
+    transition: none;
+  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -516,4 +528,62 @@
   .ctx-preview {
     background: #24242a;
   }
+}
+
+/* ---------- Destacados: "No me interesa" estilo Tinder ---------- */
+/* El primero se arrastra en horizontal: el navegador solo se queda con el scroll vertical de la página. Con la fila ya
+   achicada (miniaturas) vuelve a scrollear normal. */
+.featured-card--swipe {
+  touch-action: pan-y;
+}
+[data-featured-collapsed] .featured-card--swipe {
+  touch-action: auto;
+}
+
+.featured-dismiss {
+  opacity: calc(1 - var(--p, 0) * 4);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+.featured-dismiss:active {
+  transform: scale(0.9);
+}
+[data-featured-collapsed] .featured-dismiss {
+  visibility: hidden;
+  pointer-events: none;
+}
+.featured-dismiss:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+/* Con mouse la X aparece al pasar por encima (o con el teclado). */
+@media (hover: hover) and (pointer: fine) {
+  .featured-dismiss {
+    opacity: 0;
+    transition: opacity 150ms ease, transform 120ms ease;
+  }
+  .featured-card:hover .featured-dismiss,
+  .featured-dismiss:focus-visible {
+    opacity: calc(1 - var(--p, 0) * 4);
+  }
+  .featured-dismiss:hover {
+    background: rgba(10, 10, 13, 0.9);
+  }
+}
+
+.featured-stamp {
+  position: absolute;
+  top: 56px;
+  right: 10px;
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 2px solid #ff5a4f;
+  background: rgba(10, 10, 13, 0.55);
+  color: #ff5a4f;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: rotate(12deg);
+  pointer-events: none;
 }
