@@ -1111,7 +1111,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                  onClick={leaveLinkCountry}
                  aria-label={`Dejar de ver eventos de ${linkCountryInfo?.name}`}
                  data-active
-                 className="home-chip gap-[5px] pl-2.5 pr-2 focus-visible:outline-2 focus-visible:outline-accent"
+                 className="home-chip glass gap-[5px] pl-2.5 pr-2 focus-visible:outline-2 focus-visible:outline-accent"
                >
                  <span aria-hidden="true">{linkCountryInfo?.flag}</span>
                  {linkCountryInfo?.name}
@@ -1122,7 +1122,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              {/* Filtro 1: voy! */}
              <div
                data-active={showGoingOnly || undefined}
-               className={cn("home-chip", !showGoingOnly && "glass")}
+               className="home-chip glass"
              >
                <button
                  type="button"
@@ -1163,7 +1163,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              {/* Filtro Afters: solo afters próximos o en curso, agrupados por noche. */}
              <div
                data-active={showAfters || undefined}
-               className={cn("home-chip", !showAfters && "glass")}
+               className="home-chip glass"
              >
                <button
                  type="button"
@@ -1200,7 +1200,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              {(!isMonthView || isDateActive) && (
              <div
                data-active={isDateActive || undefined}
-               className={cn("home-chip", !isDateActive && "glass")}
+               className="home-chip glass"
              >
                <button
                  type="button"
@@ -1253,7 +1253,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              {/* Filtro 3: Ubicación */}
              <div
                data-active={isLocationActive || undefined}
-               className={cn("home-chip", !isLocationActive && "glass")}
+               className="home-chip glass"
              >
                <button
                  type="button"

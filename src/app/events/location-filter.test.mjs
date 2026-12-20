@@ -38,7 +38,7 @@ test("la Vista Mes muestra los eventos del día debajo del mes, sin hoja, y los 
   assert.doesNotMatch(month, /BottomSheet/);
   assert.match(month, /<EventAgendaRow/);
   assert.match(month, /aria-pressed=\{dayKey === selectedDayKey\}/);
-  assert.equal(page.match(/"home-chip", !\w+ && "glass"/g)?.length, 4);
+  assert.equal(page.match(/className="home-chip glass[ "]/g)?.length, 5);
   const css = fs.readFileSync(new URL("../globals.css", import.meta.url), "utf8");
   assert.equal(css.match(/^ {2}\.glass \{/gm)?.length, 1, "una sola definición de .glass");
 });
