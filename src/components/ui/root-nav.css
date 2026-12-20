@@ -37,20 +37,18 @@
   --root-glyph-cutout: #0e0e12; /* detalles internos de los íconos rellenos */
   --root-label-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 6px rgba(0, 0, 0, 0.25);
   --root-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
-  --root-label-size: 10px;
-  --root-label-line: 11px;
+  --root-label-size: 10.5px;
+  --root-label-line: 12px;
 
   /* Forma */
-  /* Mathi (2026-12-18): primero 2/3 del original (68 px → 46 px); quedó muy fina y se subió a 56 px (~5/6 del original).
-     Emil (2026-12-20): "más minimalista, como WhatsApp, ocupa mucho lugar": 50 px, más angosta (20 px a los costados)
-     y más pegada al borde de abajo. */
-  --root-nav-h: 50px;
-  --root-nav-inset: 20px;
+  /* Mathi (2026-12-18): primero 2/3 del original (68 px → 46 px); quedó muy fina y se subió a 56 px (~5/6 del original). */
+  --root-nav-h: 56px;
+  --root-nav-inset: 14px;
   --root-nav-pad: 6px;
   --root-radius-pill: 999px;
   --root-pill-inset-x: 3.75px; /* píldora = slot - 7,5 px (80 px en 390 pt) */
-  --root-pill-inset-y: 4px; /* 42 px de alto */
-  --root-icon-size: 20px;
+  --root-pill-inset-y: 4px; /* 48 px de alto */
+  --root-icon-size: 22px;
 
   /* Movimiento */
   --root-spring: linear(0, 0.063 2.4%, 0.239 5.2%, 0.481 8.5%, 0.71 12%, 0.894 16%, 1.01 20.5%, 1.064 25%, 1.075 29.5%, 1.058 35%, 1.024 42%, 0.998 50%, 0.991 58%, 0.997 70%, 1);
@@ -66,8 +64,8 @@
   position: fixed;
   left: var(--root-nav-inset);
   right: var(--root-nav-inset);
-  /* requiere viewport-fit=cover; 22px en iPhone con Face ID (Emil, 20/12: más abajo, como WhatsApp) */
-  bottom: max(12px, calc(var(--root-safe-bottom) - 12px));
+  /* requiere viewport-fit=cover; 28px en iPhone con Face ID */
+  bottom: max(var(--root-nav-inset), calc(var(--root-safe-bottom) - 6px));
   height: var(--root-nav-h);
   padding: 0 var(--root-nav-pad);
   display: flex;
@@ -94,11 +92,11 @@
   pointer-events: none;
 }
 
-/* Root: como Instagram, al scrollear hacia abajo la barra se achica: 42px de alto, centrada, con slots de 54px y solo
+/* Root: como Instagram, al scrollear hacia abajo la barra se achica: 46px de alto, centrada, con slots de 58px y solo
    los íconos; al subir (o volver arriba) recupera el tamaño del diseño. La píldora acompaña porque mide en %. */
 .root-nav {
   /* --root-nav-tabs lo pone BottomNav: 4 pestañas, 5 con Transfers (ADMIN). */
-  --root-nav-compact-w: calc(var(--root-nav-tabs, 4) * 54px + 2 * var(--root-nav-pad));
+  --root-nav-compact-w: calc(var(--root-nav-tabs, 4) * 58px + 2 * var(--root-nav-pad));
   /* Achicar/agrandar un poco más lento que el resto (pedido de Emil, 2026-12-02): ~1,5× los tiempos anteriores. */
   transition: translate 200ms ease-out, opacity 200ms ease-out,
     left 560ms var(--root-spring), right 560ms var(--root-spring), height 420ms ease-out;
@@ -106,14 +104,14 @@
 .root-nav[data-compact] {
   left: calc(50% - var(--root-nav-compact-w) / 2);
   right: calc(50% - var(--root-nav-compact-w) / 2);
-  height: 42px;
+  height: 46px;
 }
 .root-nav__label {
   max-height: var(--root-label-line);
   transition: opacity 240ms ease, max-height 420ms ease-out;
 }
 .root-nav[data-compact] .root-nav__item {
-  height: 34px;
+  height: 38px;
   gap: 0;
 }
 .root-nav[data-compact] .root-nav__label {
@@ -180,12 +178,12 @@
   z-index: 2;
   flex: 1 1 0;
   min-width: 44px;
-  height: 42px;
+  height: 48px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1px;
+  gap: 2px;
   border: 0;
   padding: 0;
   background: none;
