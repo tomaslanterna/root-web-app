@@ -3,7 +3,7 @@
 import { useMatch } from "@/context/MatchContext";
 import { Avatar } from "@/components/ui/Avatar";
 import { TemporalTag } from "@/components/match/TempCrewCards";
-import { ChevronLeft, Plus, Search } from "lucide-react";
+import { ChevronLeft, Search, SquarePen } from "lucide-react";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -14,6 +14,18 @@ import { ChatListSkeleton } from "@/components/chat/ChatSkeletons";
 import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import { NewChatSheet, type NewChatPerson } from "@/components/chat/NewChatSheet";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import { DayHeader } from "@/components/events/home/ViewSwitch";
+import { cn } from "@/lib/utils";
+
+type InboxFilter = "all" | "unread" | "crews";
+const FILTERS: { id: InboxFilter; label: string }[] = [
+  { id: "all", label: "Todos" },
+  { id: "unread", label: "No leídos" },
+  { id: "crews", label: "Crews" },
+];
+
+// Botones redondos del header, en el mismo vidrio que la cápsula de Buscar y Mensajes de la home.
+const ROUND_GLASS = "glass size-10 shrink-0 rounded-full flex items-center justify-center transition-[filter] hover:brightness-125 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function ChatList({ className, onBack, backButtonRef }: { className?: string; embedded?: boolean; onBack?: () => void; backButtonRef?: React.Ref<HTMLButtonElement> }) {
   const { squads } = useMatch();
@@ -31,6 +43,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
 
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [inboxFilter, setInboxFilter] = useState("");
+  const [filter, setFilter] = useState<InboxFilter>("all");
 
   // Una crew se lista aparte solo si su chat todavía no está en la lista de conversaciones. Mientras esa lista
   // carga está vacía: sin esta guarda aparecían todas las crews un instante y desaparecían al llegar los chats.
@@ -73,54 +86,67 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
           : otherUser?.name || "Usuario";
       return { chat, otherUser, title };
     })
+    .filter(({ chat }) =>
+      filter === "all" || (filter === "unread" ? (chat.unread_count ?? 0) > 0 : chat.type === "CREWS"))
     .filter(({ title, otherUser }) =>
       !query ||
       title.toLowerCase().includes(query) ||
       (otherUser?.username ?? "").toLowerCase().includes(query),
     );
+  const unreadCount = chats.filter((chat) => chat.type !== "TRANSFER" && (chat.unread_count ?? 0) > 0).length;
+  // Las crews sin chat todavía no tienen mensajes: no van en "No leídos".
   const visibleSquads = userSquads.filter(
-    (sq) => !query || sq.name.toLowerCase().includes(query) || (sq.eventTitle ?? "").toLowerCase().includes(query),
+    (sq) => filter !== "unread" && (!query || sq.name.toLowerCase().includes(query) || (sq.eventTitle ?? "").toLowerCase().includes(query)),
   );
 
-  const rowClass = "flex items-center gap-3 px-4 py-3 hover:bg-surface transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+  const rowClass = "mx-2 flex items-center gap-3 px-2 py-2.5 rounded-2xl hover:bg-white/[0.04] active:bg-white/[0.07] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
 
   return (
     <div className={`flex flex-col h-full bg-bg text-ink ${className || ""}`}>
       <header className="sticky top-0 z-30 bg-bg border-b border-line px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3">
         {onBack && (
-          <button
-            ref={backButtonRef}
-            type="button"
-            onClick={onBack}
-            aria-label="Volver"
-            className="size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <ChevronLeft className="size-[22px]" aria-hidden="true" />
+          <button ref={backButtonRef} type="button" onClick={onBack} aria-label="Volver" className={cn(ROUND_GLASS, "text-ink")}>
+            <ChevronLeft className="size-[22px] -ml-px" aria-hidden="true" />
           </button>
         )}
-        <h1 className="font-display text-[26px] m-0 flex-1">Mensajes</h1>
-        <button
-          type="button"
-          onClick={() => setIsSearchModalOpen(true)}
-          aria-label="Nuevo chat"
-          className="size-11 shrink-0 rounded-control bg-accent text-on-accent flex items-center justify-center hover:bg-accent-hover transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          <Plus className="size-5" strokeWidth={2.4} aria-hidden="true" />
+        <h1 className="font-display text-[26px] m-0 flex-1 min-w-0 truncate">Mensajes</h1>
+        <button type="button" onClick={() => setIsSearchModalOpen(true)} aria-label="Nuevo chat" className={cn(ROUND_GLASS, "text-accent")}>
+          <SquarePen className="size-[19px]" aria-hidden="true" />
         </button>
       </header>
 
       {/* Tirar hacia abajo recarga las conversaciones; el logo sale debajo de este header. */}
       <PullToRefresh onRefresh={refresh} mouse={false}>
-      <div className="mx-4 mt-4 h-9 md:h-10 shrink-0 px-3 flex items-center gap-2 rounded-xl bg-surface border border-line focus-within:border-accent text-ink-3 transition-colors">
-        <Search className="size-4 shrink-0" aria-hidden="true" />
+      <div className="glass mx-4 mt-4 h-10 shrink-0 px-3.5 flex items-center gap-2 rounded-full text-ink-3 focus-within:text-ink-2">
+        <Search className="size-[17px] shrink-0" aria-hidden="true" />
         <input
           type="search"
           aria-label="Buscar conversaciones"
           placeholder="Buscar por nombre o @usuario"
           value={inboxFilter}
           onChange={(e) => setInboxFilter(e.target.value)}
-          className="flex-1 min-w-0 bg-transparent border-0 outline-none text-ink text-xs md:text-sm placeholder:text-ink-3"
+          className="flex-1 min-w-0 bg-transparent border-0 outline-none text-ink text-[15px] placeholder:text-ink-3"
         />
+      </div>
+
+      {/* Filtros con los mismos chips de vidrio de la home: el activo va en lima. */}
+      <div role="group" aria-label="Mostrar" className="mx-4 mt-3 flex items-center gap-2 shrink-0">
+        {FILTERS.map(({ id, label }) => {
+          const active = filter === id;
+          return (
+            <div key={id} data-active={active || undefined} className={cn("home-chip", !active && "glass")}>
+              <button
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(id)}
+                className="inline-flex items-center gap-1.5 px-3 focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {label}
+                {id === "unread" && unreadCount > 0 && <span className={cn("num-mono text-[11px]", active ? "text-on-accent/70" : "text-accent")}>{unreadCount}</span>}
+              </button>
+            </div>
+          );
+        })}
       </div>
 
       {error && (
@@ -131,7 +157,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
 
       {visibleSquads.length > 0 && (
         <section aria-labelledby="inbox-squads" className="mt-6">
-          <h2 id="inbox-squads" className="label-mono text-ink-2 mx-4 mb-1.5">Crews de eventos</h2>
+          <div className="mx-4 mb-2"><DayHeader id="inbox-squads" label="Crews de eventos" detail="" /></div>
           {visibleSquads.map((sq) => (
             <Link key={sq.id} href={`/chat/squad/${sq.id}`} className={rowClass}>
               <CrewMonogram
@@ -145,18 +171,25 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
               </span>
             </Link>
           ))}
-          <div className="h-px mx-4 mt-3 bg-line" />
         </section>
       )}
 
+      {/* En "Crews", si solo hay crews sin chat todavía, la lista de arriba alcanza. */}
+      {!(filter === "crews" && !isLoading && visibleChats.length === 0 && visibleSquads.length > 0) && (
       <section aria-labelledby="inbox-direct" className="mt-6">
-        <h2 id="inbox-direct" className="label-mono text-ink-2 mx-4 mb-1.5">Conversaciones</h2>
+        <div className="mx-4 mb-2"><DayHeader id="inbox-direct" label={filter === "crews" ? "Chats de crews" : filter === "unread" ? "Sin leer" : "Conversaciones"} detail="" /></div>
         {isLoading ? (
           <ChatListSkeleton />
         ) : visibleChats.length === 0 ? (
           // Si la carga falló ya se ve el aviso con Reintentar: decir "no tenés conversaciones" sería falso.
           error ? null : <p className="mx-4 py-6 text-center text-[15px] text-ink-2">
-            {query ? "No hay conversaciones con ese nombre." : "Todavía no tenés conversaciones."}
+            {query
+              ? "No hay conversaciones con ese nombre."
+              : filter === "unread"
+                ? "Estás al día: no tenés mensajes sin leer."
+                : filter === "crews"
+                  ? "Todavía no estás en ninguna crew."
+                  : "Todavía no tenés conversaciones."}
           </p>
         ) : (
           visibleChats.map(({ chat, otherUser, title }) => {
@@ -166,7 +199,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
                 {chat.crew_type === "temporary" ? (
                   <span
                     aria-hidden="true"
-                    className="size-[52px] rounded-xl shrink-0 bg-surface-2 bg-cover bg-center border border-line"
+                    className="size-[52px] rounded-2xl shrink-0 bg-surface-2 bg-cover bg-center ring-1 ring-white/10"
                     style={chat.event_image?.trim() ? { backgroundImage: `url(${chat.event_image.trim()})` } : undefined}
                   />
                 ) : (
@@ -174,7 +207,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
                     src={otherUser?.avatarUrl}
                     fallback={otherUser?.name || "U"}
                     username={chat.type !== "CREWS" ? otherUser?.username : undefined}
-                    className="size-[52px] rounded-full shrink-0"
+                    className="size-[52px] rounded-full shrink-0 ring-1 ring-white/10"
                   />
                 )}
                 <span className="flex-1 min-w-0 flex flex-col gap-[3px]">
@@ -210,6 +243,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
           })
         )}
       </section>
+      )}
       </PullToRefresh>
 
       <NewChatSheet
