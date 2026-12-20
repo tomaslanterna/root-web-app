@@ -1,6 +1,6 @@
  "use client";
 
- import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+ import { type CSSProperties, FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
  import { useRouter } from "next/navigation";
  import {
    ArrowRight,
@@ -115,10 +115,11 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      : null;
 
  /**
-  * Scroll del listado al abrir el detalle de un evento. El detalle vuelve con router.push, así que ni el navegador ni
-  * Next lo restauran: se aplica una sola vez cuando el listado se vuelve a montar con el snapshot.
+  * Scroll del listado al abrir el detalle de un evento. Al volver, la pantalla suele seguir viva (cacheComponents la
+  * guarda con <Activity>, con sus filtros y su lista) y el scroll se repone al mostrarse de nuevo. Si Next la descartó
+  * y se vuelve a montar, solo se repone con el listado sin filtros (`unfiltered`), que es lo que guarda el snapshot.
   */
- let pendingScrollY: number | null = null;
+ let pendingScroll: { y: number; unfiltered: boolean } | null = null;
 
  interface LoadVariables {
    filters: EventFilters;
@@ -419,16 +420,25 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      },
    );
 
+   // Lo que hay en pantalla, para refrescarlo igual al volver a mostrarse (va antes del efecto que lo usa).
+   const listRef = useRef({ filters: emptyFilters, query: "", count: 0 });
+   useLayoutEffect(() => {
+     listRef.current = { filters: appliedFilters, query: debouncedQuery, count: events.length };
+   });
+
    useEffect(() => {
      // La primera vez que se abre la app espera a saber el país.
      if (!country) return;
      // Con filtros en la URL el primer pedido lo hace EventsLinkSync.
      if (parseEventsLink(window.location.search, new Date())) return;
-     // Con snapshot se refresca la misma cantidad que ya se tenía: si no, la lista se acortaría y perdería el scroll.
-     const cached = snapshotFor(user?.id, country)?.events.length ?? 0;
+     // También corre al volver a mostrarse la pantalla guardada (<Activity>, por ejemplo al volver de un evento):
+     // ahí se refresca con los filtros y la búsqueda que siguen puestos, no con el listado sin filtros.
+     const { filters, query, count } = listRef.current;
+     // Se refresca la misma cantidad que ya se tenía: si no, la lista se acortaría y perdería el scroll.
+     const cached = count || (snapshotFor(user?.id, country)?.events.length ?? 0);
      const limit = cached > pageSize ? Math.min(cached, 100) : undefined;
-     void fetchEvents({ filters: emptyFilters, offset: 0, append: false, limit }).catch(() => undefined);
-     // Solo al montar.
+     void fetchEvents({ filters, offset: 0, append: false, query: query || undefined, limit }).catch(() => undefined);
+     // Solo al montar y al volver a mostrarse.
      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [fetchEvents, country]);
 
@@ -439,29 +449,40 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    }, [events, hasMore, hasLoaded, appliedFilters, debouncedQuery, user?.id, country]);
 
    // Al volver del detalle: espera a que la lista tenga altura suficiente (Next sube al tope después de navegar).
-   useEffect(() => {
-     const target = pendingScrollY;
-     if (target === null) return;
-     if (!snapshotFor(user?.id, country)) {
-       pendingScrollY = null;
+   // Corre al montar y cada vez que la pantalla guardada vuelve a mostrarse (<Activity> repite los efectos).
+   const shownBefore = useRef(false);
+   useLayoutEffect(() => {
+     const revealed = shownBefore.current;
+     shownBefore.current = true;
+     const pending = pendingScroll;
+     if (!pending) return;
+     if (!revealed && !(pending.unfiltered && snapshotFor(user?.id, country))) {
+       pendingScroll = null;
        return;
      }
-     // pendingScrollY se borra recién al aplicarlo: en desarrollo (Strict Mode) el efecto corre dos veces y la
-     // limpieza de la primera cancela este frame.
+     const target = pending.y;
+     // La pantalla viva ya tiene su altura: se repone antes de pintar, sin ver el tope un cuadro.
+     if (revealed && document.documentElement.scrollHeight - window.innerHeight >= target) {
+       pendingScroll = null;
+       window.scrollTo({ top: target, behavior: "instant" });
+     }
+     // pendingScroll se borra recién al aplicarlo: en desarrollo (Strict Mode) el efecto corre dos veces y la
+     // limpieza de la primera cancela este frame. Igual se vuelve a aplicar unos cuadros después, por si Next o
+     // el navegador suben al tope al terminar de navegar.
      let frame = 0;
      let tries = 0;
      const restore = () => {
        const reachable = document.documentElement.scrollHeight - window.innerHeight >= target;
        if (reachable || tries++ > 60) {
-         pendingScrollY = null;
-         window.scrollTo({ top: target, behavior: "instant" });
+         pendingScroll = null;
+         if (Math.abs(window.scrollY - target) > 1) window.scrollTo({ top: target, behavior: "instant" });
          return;
        }
        frame = requestAnimationFrame(restore);
      };
      frame = requestAnimationFrame(() => (frame = requestAnimationFrame(restore)));
      return () => cancelAnimationFrame(frame);
-     // Solo al montar.
+     // Al montar y al volver a mostrarse.
      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
@@ -831,9 +852,8 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      <div
        className="feed-swipe events-swipe hide-scrollbar flex min-h-screen flex-col bg-bg text-ink"
        onClickCapture={(event) => {
-         // Solo el listado sin filtros se restaura (es lo que guarda el snapshot).
          const link = (event.target as Element).closest?.('a[href^="/events/"]');
-         if (link && !hasActiveChips && viewMode !== "calendar") pendingScrollY = window.scrollY;
+         if (link) pendingScroll = { y: window.scrollY, unfiltered: !hasActiveChips && viewMode !== "calendar" };
        }}
      >
        <EventsLinkSync country={country} current={linkedFilters} onApply={applyLink} />
