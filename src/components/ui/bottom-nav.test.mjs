@@ -28,6 +28,13 @@ test("Transfers shows only for who can use transfers, before Perfil, in the bar 
   assert.match(css, /grid-template-columns: repeat\(var\(--root-nav-tabs, 3\), 136px\);/);
 });
 
+test("tab roots leave the side swipe to TabSwipe (no SwipeBack, or it would go back instead of changing tab)", () => {
+  for (const page of ["events", "communities", "match", "transfers"]) {
+    const src = fs.readFileSync(new URL(`../../app/${page}/page.tsx`, import.meta.url), "utf8");
+    assert.doesNotMatch(src, /<SwipeBack\b/, `/${page} no tiene que tener SwipeBack`);
+  }
+});
+
 test("the mobile bubble is drawn by useTabBubble from the spring model, only with transform and opacity", () => {
   const bubble = fs.readFileSync(new URL("../../hooks/useTabBubble.ts", import.meta.url), "utf8");
   assert.match(nav, /useTabBubble\(navRef, pendingIndex \?\? activeMobileIndex, tabCount,/);
