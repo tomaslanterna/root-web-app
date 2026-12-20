@@ -134,7 +134,7 @@ export function ChatList({ className, onBack, backButtonRef }: { className?: str
         {FILTERS.map(({ id, label }) => {
           const active = filter === id;
           return (
-            <div key={id} data-active={active || undefined} className={cn("home-chip", !active && "glass")}>
+            <div key={id} data-active={active || undefined} className="home-chip glass">
               <button
                 type="button"
                 aria-pressed={active}
