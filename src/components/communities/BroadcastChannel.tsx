@@ -101,7 +101,7 @@ export function BroadcastChannel({
 
   const getPlaceholder = () => {
     if (isRRPP) {
-      return "Enviá un comunicado a la comunidad…";
+      return "Enviá un comunicado…";
     }
     return "Escribí un mensaje…";
   };
@@ -114,44 +114,37 @@ export function BroadcastChannel({
           data-testid="community-chat"
           className="flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden"
         >
-          {/* Header */}
-          <div className="shrink-0 flex flex-col gap-2.5 border-b border-line py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/12 text-accent">
-                <Radio className="size-[18px]" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="m-0 text-[15px] font-semibold text-ink truncate">Canal de difusión</h2>
-                  {chatMode === "broadcast_only" ? (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-2">
-                      <Volume2 className="size-3" aria-hidden="true" /> Solo difusión
-                    </span>
-                  ) : (
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                      <span className="size-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-                      Chat abierto
-                    </span>
-                  )}
-                </div>
-                <p className="m-0 mt-0.5 text-[13px] text-ink-3 truncate">
-                  {chatMode === "broadcast_only"
-                    ? "Solo el RRPP publica acá"
-                    : "Todos los miembros pueden escribir"}
-                </p>
-              </div>
+          {/* Estado del canal en una sola fila, en una tarjeta de vidrio: quién escribe y, para el RRPP, el interruptor
+              para abrir el chat a los miembros. */}
+          <div className="glass shrink-0 flex items-center gap-3 rounded-2xl py-2.5 pl-2.5 pr-3 !scale-100">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+              <Radio className="size-[17px]" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1 leading-tight">
+              <h2 className="m-0 truncate text-[14px] font-semibold text-ink">Canal de difusión</h2>
+              <p className="m-0 mt-0.5 flex items-center gap-1.5 truncate text-[12px] text-ink-3">
+                {chatMode === "broadcast_only" ? (
+                  <>
+                    <Volume2 className="size-3 shrink-0" aria-hidden="true" />
+                    {isRRPP ? "Solo vos y el equipo publican" : "Solo el RRPP publica acá"}
+                  </>
+                ) : (
+                  <>
+                    <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+                    Todos los miembros pueden escribir
+                  </>
+                )}
+              </p>
             </div>
 
-            {/* RRPP Controls: Mode Switch Toggle */}
             {isRRPP && (
-              <div className="flex items-center justify-between sm:justify-end gap-2.5 rounded-xl border-0 bg-white/[0.04] px-2.5 py-1 sm:px-3 sm:py-1.5 shrink-0">
-                <span className="text-xs font-medium text-ink-2">
-                  {chatMode === "broadcast_only" ? "Abrir chat a miembros" : "Chat abierto a miembros"}
-                </span>
+              <label className="flex shrink-0 items-center gap-2">
+                <span className="text-[12px] font-medium text-ink-2">Chat</span>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={chatMode === "open_chat"}
+                  aria-label="Abrir chat a miembros"
                   disabled={isUpdatingMode}
                   onClick={() =>
                     void toggleChatMode(
@@ -159,20 +152,19 @@ export function BroadcastChannel({
                     )
                   }
                   className={cn(
-                    "relative inline-flex h-5 w-9 sm:h-6 sm:w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none",
-                    chatMode === "open_chat" ? "bg-[#D4FF00]" : "bg-neutral-700",
+                    "relative inline-flex h-[26px] w-[44px] shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                    chatMode === "open_chat" ? "bg-accent" : "bg-white/15",
                     isUpdatingMode && "opacity-60",
                   )}
                 >
-                  <span className="sr-only">Cambiar modo de canal</span>
                   <span
                     className={cn(
-                      "pointer-events-none inline-block h-4 w-4 sm:h-5 sm:w-5 transform rounded-full bg-black shadow-lg ring-0 transition duration-200 ease-in-out",
-                      chatMode === "open_chat" ? "translate-x-4 sm:translate-x-5" : "translate-x-0",
+                      "pointer-events-none inline-block size-[22px] transform rounded-full bg-white shadow-md transition duration-200 ease-in-out",
+                      chatMode === "open_chat" ? "translate-x-[18px]" : "translate-x-0",
                     )}
                   />
                 </button>
-              </div>
+              </label>
             )}
           </div>
 
@@ -375,9 +367,10 @@ export function BroadcastChannel({
       {/* Caja para escribir: al pie de la tab, siempre visible */}
       <footer
         data-testid="community-chat-footer"
-        className="relative z-10 w-full shrink-0 border-t border-line bg-bg"
+        className="relative z-10 w-full shrink-0 bg-bg"
       >
-        <div className="mx-auto w-full min-w-0 max-w-4xl px-3 pt-3 pb-[calc(0.75rem+var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:px-6 lg:max-w-none lg:px-4">
+        {/* Barra de escribir como la del chat (WhatsApp): sin línea arriba, píldora rellena. */}
+        <div className="mx-auto w-full min-w-0 max-w-4xl px-2 pt-2 pb-[calc(0.5rem+var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] sm:px-6 md:pt-3 md:pb-[calc(0.75rem+var(--root-safe-bottom,env(safe-area-inset-bottom,0px)))] lg:max-w-none lg:px-0">
           {error && (
             <p className="mb-2 text-xs font-bold text-red-400" role="alert">
               {error}
@@ -395,6 +388,7 @@ export function BroadcastChannel({
             sending={isSending}
             disabled={isInputDisabled}
             maxLength={1000}
+            variant="chat"
           />
         </div>
       </footer>
