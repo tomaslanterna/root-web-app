@@ -117,6 +117,15 @@ export function greenness(phase: LocatePhase, angle: number | null): number {
   return 1 - t * t * (3 - 2 * t);
 }
 
+/**
+ * Lado y color de la flecha tal como se dibuja. El dibujo lo calcula en cada cuadro con el mismo ángulo que pinta (el
+ * del giroscopio, que React recibe con atraso), así "a tu izquierda", el lima y la vibración cambian junto con la
+ * flecha (Mathi, 20/12: la flecha ya apuntaba a la izquierda y seguía "a tu derecha", con el fondo en lima).
+ */
+export function shownArrow(angle: number, previous: LocateSide | null): { side: LocateSide; green: number } {
+  return { side: sideFor(angle, previous), green: greenness("direction", angle) };
+}
+
 /** -180 a 180. */
 export function normalizeSigned(deg: number): number {
   const d = ((deg % 360) + 360) % 360;

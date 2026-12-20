@@ -57,6 +57,8 @@ const ROUND_BUTTON =
 export function LocateView({ finder, member, crewId, name, onClose }: LocateViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [debugTaps, setDebugTaps] = useState(0);
+  /** El lado de la flecha tal como se dibuja (lo avisa `LocateParticles` en el cuadro en que cambia). */
+  const [shownSide, setShownSide] = useState<LocateSide | null>(null);
   useNativeBackHandler(true, onClose);
 
   const reading = finder.readingFor(member);
@@ -93,7 +95,10 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
     nowMs: finder.now,
     previous: mem.phase,
   });
-  const side = state.phase === "direction" && state.angle !== null ? sideFor(state.angle, mem.side) : null;
+  // El texto, la vibración y el lima siguen a la flecha dibujada (la del giroscopio, al instante); hasta que el dibujo
+  // avisa, el ángulo de React.
+  const followArrow = state.phase === "direction" && state.angle !== null;
+  const side = state.phase === "direction" && state.angle !== null ? (shownSide ?? sideFor(state.angle, mem.side)) : null;
   const fresh = locateCopy({
     phase: state.phase,
     name,
@@ -149,9 +154,10 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
   const g = greenness(state.phase, state.angle);
   const sent = finder.pingedRecently(member.userId);
 
+  // `--locate-g` lo escribe solo el dibujo, en cada cuadro: si React también lo pusiera, al re-renderizar pisaría el
+  // color que sigue a la flecha.
   const stageStyle = {
-    "--locate-g": g,
-    color: "color-mix(in srgb, var(--color-on-accent) calc(var(--locate-g) * 100%), var(--color-ink))",
+    color: "color-mix(in srgb, var(--color-on-accent) calc(var(--locate-g, 0) * 100%), var(--color-ink))",
   } as CSSProperties;
 
   return (
@@ -163,7 +169,7 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
       className="fixed inset-0 z-[65] flex flex-col overflow-hidden bg-black"
       style={stageStyle}
     >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-accent" style={{ opacity: "var(--locate-g)" }} />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-accent" style={{ opacity: "var(--locate-g, 0)" }} />
 
       <header className="relative flex items-start justify-between gap-3 px-6 pt-[calc(1rem+var(--root-safe-top))]">
         {/* 5 toques sobre el nombre abren el diagnóstico UWB (para las pruebas). */}
@@ -191,6 +197,8 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
           mood={mood}
           muted={state.phase === "gpsOnly"}
           greenness={g}
+          followArrow={followArrow}
+          onSide={setShownSide}
           stageRef={stageRef}
           className="aspect-square w-[min(84vw,44dvh,380px)]"
         />

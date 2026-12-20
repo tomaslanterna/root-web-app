@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import { shownArrow, type LocateSide } from "@/lib/finderGuidance";
 import { prefersReducedMotion } from "@/lib/haptics";
 import {
   approach,
@@ -32,6 +33,12 @@ interface LocateParticlesProps {
   muted: boolean;
   /** 0 a 1, cuánto del color de "adelante". Se escribe suavizado en `--locate-g` de `stageRef`. */
   greenness: number;
+  /**
+   * Con la flecha UWB: el color y el lado salen del ángulo que se dibuja en cada cuadro (no de `greenness`), y cada
+   * cambio de lado se avisa con `onSide` (null al dejar de seguirlo). Así el texto y el lima no se quedan atrás.
+   */
+  followArrow?: boolean;
+  onSide?: (side: LocateSide | null) => void;
   stageRef: RefObject<HTMLElement | null>;
   className?: string;
 }
@@ -140,6 +147,7 @@ export function LocateParticles(props: LocateParticlesProps) {
       angle: first.angle ?? 0,
       look: moodLook(first.mood),
       rot: initialRotation(first.heading),
+      side: null as LocateSide | null,
     };
     let last = performance.now();
     const t0 = last;
@@ -166,9 +174,18 @@ export function LocateParticles(props: LocateParticlesProps) {
       const reduce = prefersReducedMotion();
 
       anim.m = reduce ? p.shape : approach(anim.m, p.shape, dt, 190);
-      anim.g = reduce ? p.greenness : approach(anim.g, p.greenness, dt, 120);
       const live = p.angle !== null && p.liveAngle ? p.liveAngle() : null;
       const targetAngle = live ?? p.angle;
+      // Lado y color con el mismo ángulo que se dibuja: antes salían del ángulo de React (atrasado) y la flecha podía
+      // apuntar a la izquierda con "a tu derecha" y el fondo en lima (Mathi, 20/12).
+      const shown = p.followArrow && targetAngle !== null ? shownArrow(targetAngle, anim.side) : null;
+      const side = shown?.side ?? null;
+      if (side !== anim.side) {
+        anim.side = side;
+        p.onSide?.(side);
+      }
+      const green = shown ? shown.green : p.greenness;
+      anim.g = reduce ? green : approach(anim.g, green, dt, 120);
       if (targetAngle !== null) {
         const delta = ((((targetAngle - anim.angle) % 360) + 540) % 360) - 180;
         // La del giroscopio ya viene filtrada: casi sin retraso, para que gire junto con el teléfono.

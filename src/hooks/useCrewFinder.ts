@@ -273,10 +273,15 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   /** iPhone 14 y posteriores: la dirección hacia otro iPhone necesita la cámara. null hasta consultarlo. */
   const [cameraPermission, setCameraPermission] = useState<CameraPermission | null>(null);
   const [uwb, setUwb] = useState<Record<string, UwbReading>>({});
-  /** Flechas del nativo (giroscopio): el ref tiene la última (para el dibujo), el estado una cada ARROW_STATE_MS. */
+  /**
+   * Flechas del nativo (giroscopio): el ref tiene la última (para el dibujo), el estado una cada ARROW_STATE_MS, y
+   * siempre la última de una tanda (antes, la que caía dentro de los 150 ms se perdía y React se quedaba con una
+   * anterior hasta la próxima).
+   */
   const arrowsRef = useRef<Map<string, UwbArrow>>(new Map());
   const [arrows, setArrows] = useState<Record<string, UwbArrow>>({});
   const arrowStateAtRef = useRef(0);
+  const arrowStateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [nativeStates, setNativeStates] = useState<Record<string, string>>({});
   const [convergences, setConvergences] = useState<Record<string, string[] | null>>({});
   const [uwbDenied, setUwbDenied] = useState(false);
@@ -642,10 +647,15 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (!Number.isFinite(e.angle)) return;
         const at = Date.now();
         arrowsRef.current.set(e.peerId, { angle: e.angle, at });
-        if (at - arrowStateAtRef.current >= ARROW_STATE_MS) {
-          arrowStateAtRef.current = at;
+        if (arrowStateTimerRef.current) return;
+        const flush = () => {
+          arrowStateTimerRef.current = null;
+          arrowStateAtRef.current = Date.now();
           setArrows(Object.fromEntries(arrowsRef.current));
-        }
+        };
+        const wait = ARROW_STATE_MS - (at - arrowStateAtRef.current);
+        if (wait <= 0) flush();
+        else arrowStateTimerRef.current = setTimeout(flush, wait);
       }),
       RootFinder.addListener("finderConvergence", (e) => {
         setConvergences((prev) => ({ ...prev, [e.peerId]: e.converged ? null : e.reasons }));
@@ -682,6 +692,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     return () => {
       for (const handle of handles) void handle.then((h) => h.remove());
       arrowMap.clear();
+      if (arrowStateTimerRef.current) clearTimeout(arrowStateTimerRef.current);
+      arrowStateTimerRef.current = null;
       directTokens.clear();
       nearbySeenMap.clear();
       // También apaga el Bluetooth directo.
