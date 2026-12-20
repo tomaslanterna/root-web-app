@@ -10,10 +10,10 @@ import { Poster, eventMeta } from "./EventHomeCards";
 
 /**
  * Destacados que se achican con el scroll. Todo cuelga de `--p` (0 arriba, 1 colapsado), que pone la página en el
- * bloque fijo según cuánto se scrolleó: las tarjetas pasan de 212×264 a miniaturas de 52×52, la fecha y el texto se
+ * bloque fijo según cuánto se scrolleó: las tarjetas pasan de 224×282 a miniaturas de 52×52, la fecha y el texto se
  * desvanecen y al final de la fila aparece el "+" de organizadores.
  */
-export const FEATURED_CARD = { width: 212, height: 264, thumb: 52 } as const;
+export const FEATURED_CARD = { width: 224, height: 282, thumb: 52 } as const;
 
 const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const MONTHS = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
@@ -37,7 +37,7 @@ function FeaturedCard({ event, priority }: { event: Event; priority: boolean }) 
         borderRadius: lerp(18, 13),
       }}
     >
-      <Poster event={event} priority={priority} sizes="212px" className="absolute inset-0" />
+      <Poster event={event} priority={priority} sizes="224px" className="absolute inset-0" />
       <span aria-hidden="true" className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.1)] pointer-events-none" />
       {valid && (
         <span
@@ -83,7 +83,7 @@ export function FeaturedRail({ events, isLoading, titleRef }: FeaturedRailProps)
   return (
     <section aria-labelledby="events-featured">
       <div ref={titleRef} className="overflow-hidden">
-        <h2 id="events-featured" className="m-0 pt-4 pb-3.5 font-display text-[22px] leading-none tracking-[0.02em] text-[#F5F5F7]">
+        <h2 id="events-featured" className="m-0 pt-4 pb-1 font-display text-[22px] leading-none tracking-[0.02em] text-[#F5F5F7]">
           Destacados
         </h2>
       </div>

@@ -98,7 +98,7 @@ const HEADER_ACTION =
 
 const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3";
 
- /** Lo que achican las tarjetas destacadas al pasar a miniatura (264 → 52 de alto). */
+ /** Lo que achican las tarjetas destacadas al pasar a miniatura (282 → 52 de alto). */
  const FEATURED_SHRINK = FEATURED_CARD.height - FEATURED_CARD.thumb;
 
  /**
@@ -231,7 +231,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    const { featuredEvents, isLoading: isLoadingFeatured, refresh: refreshFeatured } = useFeaturedEvents();
 
    // Bloque fijo bajo el header que se achica con el scroll, atado al scroll (no por tiempo). Con un solo avance `p`
-   // (0 arriba, 1 colapsado) se pliegan a la vez el título "Destacados", las tarjetas (212×264 → 52×52) y la tarjeta de
+   // (0 arriba, 1 colapsado) se pliegan a la vez el título "Destacados", las tarjetas (224×282 → 52×52) y la tarjeta de
    // organizadores. Cada parte pierde alto en línea recta con `p`, así que el bloque pierde exactamente lo que se
    // scrolleó: el espaciador lo devuelve y la lista no salta.
    const showFeaturedRail = (featuredEvents.length > 0 || isLoadingFeatured) && !showAfters && !isMonthView;
