@@ -142,6 +142,16 @@ export function addHiddenEvent(list: readonly string[], id: string): string[] {
   return [...list.filter((item) => item !== id), id].slice(-HIDDEN_EVENTS_MAX);
 }
 
+/**
+ * Suma a lo guardado en el teléfono lo que el backend tiene marcado para la cuenta (otros dispositivos). Los del
+ * backend van al final, así los más viejos del teléfono son los primeros en caerse pasado el tope.
+ */
+export function mergeHiddenEvents(local: readonly string[], server: readonly string[]): string[] {
+  const known = new Set(local);
+  const added = server.filter((id) => typeof id === "string" && id && !known.has(id));
+  return added.length === 0 ? [...local] : [...local, ...added].slice(-HIDDEN_EVENTS_MAX);
+}
+
 /** Saca un id ("Deshacer" después de "No me interesa"). */
 export function removeHiddenEvent(list: readonly string[], id: string): string[] {
   return list.filter((item) => item !== id);

@@ -39,6 +39,8 @@ export function knownEventId(idOrSlug: string): string | null {
   return idsBySlug.get(idOrSlug.toLowerCase()) ?? null;
 }
 
+export type EventDismissSource = "featured" | "menu";
+
 export const eventsApi = {
   /** El id del evento para lo que viene en la URL. Con un slug desconocido pide el detalle. */
   resolveEventId: async (idOrSlug: string): Promise<string> => {
@@ -75,6 +77,25 @@ export const eventsApi = {
   getFeaturedEvents: async (country?: EventCountry): Promise<{ data: Event[] }> => {
     const { data } = await api.get<{ data: Event[] }>("/v1/events/featured", { params: { country } });
     return data;
+  },
+
+  /**
+   * "No me interesa" (`POST /v1/events/{id}/dismiss`): el backend lo guarda para todos los dispositivos de la cuenta y
+   * lo usa para ordenar los destacados. `source`: deslizar/X de un destacado o el menú de mantener apretado.
+   */
+  dismissEvent: async ({ eventId, source }: { eventId: string; source: EventDismissSource }): Promise<void> => {
+    await api.post(`/v1/events/${encodeURIComponent(eventId)}/dismiss`, { source });
+  },
+
+  /** "Deshacer" un "No me interesa". */
+  undoDismissEvent: async (eventId: string): Promise<void> => {
+    await api.delete(`/v1/events/${encodeURIComponent(eventId)}/dismiss`);
+  },
+
+  /** Ids de los eventos que la cuenta marcó "No me interesa" y todavía no terminaron. */
+  getDismissedEvents: async (): Promise<string[]> => {
+    const { data } = await api.get<{ eventIds?: string[] }>("/v1/events/dismissed");
+    return Array.isArray(data?.eventIds) ? data.eventIds.filter((id): id is string => typeof id === "string") : [];
   },
 
   /** Zonas del filtro de ubicación: las que tienen eventos próximos en ese país. */

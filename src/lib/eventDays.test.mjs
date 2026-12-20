@@ -4,6 +4,7 @@ import {
   addHiddenEvent,
   featuredSwipeDismisses,
   featuredSwipeProgress,
+  mergeHiddenEvents,
   removeHiddenEvent,
   dayHeading,
   eventTime,
@@ -96,4 +97,10 @@ test("deslizar un destacado: descarta a la izquierda pasado un tercio o con un t
 test("deshacer un No me interesa", () => {
   assert.deepEqual(removeHiddenEvent(["a", "b", "c"], "b"), ["a", "c"]);
   assert.deepEqual(removeHiddenEvent(["a"], "z"), ["a"]);
+});
+
+test("suma los No me interesa de otros dispositivos sin repetir", () => {
+  assert.deepEqual(mergeHiddenEvents(["a", "b"], ["b", "c"]), ["a", "b", "c"]);
+  assert.deepEqual(mergeHiddenEvents(["a"], []), ["a"]);
+  assert.deepEqual(mergeHiddenEvents([], ["x"]), ["x"]);
 });
