@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 // Tonos apagados y parejos en luminosidad: identifican sin competir con el lima.
 const tones = ["#2E3B2A", "#3A2F2A", "#2A3340", "#3D2E36", "#24201C", "#1E2B33", "#33301F"];
 
-function toneFor(seed: string) {
+export function toneFor(seed: string) {
   let hash = 0;
   for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) | 0;
   return tones[Math.abs(hash) % tones.length];
