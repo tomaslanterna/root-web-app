@@ -80,16 +80,10 @@ export default function EventsLayout({
     setMotion({ ...CLOSED, distance: Math.abs(distance), visible: true, dragging: true });
   };
 
-  if (!isEvents && !isInbox) {
-    return (
-      <>
-        {children}
-        {inbox}
-      </>
-    );
-  }
-
-  const interactive = isInbox || motion.opening;
+  // El árbol sobre {children} es siempre el mismo, también en el detalle de un evento: si cambiara, React
+  // remontaría la pantalla de eventos guardada (cacheComponents) y al volver arrancaría de cero, sin los filtros.
+  const onFeed = isEvents || isInbox;
+  const interactive = onFeed && (isInbox || motion.opening);
 
   return (
     <EventsInboxContext value={{ open, move, cancel }}>
@@ -98,19 +92,21 @@ export default function EventsLayout({
         inert={interactive}
         aria-hidden={interactive || undefined}
         style={{
-          transform: motion.returning
+          transform: !onFeed
+            ? undefined
+            : motion.returning
             ? "translateX(0)"
             : interactive
               ? `translateX(calc(-100% + ${motion.distance}px))`
               : motion.visible
                 ? `translateX(${-motion.distance}px)`
                 : undefined,
-          transition: motion.dragging ? "none" : "transform 220ms ease-out",
+          transition: !onFeed || motion.dragging ? "none" : "transform 220ms ease-out",
         }}
       >
         {children}
       </div>
-      {user && (isInbox || motion.visible) && (
+      {user && onFeed && (isInbox || motion.visible) && (
         <ChatInbox
           overlay
           presentation={{
