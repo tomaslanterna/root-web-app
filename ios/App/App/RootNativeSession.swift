@@ -211,6 +211,8 @@ enum RootNativeStore {
         lastLiveStatus = nil
         catchUpDone = []
         catchUpAttemptMs = nil
+        // Claves del Bluetooth directo de "Buscar a la crew" (`RootFinderBackground`), de esta cuenta.
+        UserDefaults.standard.removeObject(forKey: "root.finder.nearby")
     }
 }
 

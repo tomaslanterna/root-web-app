@@ -33,8 +33,10 @@ import simd
 ///   al girar el teléfono, o si faltaba una lectura, quedaba apuntando para donde estaba.
 ///
 /// - Bluetooth directo (dic 2026): además del backend, los iPhone de la crew se pasan los tokens por Bluetooth
-///   (`RootNearbyLink`, al final del archivo). Conecta antes y anda aunque en la fiesta no haya datos. Solo con la app
-///   abierta y con el permiso de Bluetooth ya dado (nunca lo pide: lo pide la hoja de permisos de la página).
+///   (`RootNearbyLink`, al final del archivo). Conecta antes y anda aunque en la fiesta no haya datos. Con el permiso de
+///   Bluetooth ya dado (nunca lo pide: lo pide la hoja de permisos de la página). Con la pantalla de búsqueda abierta y,
+///   desde la Fase 3 (dic 2026), también con el teléfono bloqueado en la ventana de una fiesta con "compartir en las
+///   fiestas" (`RootFinderBackground`, claves guardadas del aviso).
 ///
 /// Eventos para la página: `finderUpdate`, `finderState`, `finderConvergence`, `finderHeading`, `finderBluetooth`,
 /// `finderArrow`, `finderNearby`, `finderDirectToken`, `finderNearbyState`.
@@ -437,8 +439,9 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
             self.headingManager.stopUpdatingHeading()
             self.bluetoothManager?.delegate = nil
             self.bluetoothManager = nil
-            self.nearby?.stop()
-            self.nearby = nil
+            // El Bluetooth directo de la pantalla se apaga; el del teléfono bloqueado (si está en una fiesta) sigue.
+            self.pageNearby = nil
+            self.applyNearby()
             call.resolve()
         }
     }
@@ -446,13 +449,13 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     // MARK: - Bluetooth directo (tokens sin pasar por el backend)
 
     private var nearby: RootNearbyLink?
+    /// Claves que pasó la pantalla de búsqueda (`startNearby`) y las del teléfono bloqueado en una fiesta
+    /// (`RootFinderBackground`, Fase 3). El Bluetooth directo corre con las dos juntas.
+    private var pageNearby: RootNearbyLink.Keys?
+    private var backgroundNearby: RootNearbyLink.Keys?
 
     private static func dayKeys(_ items: [JSObject]?) -> [RootNearbyLink.DayKey] {
-        (items ?? []).compactMap { item in
-            guard let day = item["day"] as? String, let key = item["key"] as? String,
-                  let data = Data(base64Encoded: key), data.count >= 16 else { return nil }
-            return RootNearbyLink.DayKey(day: day, key: SymmetricKey(data: data))
-        }
+        (items ?? []).compactMap { RootNearbyLink.DayKey(day: $0["day"] as? String, base64Key: $0["key"] as? String) }
     }
 
     /// Prende (o actualiza) el Bluetooth directo con tus claves y las de la crew: `{keys: [{day, key}], peers: [{userId,
@@ -479,18 +482,60 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
                 let keys = Self.dayKeys(item["keys"] as? [JSObject])
                 if !keys.isEmpty { friends[userId] = keys }
             }
-            let link = self.nearby ?? self.makeNearby()
-            link.update(myKeys: mine, friends: friends)
+            self.pageNearby = RootNearbyLink.Keys(mine: mine, friends: friends)
+            self.applyNearby()
             call.resolve(["started": true])
         }
     }
 
     @objc func stopNearby(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            self.nearby?.stop()
-            self.nearby = nil
+            self.pageNearby = nil
+            self.applyNearby()
             call.resolve()
         }
+    }
+
+    /// La pantalla de búsqueda está abierta y en primer plano (prendió el Bluetooth directo): las sesiones son suyas.
+    var pageHandlesNearby: Bool {
+        pageNearby != nil && UIApplication.shared.applicationState != .background
+    }
+
+    /// Las claves del teléfono bloqueado (nil las saca). Lo llama `RootFinderBackground`, en el hilo principal.
+    func setBackgroundNearby(_ keys: RootNearbyLink.Keys?) {
+        backgroundNearby = keys
+        applyNearby()
+    }
+
+    /// Prende, actualiza o apaga el Bluetooth directo según quién lo necesita. Con la app en segundo plano solo cuenta
+    /// lo del teléfono bloqueado (fiesta con "compartir en las fiestas"): la pantalla de búsqueda está congelada y no
+    /// usaría los tokens. También lo llama `RootFinderBackground` al ir y volver de segundo plano.
+    func applyNearby() {
+        let foreground = UIApplication.shared.applicationState != .background
+        let sources = [foreground ? pageNearby : nil, backgroundNearby].compactMap { $0 }
+        let merged = RootNearbyLink.Keys.merge(sources)
+        guard uwbSupported, CBManager.authorization == .allowedAlways, let merged, !merged.mine.isEmpty else {
+            nearby?.stop()
+            nearby = nil
+            return
+        }
+        let link = nearby ?? makeNearby()
+        link.update(myKeys: merged.mine, friends: merged.friends)
+    }
+
+    /// Para el diagnóstico del teléfono bloqueado.
+    func nearbySnapshot() -> [String: Any] {
+        guard let nearby else { return ["running": false] }
+        let counters = nearby.counters
+        var out: [String: Any] = [
+            "running": nearby.isRunning,
+            "offersSent": counters.offersSent,
+            "offersReceived": counters.offersReceived,
+            "repliesSent": counters.repliesSent,
+            "repliesReceived": counters.repliesReceived,
+        ]
+        if let at = counters.lastTokenAt { out["lastTokenAt"] = at * 1000 }
+        return out
     }
 
     private func makeNearby() -> RootNearbyLink {
@@ -501,6 +546,8 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         }
         link.onToken = { [weak self] peerId, token in
             self?.notifyListeners("finderDirectToken", data: ["peerId": peerId, "token": token])
+            // Con la pantalla de búsqueda cerrada o el teléfono bloqueado, la sesión la arma el nativo.
+            RootFinderBackground.shared.directToken(peerId: peerId, token: token)
         }
         link.onState = { [weak self] state in
             self?.notifyListeners("finderNearbyState", data: state)
@@ -866,11 +913,21 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
 ///   día). Solo quien tiene esa clave (la crew que comparte, se la da el backend) sabe de quién es.
 /// - Cada teléfono también busca el servicio: se conecta, lee la etiqueta y, si es alguien de la crew para quien ya
 ///   hay una sesión UWB armada, le escribe su token con una firma (HMAC con su clave) que prueba quién lo manda.
-/// - Sin modos de segundo plano: con la app cerrada o el teléfono bloqueado iOS deja de anunciar y de buscar.
+/// - Respuesta en la misma conexión (dic 2026, Fase 3): quien recibe un token válido le devuelve el suyo por
+///   notificaciones (`replyUUID`), firmado igual. Así alcanza con que uno de los dos encuentre al otro: el que busca
+///   con la pantalla abierta encuentra al que tiene el teléfono bloqueado y los dos tokens viajan en esa conexión.
+/// - Con el teléfono bloqueado (Fase 3): con los modos `bluetooth-central` y `bluetooth-peripheral` iOS sigue
+///   anunciando el servicio (sin nombre, en el "área de desborde", que solo ve quien lo busca por su UUID, como hace
+///   este código) y buscándolo, y despierta la app para cada conexión, lectura o escritura. Lo prende
+///   `RootFinderBackground` solo en la ventana de una fiesta con "compartir en las fiestas"; fuera de eso, con la app en
+///   segundo plano se apaga (`RootFinderPlugin.applyNearby`).
 final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralManagerDelegate, CBPeripheralDelegate {
     static let serviceUUID = CBUUID(string: "D2B12E02-D90E-427E-8A76-99D3916C4245")
     static let helloUUID = CBUUID(string: "A28071C6-ED83-4DA6-9BE8-862DB12912EB")
     static let offerUUID = CBUUID(string: "48434997-D069-482F-B8E3-DA663D36971C")
+    /// Respuesta con el token de quien anuncia, por notificaciones (builds con la Fase 3; los anteriores no la tienen y
+    /// siguen andando solo con la escritura).
+    static let replyUUID = CBUUID(string: "3F6FEBCA-38FB-450A-8E9B-9F2351DC7EE6")
     private static let version: UInt8 = 1
     /// Cada cuánto cambia la etiqueta (segundos).
     private static let window: TimeInterval = 300
@@ -888,6 +945,41 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
     struct DayKey {
         let day: String
         let key: SymmetricKey
+
+        init(day: String, key: SymmetricKey) {
+            self.day = day
+            self.key = key
+        }
+
+        /// `{day: "2026-12-20", key: base64}` como lo da el backend (nil si no sirve).
+        init?(day: String?, base64Key: String?) {
+            guard let day, !day.isEmpty, let base64Key, let data = Data(base64Encoded: base64Key), data.count >= 16 else {
+                return nil
+            }
+            self.init(day: day, key: SymmetricKey(data: data))
+        }
+    }
+
+    /// Tus claves y las de la crew. Pueden venir de la pantalla de búsqueda y del teléfono bloqueado a la vez.
+    struct Keys {
+        var mine: [DayKey]
+        var friends: [String: [DayKey]]
+
+        /// Junta varias fuentes: una clave por día (son las mismas en todas, salen del mismo secreto del backend).
+        static func merge(_ sources: [Keys]) -> Keys? {
+            guard !sources.isEmpty else { return nil }
+            func union(_ a: [DayKey], _ b: [DayKey]) -> [DayKey] {
+                var out = a
+                for key in b where !out.contains(where: { $0.day == key.day }) { out.append(key) }
+                return out
+            }
+            var merged = Keys(mine: [], friends: [:])
+            for source in sources {
+                merged.mine = union(merged.mine, source.mine)
+                for (peerId, keys) in source.friends { merged.friends[peerId] = union(merged.friends[peerId] ?? [], keys) }
+            }
+            return merged
+        }
     }
 
     /// El token archivado que este teléfono generó para ese amigo (nil si todavía no hay sesión con él).
@@ -907,12 +999,28 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
     private var timer: Timer?
     private var lastScanAt: TimeInterval = 0
 
+    /// Para el diagnóstico: qué pasó por Bluetooth desde que se prendió.
+    struct Counters {
+        /// Tokens que este teléfono escribió a otro (como central) y que le llegaron escritos (como periférico).
+        var offersSent = 0
+        var offersReceived = 0
+        /// Respuestas con tu token mandadas por notificación y las que llegaron de otros.
+        var repliesSent = 0
+        var repliesReceived = 0
+        var lastTokenAt: TimeInterval?
+    }
+
+    private(set) var counters = Counters()
+
     private final class Link {
         let peripheral: CBPeripheral
         let createdAt: TimeInterval
         var connected = false
         var hello: CBCharacteristic?
         var offer: CBCharacteristic?
+        var reply: CBCharacteristic?
+        /// Partes de la respuesta que van llegando por notificación.
+        var replyBuffer: Data?
         var peerId: String?
         var remoteTag: Data?
         var helloAt: TimeInterval = 0
@@ -933,6 +1041,17 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
     private var inbox: [UUID: Data] = [:]
     /// Último token entregado a la página por amigo (para no repetirlo en cada reenvío).
     private var delivered: [String: (token: Data, at: TimeInterval)] = [:]
+
+    // Del lado de quien anuncia: la respuesta con tu token.
+    private var replyCharacteristic: CBMutableCharacteristic?
+    /// Teléfonos conectados a este que se suscribieron a la respuesta.
+    private var subscribers: [UUID: CBCentral] = [:]
+    /// De quién es cada teléfono conectado que ya mandó un token válido, y su etiqueta (para firmarle la respuesta).
+    private var centralPeers: [UUID: (peerId: String, tag: Data)] = [:]
+    /// Último token respondido a cada teléfono conectado (no se repite en cada reenvío).
+    private var replied: [UUID: (token: Data, at: TimeInterval)] = [:]
+    /// Partes de respuestas que faltan mandar (iOS avisa cuando hay lugar de nuevo).
+    private var outbox: [(central: UUID, chunk: Data)] = []
 
     private static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -1019,6 +1138,10 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
         for (id, link) in links {
             if let peerId = link.peerId, friendKeys[peerId] == nil { drop(id) }
         }
+        for (id, peer) in centralPeers where friendKeys[peer.peerId] == nil {
+            centralPeers[id] = nil
+            replied[id] = nil
+        }
     }
 
     func stop() {
@@ -1041,14 +1164,30 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
         inbox.removeAll()
         delivered.removeAll()
         ignoredUntil.removeAll()
+        forgetCentrals()
     }
 
-    /// Hay una sesión (o un token) nuevo para ese amigo: se le manda ya si está conectado.
+    var isRunning: Bool { central != nil }
+
+    /// Hay una sesión (o un token) nuevo para ese amigo: se le manda ya si está conectado, en cualquiera de los dos
+    /// sentidos.
     func offerAgain(_ peerId: String) {
         for link in links.values where link.peerId == peerId {
             link.offeredToken = nil
             refresh(link)
         }
+        for (id, peer) in centralPeers where peer.peerId == peerId {
+            replied[id] = nil
+            reply(to: id)
+        }
+    }
+
+    private func forgetCentrals() {
+        replyCharacteristic = nil
+        subscribers.removeAll()
+        centralPeers.removeAll()
+        replied.removeAll()
+        outbox.removeAll()
     }
 
     private func tick() {
@@ -1072,6 +1211,10 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
             "peripheral": Self.stateName(peripheralManager?.state),
             "advertising": peripheralManager?.isAdvertising ?? false,
             "links": links.count,
+            "offersSent": counters.offersSent,
+            "offersReceived": counters.offersReceived,
+            "repliesSent": counters.repliesSent,
+            "repliesReceived": counters.repliesReceived,
         ]
         state["peers"] = links.values.compactMap { $0.peerId }
         onState?(state)
@@ -1101,16 +1244,41 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
             // Al apagar el Bluetooth iOS descarta el servicio: se vuelve a publicar cada vez que se prende.
             peripheral.removeAllServices()
             serviceAdded = false
+            forgetCentrals()
             let hello = CBMutableCharacteristic(type: Self.helloUUID, properties: [.read], value: nil, permissions: [.readable])
             let offer = CBMutableCharacteristic(type: Self.offerUUID, properties: [.write], value: nil, permissions: [.writeable])
+            let reply = CBMutableCharacteristic(type: Self.replyUUID, properties: [.notify], value: nil, permissions: [.readable])
+            replyCharacteristic = reply
             let service = CBMutableService(type: Self.serviceUUID, primary: true)
-            service.characteristics = [hello, offer]
+            service.characteristics = [hello, offer, reply]
             peripheral.add(service)
         } else {
             serviceAdded = false
             inbox.removeAll()
+            forgetCentrals()
         }
         reportState()
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
+        guard peripheral === peripheralManager, characteristic.uuid == Self.replyUUID else { return }
+        subscribers[central.identifier] = central
+        // Si ya mandó su token antes de suscribirse, la respuesta sale ahora.
+        reply(to: central.identifier)
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didUnsubscribeFrom characteristic: CBCharacteristic) {
+        guard characteristic.uuid == Self.replyUUID else { return }
+        let id = central.identifier
+        subscribers[id] = nil
+        centralPeers[id] = nil
+        replied[id] = nil
+        inbox[id] = nil
+        outbox.removeAll { $0.central == id }
+    }
+
+    func peripheralManagerIsReady(toUpdateSubscribers peripheral: CBPeripheralManager) {
+        flushOutbox()
     }
 
     func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: Error?) {
@@ -1163,7 +1331,7 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
             }
             if isLast {
                 inbox[sender] = nil
-                receive(buffer)
+                receiveOffer(buffer, from: sender)
             } else {
                 inbox[sender] = buffer
             }
@@ -1172,16 +1340,16 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
     }
 
     /// `versión || etiqueta de quien manda || mac || token`: se acepta solo si la etiqueta es de alguien de la crew y la
-    /// firma es suya y para este teléfono.
-    private func receive(_ message: Data) {
+    /// firma es suya y para este teléfono. Mismo formato para lo que se escribe y para la respuesta.
+    private func verify(_ message: Data) -> (peerId: String, senderTag: Data, token: Data)? {
         let bytes = [UInt8](message)
         let header = 1 + Self.tagBytes * 2
-        guard bytes.count > header, bytes[0] == Self.version else { return }
+        guard bytes.count > header, bytes[0] == Self.version else { return nil }
         let senderTag = Data(bytes[1..<(1 + Self.tagBytes)])
         let mac = Data(bytes[(1 + Self.tagBytes)..<header])
         let token = Data(bytes[header...])
         let now = Self.now()
-        guard let sender = identify(senderTag, at: now) else { return }
+        guard let sender = identify(senderTag, at: now) else { return nil }
         let windows = Self.nearbyWindows(now)
         let signedForMe = myKeys.contains { dayKey in
             windows.contains { window in
@@ -1189,11 +1357,80 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
             }
         }
         guard signedForMe,
-              (try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: token)) != nil else { return }
-        onSeen?(sender.peerId)
-        if let last = delivered[sender.peerId], last.token == token, now - last.at < 10 { return }
-        delivered[sender.peerId] = (token, now)
-        onToken?(sender.peerId, token.base64EncodedString())
+              (try? NSKeyedUnarchiver.unarchivedObject(ofClass: NIDiscoveryToken.self, from: token)) != nil else { return nil }
+        return (sender.peerId, senderTag, token)
+    }
+
+    /// Entrega un token válido (a la página y, con el teléfono bloqueado, a `RootFinderBackground`).
+    private func deliver(peerId: String, token: Data) {
+        let now = Self.now()
+        onSeen?(peerId)
+        counters.lastTokenAt = now
+        if let last = delivered[peerId], last.token == token, now - last.at < 10 { return }
+        delivered[peerId] = (token, now)
+        onToken?(peerId, token.base64EncodedString())
+        reportState()
+    }
+
+    /// Alguien conectado a este teléfono le escribió su token: se entrega y se le responde con el tuyo.
+    private func receiveOffer(_ message: Data, from central: UUID) {
+        guard let opened = verify(message) else { return }
+        counters.offersReceived += 1
+        // Antes de entregar: si quien lo recibe arma la sesión en el momento (`offerAgain`), la respuesta ya sabe a quién.
+        centralPeers[central] = (opened.peerId, opened.senderTag)
+        deliver(peerId: opened.peerId, token: opened.token)
+        reply(to: central)
+    }
+
+    /// Tu token para ese teléfono conectado, por notificación (si se suscribió y ya hay sesión con esa persona).
+    private func reply(to centralId: UUID) {
+        guard let central = subscribers[centralId], let peer = centralPeers[centralId], replyCharacteristic != nil,
+              let token = tokenFor?(peer.peerId), let key = myKey() else { return }
+        let now = Self.now()
+        if let last = replied[centralId], last.token == token, now - last.at < Self.refreshEvery - 1 { return }
+        replied[centralId] = (token, now)
+        var message = Data([Self.version])
+        message.append(Self.tag(key, window: Self.windowIndex(now)))
+        message.append(Self.mac(key, recipientTag: peer.tag, token: token))
+        message.append(token)
+        outbox.removeAll { $0.central == centralId }
+        outbox += Self.chunks(message, size: max(20, central.maximumUpdateValueLength) - 1).map { (central: centralId, chunk: $0) }
+        counters.repliesSent += 1
+        flushOutbox()
+    }
+
+    private func flushOutbox() {
+        guard let peripheralManager, let replyCharacteristic else {
+            outbox.removeAll()
+            return
+        }
+        while let next = outbox.first {
+            guard let central = subscribers[next.central] else {
+                outbox.removeFirst()
+                continue
+            }
+            // false: la cola de iOS está llena; sigue en `peripheralManagerIsReady`.
+            guard peripheralManager.updateValue(next.chunk, for: replyCharacteristic, onSubscribedCentrals: [central]) else { return }
+            outbox.removeFirst()
+        }
+    }
+
+    /// Parte un mensaje en paquetes `flags || datos` (1 = primero, 2 = último) que entran cada uno en una escritura o
+    /// notificación, así quien recibe nunca ve escrituras largas con offset.
+    private static func chunks(_ message: Data, size: Int) -> [Data] {
+        var chunks: [Data] = []
+        var offset = 0
+        while offset < message.count {
+            let end = min(offset + size, message.count)
+            var flags: UInt8 = 0
+            if offset == 0 { flags |= 1 }
+            if end == message.count { flags |= 2 }
+            var chunk = Data([flags])
+            chunk.append(message.subdata(in: offset..<end))
+            chunks.append(chunk)
+            offset = end
+        }
+        return chunks
     }
 
     // MARK: Buscar (leer la etiqueta de los demás y escribirles el token)
@@ -1248,7 +1485,7 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
             drop(peripheral.identifier)
             return
         }
-        peripheral.discoverCharacteristics([Self.helloUUID, Self.offerUUID], for: service)
+        peripheral.discoverCharacteristics([Self.helloUUID, Self.offerUUID, Self.replyUUID], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
@@ -1259,6 +1496,9 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
             drop(peripheral.identifier)
             return
         }
+        // Builds con la Fase 3: el otro devuelve su token por notificación. Los anteriores no la tienen.
+        link.reply = service.characteristics?.first { $0.uuid == Self.replyUUID }
+        if let reply = link.reply { peripheral.setNotifyValue(true, for: reply) }
         refresh(link)
     }
 
@@ -1270,6 +1510,10 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        if characteristic.uuid == Self.replyUUID {
+            receiveReply(characteristic.value, from: peripheral, error: error)
+            return
+        }
         guard characteristic.uuid == Self.helloUUID, let link = links[peripheral.identifier] else { return }
         link.reading = false
         let now = Self.now()
@@ -1302,25 +1546,39 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
         message.append(Self.tag(key, window: Self.windowIndex(now)))
         message.append(Self.mac(key, recipientTag: remoteTag, token: token))
         message.append(token)
-        // Cada parte entra en un solo paquete (así quien recibe nunca ve escrituras largas con offset).
-        let size = max(20, link.peripheral.maximumWriteValueLength(for: .withoutResponse)) - 1
-        var chunks: [Data] = []
-        var offset = 0
-        while offset < message.count {
-            let end = min(offset + size, message.count)
-            var flags: UInt8 = 0
-            if offset == 0 { flags |= 1 }
-            if end == message.count { flags |= 2 }
-            var chunk = Data([flags])
-            chunk.append(message.subdata(in: offset..<end))
-            chunks.append(chunk)
-            offset = end
-        }
-        link.pending = chunks
+        link.pending = Self.chunks(message, size: max(20, link.peripheral.maximumWriteValueLength(for: .withoutResponse)) - 1)
         link.writing = true
         link.offeredToken = token
         link.offeredAt = now
+        counters.offersSent += 1
         writeNext(link)
+    }
+
+    /// Una parte de la respuesta del otro (su token, firmado para este teléfono). Tiene que ser de la misma persona cuya
+    /// etiqueta se leyó en esta conexión.
+    private func receiveReply(_ value: Data?, from peripheral: CBPeripheral, error: Error?) {
+        guard let link = links[peripheral.identifier] else { return }
+        guard error == nil, let value, let flags = value.first else {
+            link.replyBuffer = nil
+            return
+        }
+        let isFirst = flags & 1 != 0
+        let isLast = flags & 2 != 0
+        guard isFirst || link.replyBuffer != nil else { return }
+        var buffer = isFirst ? Data() : (link.replyBuffer ?? Data())
+        buffer.append(value.dropFirst())
+        guard buffer.count <= Self.maxMessage else {
+            link.replyBuffer = nil
+            return
+        }
+        guard isLast else {
+            link.replyBuffer = buffer
+            return
+        }
+        link.replyBuffer = nil
+        guard let opened = verify(buffer), link.peerId == nil || link.peerId == opened.peerId else { return }
+        counters.repliesReceived += 1
+        deliver(peerId: opened.peerId, token: opened.token)
     }
 
     private func writeNext(_ link: Link) {
@@ -1349,6 +1607,11 @@ final class RootNearbyLink: NSObject, CBCentralManagerDelegate, CBPeripheralMana
 
 /// Lo que usa `RootFinderBackground` (mismo archivo para llegar a las sesiones). Todo en el hilo principal.
 extension RootFinderPlugin {
+    /// Este iPhone puede usar el Bluetooth directo: tiene UWB y el permiso de Bluetooth ya está dado (nunca se pide acá).
+    var canUseNearby: Bool {
+        uwbSupported && CBManager.authorization == .allowedAlways
+    }
+
     /// El token de la sesión con peerId en base64 (nil si todavía no hay sesión).
     func backgroundToken(_ peerId: String) -> String? {
         peers[peerId]?.archivedToken?.base64EncodedString()

@@ -84,6 +84,8 @@
 	<false />
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>bluetooth-central</string>
+		<string>bluetooth-peripheral</string>
 		<string>location</string>
 		<string>nearby-interaction</string>
 		<string>remote-notification</string>
@@ -92,7 +94,7 @@
 	<string
     >Necesitamos acceso a tu cámara para verificaciones, subir fotos y apuntar la flecha hacia tu crew en la fiesta.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Root usa Bluetooth para conectarse con los teléfonos de tu crew que están cerca y encontrarse en la fiesta. Sin Bluetooth, iOS también apaga la ubicación exacta.</string>
+	<string>Root usa Bluetooth para conectarse con los teléfonos de tu crew que están cerca y encontrarse en la fiesta, también con el teléfono bloqueado si activaste "Compartir en las fiestas". Sin Bluetooth, iOS también apaga la ubicación exacta.</string>
 	<key>NSNearbyInteractionUsageDescription</key>
 	<string>Root mide la distancia y la dirección hasta los iPhone de tu crew para que se encuentren en la fiesta, también con el teléfono bloqueado.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

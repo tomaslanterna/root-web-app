@@ -173,6 +173,34 @@ function BackgroundRows() {
     );
     if (bg.locationError) rows.push(["Error GPS", bg.locationError]);
   }
+  // Bluetooth directo con el teléfono bloqueado (Fase 3): solo en builds que lo traen.
+  if (bg.bluetoothBackgroundModes !== undefined) {
+    const link = bg.bluetooth;
+    rows.push(
+      [
+        "Bluetooth bloqueado",
+        !bg.bluetoothBackgroundModes
+          ? "este build no tiene los modos de Bluetooth"
+          : !bg.bluetoothPermission
+            ? "sin permiso de Bluetooth"
+            : bg.bluetoothKeysFriends === undefined
+              ? "sin claves (fuera de una fiesta con el interruptor)"
+              : `${link?.running ? "prendido" : "apagado"} · claves de ${bg.bluetoothKeysFriends} ${
+                  bg.bluetoothKeysFriends === 1 ? "persona" : "personas"
+                } (${ago(bg.bluetoothKeysAt, nowMs)})`,
+      ],
+      [
+        "Tokens por Bluetooth",
+        `${bg.bluetoothTokens ?? 0} bloqueado · última ${ago(bg.lastBluetoothTokenAt, nowMs)} · sesiones ${bg.bluetoothStarts ?? 0}`,
+      ],
+    );
+    if (link?.running) {
+      rows.push([
+        "Intercambios",
+        `escritos ${link.offersSent ?? 0}/${link.offersReceived ?? 0} · respuestas ${link.repliesSent ?? 0}/${link.repliesReceived ?? 0} (mandados/recibidos)`,
+      ]);
+    }
+  }
   return (
     <div className="mt-3 border-t border-line pt-2">
       <div className="flex items-center justify-between">
