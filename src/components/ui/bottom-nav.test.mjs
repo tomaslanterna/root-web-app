@@ -24,7 +24,7 @@ test("Transfers shows only for who can use transfers, before Perfil, in the bar 
   assert.match(nav, /label: "Transfers", href: "\/transfers", Icon: TicketIcon, IconFill: TicketFillIcon/);
   assert.match(tabSwipe, /\["\/events", "\/communities", "\/match", "\/transfers", `\/profile\/\$\{user\.username\}`\]/);
   // El ancho de la barra achicada y la cápsula de escritorio siguen la cantidad de pestañas.
-  assert.match(css, /--root-nav-compact-w: calc\(var\(--root-nav-tabs, 4\) \* 58px/);
+  assert.match(css, /--root-nav-compact-w: calc\(var\(--root-nav-tabs, 4\) \* 54px/);
   assert.match(css, /grid-template-columns: repeat\(var\(--root-nav-tabs, 3\), 136px\);/);
 });
 
@@ -43,8 +43,8 @@ test("the mobile bubble is drawn by useTabBubble from the spring model, only wit
 test("glass material keeps the design values and the WebKit prefix first", () => {
   assert.match(css, /--root-glass-tint: rgba\(28, 28, 32, 0\.2\);/);
   assert.match(css, /-webkit-backdrop-filter: blur\(var\(--root-glass-blur\)\)[\s\S]*?\n\s*backdrop-filter: blur/);
-  assert.match(css, /--root-nav-h: 56px;/);
-  assert.match(css, /bottom: max\(var\(--root-nav-inset\), calc\(var\(--root-safe-bottom\) - 6px\)\);/);
+  assert.match(css, /--root-nav-h: 50px;/);
+  assert.match(css, /bottom: max\(12px, calc\(var\(--root-safe-bottom\) - 12px\)\);/);
 });
 
 test("reduced motion and reduced transparency are handled", () => {
@@ -72,7 +72,7 @@ test("like Instagram, the mobile bar shrinks while scrolling down and grows back
 test("final style: darker settled bubble, white labels, lime on the chosen tab, no halos", () => {
   assert.match(css, /--root-pill-bg: rgba\(0, 0, 0, 0\.6\);/);
   assert.match(css, /--root-label-idle: #ffffff;/);
-  assert.match(css, /--root-label-size: 10.5px;/);
+  assert.match(css, /--root-label-size: 10px;/);
   assert.match(css, /--root-rim: linear-gradient\(90deg,/);
   assert.match(css, /\.root-nav__item \[data-tint-on\] \{\s*color: var\(--root-lime\);/);
   assert.doesNotMatch(css, /halo|drop-shadow/);
