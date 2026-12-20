@@ -8,7 +8,7 @@ import { Check, Plus } from "lucide-react";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useOpenEvent } from "@/hooks/useOpenEvent";
 import { cn, isValidImageUrl } from "@/lib/utils";
-import { rememberFlyerRatio } from "@/lib/flyerRatio";
+import { rememberLoadedFlyer } from "@/lib/flyerRatio";
 import { eventPath } from "@/lib/eventPath";
 import { eventTime, formatCount, socialLine } from "@/lib/eventDays";
 import type { Event, EventFollowedPerson } from "@/types/events";
@@ -76,8 +76,8 @@ function PosterImage({ src, sizes, priority }: { src: string; sizes: string; pri
       onError={() => setFailed(true)}
       onLoad={(e) => {
         setLoaded(true);
-        const img = e.currentTarget;
-        rememberFlyerRatio(src, img.naturalWidth, img.naturalHeight);
+        // Proporción e imagen ya descargada: el detalle se arma y muestra el flyer sin esperar a la red.
+        rememberLoadedFlyer(src, e.currentTarget);
       }}
       className={cn(
         "object-cover object-center transition-opacity duration-300 motion-reduce:transition-none select-none",
@@ -310,8 +310,8 @@ function EventAgendaRowBase({ event, onToggleGoing, onOpenMenu, priority, hidden
           draggable={false}
           className="agenda-row__bg object-cover"
           aria-hidden="true"
-          // La proporción del flyer, para que el detalle no tenga que esperar a la imagen para armarse.
-          onLoad={(e) => rememberFlyerRatio(src, e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+          // Proporción e imagen ya descargada, para que el detalle no tenga que esperar a la red para armarse.
+          onLoad={(e) => rememberLoadedFlyer(src, e.currentTarget)}
         />
       )}
       <Link

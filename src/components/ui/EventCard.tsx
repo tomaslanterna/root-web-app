@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import type { Event } from "@/types/events";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
-import { rememberFlyerRatio } from "@/lib/flyerRatio";
+import { rememberLoadedFlyer } from "@/lib/flyerRatio";
 import { eventPath } from "@/lib/eventPath";
 
 interface EventCardProps {
@@ -75,8 +75,8 @@ export function EventCard({
 
   const handleLoad = () => {
     setIsLoaded(true);
-    // Al abrir el evento, el detalle ya sabe qué forma tiene el flyer.
-    if (imgRef.current) rememberFlyerRatio(imgSrc, imgRef.current.naturalWidth, imgRef.current.naturalHeight);
+    // Al abrir el evento, el detalle ya sabe qué forma tiene el flyer y lo muestra sin esperar a la red.
+    if (imgRef.current) rememberLoadedFlyer(imgSrc, imgRef.current);
   };
 
   const effectiveLoading = loading ?? (priority ? "eager" : "lazy");

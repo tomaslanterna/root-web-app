@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { X } from "lucide-react";
 import { getOverlayRoot } from "@/components/ui/Modal";
 import { FLYER_SIZES } from "@/hooks/useFlyerRatio";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
+import { loadedFlyerImage } from "@/lib/flyerRatio";
 import { cn } from "@/lib/utils";
 
 interface EventFlyerProps {
@@ -19,10 +20,30 @@ interface EventFlyerProps {
   onError: () => void;
 }
 
-/** El mismo flyer, chico y desenfocado: llena lo que el flyer no ocupa. */
-function FlyerBackdrop({ src, className }: { src: string; className?: string }) {
+/**
+ * El mismo flyer, desenfocado: llena lo que el flyer no ocupa. Si una tarjeta ya cargó el flyer usa esa imagen (no
+ * pide nada); si no, una de 64 px.
+ */
+function FlyerBackdrop({ src, quick, className }: { src: string; quick: string | null; className?: string }) {
+  const classes = cn("object-cover scale-125 blur-2xl", className);
+  if (quick) return <Image src={quick} alt="" aria-hidden="true" fill unoptimized loading="eager" className={classes} />;
+  return <Image src={src} alt="" aria-hidden="true" fill sizes="64px" className={classes} />;
+}
+
+/**
+ * El flyer que ya cargó la tarjeta del home (`rememberLoadedFlyer`): se ve en el mismo cuadro en que abre el detalle,
+ * mientras baja la versión grande, que se dibuja encima apenas llega. Antes el lugar del flyer quedaba vacío hasta
+ * entonces (20/12, Mathi: "demora en aparecer la imagen").
+ */
+function useQuickFlyer(src: string): string | null {
+  return useMemo(() => loadedFlyerImage(src), [src]);
+}
+
+function FlyerQuickImage({ url, fit }: { url: string; fit: "object-contain" | "object-cover" }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
   return (
-    <Image src={src} alt="" aria-hidden="true" fill sizes="64px" className={cn("object-cover scale-125 blur-2xl", className)} />
+    <Image src={url} alt="" aria-hidden="true" fill unoptimized loading="eager" className={fit} onError={() => setFailed(true)} />
   );
 }
 
@@ -32,13 +53,14 @@ function FlyerBackdrop({ src, className }: { src: string; className?: string }) 
  */
 export function EventFlyerHero({ src, title, ratio, failed, onError, className }: EventFlyerProps & { className?: string }) {
   const [open, setOpen] = useState(false);
+  const quick = useQuickFlyer(src);
 
   return (
     <div className={cn("pt-[var(--root-safe-top)] md:pt-0", className)}>
       <div className="relative isolate overflow-hidden px-4 pt-[60px] pb-5 md:rounded-hero md:px-0 md:pt-5">
         {!failed && (
           <>
-            <FlyerBackdrop src={src} className="-z-10 opacity-55" />
+            <FlyerBackdrop src={src} quick={quick} className="-z-10 opacity-55" />
             {/* Se funde con el fondo arriba (barra de estado) y abajo (título). */}
             <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-b from-bg via-bg/30 to-bg" />
           </>
@@ -56,6 +78,7 @@ export function EventFlyerHero({ src, title, ratio, failed, onError, className }
           )}
           style={{ "--flyer-r": ratio, aspectRatio: ratio } as CSSProperties}
         >
+          {!failed && quick && <FlyerQuickImage url={quick} fit="object-contain" />}
           {!failed && (
             <Image
               src={src}
@@ -78,6 +101,7 @@ export function EventFlyerHero({ src, title, ratio, failed, onError, className }
 /** Flyer del lateral en escritorio: la tarjeta toma su forma y, si es más alto que 4:5, se completa con el desenfoque. */
 export function EventFlyerCard({ src, title, ratio, failed, onError }: EventFlyerProps) {
   const [open, setOpen] = useState(false);
+  const quick = useQuickFlyer(src);
 
   return (
     <>
@@ -91,7 +115,8 @@ export function EventFlyerCard({ src, title, ratio, failed, onError }: EventFlye
       >
         {!failed && (
           <>
-            <FlyerBackdrop src={src} className="-z-10 opacity-60" />
+            <FlyerBackdrop src={src} quick={quick} className="-z-10 opacity-60" />
+            {quick && <FlyerQuickImage url={quick} fit="object-contain" />}
             <Image src={src} alt={`Flyer de ${title}`} fill sizes="420px" className="object-contain" onError={onError} />
           </>
         )}
