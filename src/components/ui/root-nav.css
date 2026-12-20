@@ -81,10 +81,8 @@
   box-shadow: var(--root-glass-edges), var(--root-glass-shadow);
   isolation: isolate;
 
-  /* Root: por encima del contenido; capa propia en la transición de pantalla (queda quieta mientras la pantalla se
-     desliza, ver globals.css). */
+  /* Root: por encima del contenido. */
   z-index: 60;
-  view-transition-name: root-bottom-nav;
 }
 
 /* Root: pantallas internas (detalle de evento, chat, etc.): la barra baja y se va. */
@@ -295,15 +293,6 @@
   }
 }
 
-/* Root: durante el swipe entre pantallas la barra se dibuja como una capa aparte de la transición, y esa captura no
-   ve lo que hay detrás: su propio desenfoque quedaba como una caja oscura, así que mientras dura se apaga y la barra
-   pone solo el tinte y el brillo. Sin vidrio en la capa de la transición: era un blur sobre la pantalla que se desliza,
-   recalculado en cada cuadro, y en iPhone trababa el swipe (dic 2026). */
-:root:active-view-transition .root-nav {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
 /* ── Escritorio: cápsula de arriba con el mismo material ───────────────────────────────────────────────────────
    Mismo vidrio, borde de luz, píldora, colores y movimiento que la barra de abajo; cambian solo la forma (barra
    ancha de 56px con logo, pestañas en fila y acciones) y el tamaño de íconos y etiquetas, pensado para mouse. */
@@ -326,7 +315,6 @@
   box-shadow: var(--root-glass-edges), var(--root-glass-shadow);
   isolation: isolate;
   user-select: none;
-  view-transition-name: root-top-nav;
 }
 
 .root-topnav__logo {
@@ -496,19 +484,6 @@
   outline-offset: -4px;
 }
 
-/* Transición entre pantallas: igual que la barra de abajo, el vidrio lo pone la capa de la transición. */
-::view-transition-group(root-top-nav) {
-  border-radius: var(--root-radius-pill);
-  -webkit-backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
-    brightness(var(--root-glass-brightness));
-  backdrop-filter: blur(var(--root-glass-blur)) saturate(var(--root-glass-saturate))
-    brightness(var(--root-glass-brightness));
-}
-:root:active-view-transition .root-topnav {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .root-topnav {
     background: var(--root-solid-bg);
@@ -541,10 +516,6 @@
   }
   .root-topnav__item {
     text-shadow: none;
-  }
-  ::view-transition-group(root-top-nav) {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }
 
