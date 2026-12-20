@@ -2,8 +2,18 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import { prefersReducedMotion } from "@/lib/haptics";
+import {
+  approach,
+  initialRotation,
+  looseness,
+  moodLook,
+  particleRotation,
+  stepLook,
+  stepRotation,
+  type ParticlesMood,
+} from "@/lib/locateMotion";
 
-export type ParticlesMood = "connecting" | "weak" | "ranging" | "dim" | "steady";
+export type { ParticlesMood } from "@/lib/locateMotion";
 
 interface LocateParticlesProps {
   /** 0: la O de puntos; 1: la flecha; 2: el check. */
@@ -15,7 +25,7 @@ interface LocateParticlesProps {
    * `angle` y se sigue más pegada (gira con el teléfono al instante); null cae a `angle`.
    */
   liveAngle?: () => number | null;
-  /** Brújula: en "ranging" la O gira con el teléfono. */
+  /** Brújula: la O queda fija en el mundo (gira al revés que el teléfono) en todos los estados. */
   heading: number | null;
   mood: ParticlesMood;
   /** Flecha de GPS: gris, sin punto de objetivo ni arco (no es exacta). */
@@ -36,6 +46,8 @@ interface Particle {
   delay: number;
   ax: number;
   ay: number;
+  /** Cuánto se queda atrás al girar con la nube abierta (0,6 a 1, ver `particleRotation`). */
+  lag: number;
 }
 
 const COUNT = 480;
@@ -85,8 +97,12 @@ function makeParticles(): Particle[] {
       delay: rnd() * 0.35,
       ax: x1 + (x2 - x1) * t + nx * off,
       ay: y1 + (y2 - y1) * t + ny * off,
+      lag: 1,
     });
   }
+  // Otra serie para la inercia del giro, así la forma de la O y la flecha queda igual que antes.
+  seed = 31;
+  for (const q of parts) q.lag = 0.6 + rnd() * 0.4;
   return parts;
 }
 
@@ -95,15 +111,15 @@ const smooth = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-const approach = (cur: number, target: number, dt: number, tau: number) => cur + (target - cur) * (1 - Math.exp(-dt / tau));
 const mix = (a: Rgb, b: Rgb, k: number): Rgb => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * k)) as Rgb;
 const rgba = (c: Rgb, alpha: number) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, alpha)).toFixed(3)})`;
 
 /**
  * La pieza animada de "Localizar": cientos de puntos que forman una O mientras se busca la señal, se juntan en una
  * flecha cuando UWB da la dirección y la flecha se vuelve un check al llegar. Canvas 2D con requestAnimationFrame,
- * sin re-render de React por cuadro (los props se leen de un ref). Con "reducir movimiento" no tiembla ni gira
- * animado y las formas cambian de una.
+ * sin re-render de React por cuadro (los props se leen de un ref). Al perder o recuperar la señal la nube se abre o se
+ * junta de a poco, y siempre gira con el teléfono: abierta, más lento y con inercia (`src/lib/locateMotion.ts`). Con
+ * "reducir movimiento" no tiembla ni gira animado y las formas cambian de una.
  */
 export function LocateParticles(props: LocateParticlesProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -122,8 +138,8 @@ export function LocateParticles(props: LocateParticlesProps) {
       m: first.shape as number,
       g: first.greenness,
       angle: first.angle ?? 0,
-      ringRot: first.heading === null ? 0 : (-first.heading * Math.PI) / 180,
-      spin: 0,
+      look: moodLook(first.mood),
+      rot: initialRotation(first.heading),
     };
     let last = performance.now();
     const t0 = last;
@@ -158,13 +174,12 @@ export function LocateParticles(props: LocateParticlesProps) {
         // La del giroscopio ya viene filtrada: casi sin retraso, para que gire junto con el teléfono.
         anim.angle = reduce ? targetAngle : anim.angle + delta * (1 - Math.exp(-dt / (live !== null ? 60 : 180)));
       }
-      if (p.mood === "ranging" && p.heading !== null) {
-        const target = (-p.heading * Math.PI) / 180;
-        const dr = Math.atan2(Math.sin(target - anim.ringRot), Math.cos(target - anim.ringRot));
-        anim.ringRot = reduce ? target : anim.ringRot + dr * (1 - Math.exp(-dt / 160));
-      } else if (!reduce) {
-        anim.spin += (dt / 1000) * 0.12;
-      }
+      // La nube se abre o se junta de a poco (antes cambiaba de un cuadro al otro) y gira con el teléfono en todos los
+      // estados; abierta, más lento que la O concentrada (Mathi, 20/12).
+      anim.look = stepLook(anim.look, moodLook(p.mood), dt, reduce);
+      anim.rot = stepRotation(anim.rot, p.heading, dt, reduce);
+      const look = anim.look;
+      const loose = looseness(look.scatter);
       p.stageRef.current?.style.setProperty("--locate-g", anim.g.toFixed(3));
 
       const fg = mix(INK, ON_ACCENT, anim.g);
@@ -178,16 +193,15 @@ export function LocateParticles(props: LocateParticlesProps) {
       const angR = (anim.angle * Math.PI) / 180;
       const ca = Math.cos(angR);
       const sa = Math.sin(angR);
-      const weak = p.mood === "weak";
-      const amp = reduce ? 0 : weak ? 7 : 3.2;
-      const scatter = weak ? 1.7 : p.mood === "connecting" ? 1.15 : p.mood === "ranging" ? 0.75 : 1;
-      const breath = reduce ? 0 : Math.sin(t * 1.4) * (p.mood === "connecting" ? 0.03 : 0.012);
-      const dotsAlpha = (1 - smooth(0.82, 1, f01)) * (p.mood === "dim" ? 0.35 : 1);
+      const amp = reduce ? 0 : look.amp;
+      const scatter = look.scatter;
+      const breath = reduce ? 0 : Math.sin(t * 1.4) * look.breath;
+      const dotsAlpha = (1 - smooth(0.82, 1, f01)) * look.alpha;
       const dotColor = p.muted ? GRAY : fg;
 
       if (dotsAlpha > 0.01) {
         for (const q of parts) {
-          const rot = q.a + anim.ringRot + anim.spin;
+          const rot = q.a + particleRotation(anim.rot, loose, q.lag);
           const wob = reduce ? 0 : Math.sin(3 * q.a + t * 0.7) * 0.025 + Math.sin(5 * q.a - t * 0.45) * 0.015;
           const jit = amp * Math.sin(t * q.sp * 2 + q.ph);
           const rr = RING_R * (1 + breath + wob) + q.rj * scatter + jit;
@@ -196,11 +210,11 @@ export function LocateParticles(props: LocateParticlesProps) {
           const lp = easeInOut(Math.max(0, Math.min(1, (f01 - q.delay) / 0.65)));
           const ax = cx + q.ax * ca - q.ay * sa;
           const ay = cy + q.ax * sa + q.ay * ca;
+          // Titileo suave con señal, marcado con la señal débil: se mezclan según `flicker`.
           const twinkle = reduce
             ? 1
-            : weak
-              ? 0.45 + 0.55 * Math.abs(Math.sin(t * q.sp * 3 + q.ph))
-              : 0.75 + 0.25 * Math.sin(t * q.sp * 2.2 + q.ph);
+            : (0.75 + 0.25 * Math.sin(t * q.sp * 2.2 + q.ph)) * (1 - look.flicker) +
+              (0.45 + 0.55 * Math.abs(Math.sin(t * q.sp * 3 + q.ph))) * look.flicker;
           ctx.fillStyle = rgba(dotColor, q.bright * twinkle * dotsAlpha);
           ctx.beginPath();
           ctx.arc(rx + (ax - rx) * lp, ry + (ay - ry) * lp, q.size * (1 - lp * 0.25), 0, Math.PI * 2);
