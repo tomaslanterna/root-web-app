@@ -23,6 +23,6 @@ test("the chat search box cannot be squeezed by the flex column that holds the c
 });
 
 test("the inbox filters reuse the home glass chips", () => {
-  assert.match(chat, /"home-chip", !active && "glass"/);
+  assert.match(chat, /className="home-chip glass"/);
   for (const label of ["Todos", "No leídos", "Crews"]) assert.ok(chat.includes(`label: "${label}"`), label);
 });

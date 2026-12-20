@@ -61,9 +61,13 @@
   user-select: none;
 }
 
+/* Activo: el mismo vidrio, teñido de lima. Casi opaco, así que no necesita desenfocar lo de atrás. */
 .home-chip[data-active] {
-  border: 1px solid transparent;
-  background: #d4ff00;
+  --glass-tint: #d4ff00;
+  --glass-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 46%, rgba(120, 150, 0, 0.16));
+  --glass-touch: rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   color: #0a0a0d;
 }
 
