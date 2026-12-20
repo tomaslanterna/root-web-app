@@ -2,10 +2,10 @@
 
 import { Avatar } from "@/components/ui/Avatar";
 import { MessageComposer } from "@/components/ui/MessageComposer";
-import { Ban, Check, CheckCheck, ChevronLeft, Clock3, Flag, MoreHorizontal, Pin, Trophy, UserRound } from "lucide-react";
+import { Ban, Check, CheckCheck, ChevronLeft, Clock3, Flag, MoreHorizontal, Pin, UserRound } from "lucide-react";
 import { TemporalTag, formatTempCrewEventDate } from "@/components/match/TempCrewCards";
 import Link from "next/link";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useChat, useVisibleMessageReceipts, type ChatMessage } from "@/hooks/useChat";
@@ -13,6 +13,7 @@ import { useChatInfo } from "@/hooks/useChatDirectory";
 import { resolveDeepLinkPath } from "@/lib/deepLinks";
 import { ChatConversationSkeleton, ChatMessagesSkeleton } from "@/components/chat/ChatSkeletons";
 import { SwipeBack } from "@/components/ui/SwipeBack";
+import { CrewChatHeader, CrewChatInfoSheet } from "@/components/chat/CrewChatInfo";
 import { ActionSheet } from "@/components/ui/ActionSheet";
 import { ReportSheet } from "@/components/ui/ReportSheet";
 import { ConfirmModal } from "@/components/ui/Modal";
@@ -64,6 +65,26 @@ export function ChatConversation({ chatId }: { chatId: string }) {
     cancelLongPress();
     setReportTarget({ target: { targetType: "message", targetId: messageId }, title: "Denunciar mensaje" });
   };
+  // Info de la crew (tocar la cápsula del encabezado) y alto del encabezado flotante.
+  const [infoOpen, setInfoOpen] = useState(false);
+  const crewHeaderRef = useRef<HTMLDivElement>(null);
+  const [crewHeaderHeight, setCrewHeaderHeight] = useState(0);
+  const hasCrewHeader = !!chatInfo && chatInfo.type === "CREWS" && !!chatInfo.squad_id;
+  useLayoutEffect(() => {
+    const node = crewHeaderRef.current;
+    if (!hasCrewHeader || !node) {
+      setCrewHeaderHeight(0);
+      return;
+    }
+    const measure = () => setCrewHeaderHeight(Math.round(node.getBoundingClientRect().height));
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasCrewHeader, isLoadingInfo]);
+  // La pantalla queda guardada al irse (cacheComponents): al volver, la info no tiene que seguir abierta.
+  useLayoutEffect(() => () => setInfoOpen(false), []);
   useVisibleMessageReceipts(chatId, messages, currentUser?.id, chatAreaRef, !isLoadingInfo);
 
   useEffect(() => {
@@ -128,6 +149,20 @@ export function ChatConversation({ chatId }: { chatId: string }) {
   const isDirect = chatInfo.type === "DIRECT" && !!otherUser && otherUser.id !== currentUser?.id;
   const otherUsername = otherUser?.username;
   const crewInfoHref = chatInfo.type === "CREWS" && chatInfo.squad_id ? `/crews/${chatInfo.squad_id}` : null;
+  const tempEventPin = isTempCrew && chatInfo.event_id ? (
+        <Link
+          href={`/events/${chatInfo.event_id}`}
+          className="shrink-0 flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-[#14171F]/90 border border-[#D4FF00]/25 text-white hover:bg-white/[0.06] transition-colors"
+        >
+          <Pin className="size-4 text-[#D4FF00] shrink-0" aria-hidden="true" />
+          <span className="flex-1 min-w-0 text-[13px] truncate">
+            <b>{chatInfo.event_title || "Evento"}</b>
+            {chatInfo.event_date && ` · ${formatTempCrewEventDate(chatInfo.event_date, true)}`}
+            {chatInfo.event_location && ` · ${chatInfo.event_location}`}
+          </span>
+          <span className="text-[13px] font-semibold text-[#D4FF00] shrink-0">Ver</span>
+        </Link>
+  ) : null;
   const composerBlocked = isBlocked || blockedHereChat === chatId;
 
   const handleBlock = async () => {
@@ -164,21 +199,31 @@ export function ChatConversation({ chatId }: { chatId: string }) {
     // para arriba y la caja de texto queda pegada al teclado (useKeyboardFrame).
     <div
       data-fixed-screen
-      className={`flex flex-col h-[100dvh] bg-[#0B0D10] text-white${keyboard ? " max-md:fixed max-md:inset-x-0 max-md:z-50" : ""}`}
+      className={`relative flex flex-col h-[100dvh] bg-[#0B0D10] text-white${keyboard ? " max-md:fixed max-md:inset-x-0 max-md:z-50" : ""}`}
       style={keyboard ? { top: keyboard.top, height: keyboard.height } : undefined}
     >
+      {crewInfoHref ? (
+        // Crew: encabezado de vidrio que flota sobre los mensajes, como un grupo de WhatsApp. La cápsula abre la info.
+        <div
+          ref={crewHeaderRef}
+          className="absolute inset-x-0 top-0 z-40 px-3 pb-5 pt-safe-header bg-gradient-to-b from-[#0B0D10] via-[#0B0D10]/85 to-transparent pointer-events-none [&>*]:pointer-events-auto"
+        >
+          <SwipeBack onBack={goBack} />
+          <CrewChatHeader
+            chatInfo={chatInfo}
+            meId={currentUser?.id}
+            onBack={goBack}
+            onOpenInfo={() => setInfoOpen(true)}
+            rankingHref={crewInfoHref}
+          />
+          {tempEventPin && <div className="mt-2.5">{tempEventPin}</div>}
+        </div>
+      ) : (
       <header className="px-4 pb-3 pt-safe-header border-b border-white/10 flex items-center gap-3 glass-header-obsidian sticky top-0 z-40 shrink-0">
         <SwipeBack onBack={goBack} />
         <button type="button" onClick={goBack} aria-label="Volver" className="p-1 rounded-full hover:bg-white/10 text-white transition-colors md:hidden">
           <ChevronLeft className="w-5 h-5" aria-hidden="true" />
         </button>
-        {/* En una crew, tocar la foto o el nombre abre la crew (integrantes, ranking), como la info de un grupo de WhatsApp. */}
-        {crewInfoHref ? (
-          <Link
-            href={crewInfoHref}
-            aria-label={`Ver la crew ${chatInfo.name || ""}`.trim()}
-            className="min-w-0 flex-1 flex items-center gap-3 -my-1 py-1 -mx-1 px-1 rounded-xl hover:bg-white/[0.04] transition-colors focus-visible:outline-2 focus-visible:outline-[#D4FF00]"
-          >
           {isTempCrew ? (
             <span
               aria-hidden="true"
@@ -220,61 +265,6 @@ export function ChatConversation({ chatId }: { chatId: string }) {
             </p>
             )}
           </div>
-          </Link>
-        ) : (
-          <>
-          {isTempCrew ? (
-            <span
-              aria-hidden="true"
-              className="size-10 shrink-0 rounded-xl bg-surface-2 bg-cover bg-center border border-white/10"
-              style={tempEventBanner ? { backgroundImage: `url(${tempEventBanner})` } : undefined}
-            />
-          ) : (
-            <Avatar src={otherUser?.avatarUrl} fallback={otherUser?.name || "U"} username={crewInfoHref ? undefined : otherUser?.username} size="sm" className="ring-2 ring-[#D4FF00]/40" />
-          )}
-          <div className="min-w-0 flex-1">
-            {isTempCrew ? (
-              <div className="min-w-0 flex flex-col gap-0.5">
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="text-[15px] font-bold truncate">{chatInfo.name || "Crew temporal"}</span>
-                  <TemporalTag />
-                </span>
-                <span className="flex items-baseline gap-1 text-xs text-neutral-400">
-                  <span className="font-semibold text-neutral-300 tabular-nums">{chatInfo.participants?.length ?? 0}</span>
-                  <span>integrantes</span>
-                </span>
-              </div>
-            ) : (
-            <p className="text-xs font-black uppercase tracking-wider text-white truncate">
-              {chatInfo.type === "CREWS" ? (
-                <span className="inline-flex items-baseline gap-2">
-                  <span>Crew</span>
-                  <span aria-hidden="true" className="text-neutral-500">·</span>
-                  <span className="inline-flex items-baseline gap-1.5">
-                    <span className="num-display text-xs text-[#D4FF00] pr-px">{chatInfo.participants?.length ?? 0}</span>
-                    <span className="tech-label text-[9px] text-neutral-400">integrantes</span>
-                  </span>
-                </span>
-              ) : (
-                <>
-                  {otherUser?.name}
-                  {otherUser?.isKycVerified && <VerifiedBadge className="ml-1" />}
-                </>
-              )}
-            </p>
-            )}
-          </div>
-          </>
-        )}
-        {/* Acceso visible al ranking (antes solo una flecha): la crew y sus pasos en un toque. */}
-        {crewInfoHref && (
-          <Link
-            href={crewInfoHref}
-            className="h-8 shrink-0 px-2.5 rounded-full bg-white/[0.06] border border-white/10 flex items-center gap-1 text-xs font-semibold text-white hover:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-[#D4FF00]"
-          >
-            <Trophy className="size-3.5 text-[#D4FF00]" aria-hidden="true" /> Ranking
-          </Link>
-        )}
         {chatInfo.event_id && !isTempCrew && <Link href={`/events/${chatInfo.event_id}`} className="shrink-0 tech-label text-[10px] text-[#D4FF00]">Ver evento</Link>}
         {isDirect && (
           <button
@@ -288,21 +278,9 @@ export function ChatConversation({ chatId }: { chatId: string }) {
           </button>
         )}
       </header>
-
-      {isTempCrew && chatInfo.event_id && (
-        <Link
-          href={`/events/${chatInfo.event_id}`}
-          className="mx-4 mt-2.5 shrink-0 flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-[#14171F] border border-[#D4FF00]/25 text-white hover:bg-white/[0.06] transition-colors"
-        >
-          <Pin className="size-4 text-[#D4FF00] shrink-0" aria-hidden="true" />
-          <span className="flex-1 min-w-0 text-[13px] truncate">
-            <b>{chatInfo.event_title || "Evento"}</b>
-            {chatInfo.event_date && ` · ${formatTempCrewEventDate(chatInfo.event_date, true)}`}
-            {chatInfo.event_location && ` · ${chatInfo.event_location}`}
-          </span>
-          <span className="text-[13px] font-semibold text-[#D4FF00] shrink-0">Ver</span>
-        </Link>
       )}
+
+      {!crewInfoHref && tempEventPin && <div className="mx-4 mt-2.5 shrink-0">{tempEventPin}</div>}
 
       {/* Chat Area */}
       <div ref={chatAreaRef} onScroll={() => {
@@ -311,7 +289,11 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         const distance = Math.max(0, area.scrollHeight - area.scrollTop - area.clientHeight);
         distanceFromBottomRef.current = distance;
         nearBottomRef.current = distance < 100;
-      }} className="flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+      }}
+        className="flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+        // Con el encabezado flotante de la crew, el primer mensaje arranca debajo y los demás pasan por detrás.
+        style={crewHeaderHeight ? { paddingTop: crewHeaderHeight } : undefined}
+      >
         {hasMore && <button onClick={() => void loadOlderMessages().catch(() => undefined)} disabled={isLoadingMore} className="mb-4 w-full text-xs text-neutral-400">{isLoadingMore ? "Cargando…" : "Cargar mensajes anteriores"}</button>}
         {error && <button onClick={() => void refreshMessages().catch(() => undefined)} className="mb-3 text-xs text-red-300">{error}</button>}
         {isLoadingChat && messages.length === 0 ? (
@@ -468,6 +450,18 @@ export function ChatConversation({ chatId }: { chatId: string }) {
         )}
       </div>
 
+      {crewInfoHref && (
+        <CrewChatInfoSheet
+          open={infoOpen}
+          onClose={() => setInfoOpen(false)}
+          chatInfo={chatInfo}
+          meId={currentUser?.id}
+          messages={messages}
+          hasMoreMessages={hasMore}
+          isLoadingMore={isLoadingMore}
+          onLoadMore={() => void loadOlderMessages().catch(() => undefined)}
+        />
+      )}
       {isDirect && otherUser && (
         <ActionSheet
           isOpen={showActions}
