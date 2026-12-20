@@ -693,115 +693,16 @@ input[type="date"]::-webkit-date-and-time-value {
 
 
 /* ── Movimiento de la interfaz ──────────────────────────────────────────────────────────────────────
-   1. Cambio de pantalla: en mobile, swipe lateral como en una app nativa; en web, un fundido corto. Solo se mueve la pantalla
-      (PageTransition, clase .page-slide); la barra de navegación tiene su propia capa (root-bottom-nav /
-      root-top-nav) que queda quieta y por encima.
-      Adelante: la nueva entra desde la derecha y la anterior se corre un poco a la izquierda.
-      Atrás (html[data-nav-dir="back"], ver lib/navDirection.ts): al revés.
+   1. Cambio de pantalla: la pantalla nueva entra sola, con una animación de `translate` y `opacity` (PageTransition y
+      lib/navDirection.ts): desde la derecha al abrir, desde la izquierda al volver. No se usan View Transitions: obligan
+      a sacar una foto de la pantalla que se va y de la que llega antes de moverse, y en iPhone, saliendo de la home de
+      eventos, la app quedaba congelada 1–2 s (dic 2026). Las pestañas de la barra cambian al instante.
    2. Pestañas: el contenido nuevo entra con .tab-panel-in y el indicador (TabIndicator) se desliza.
    3. Botones, pestañas y opciones cambian de color con transición en vez de saltar. */
 
 :root {
   --nav-slide-duration: 340ms;
   --nav-slide-ease: cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-/* La raíz solo tiene el fondo: queda quieta. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}
-
-/* Sin morph de tamaño: cada capa ocupa su lugar final y solo se desliza. */
-::view-transition-group(.page-slide),
-::view-transition-group(root-bottom-nav),
-::view-transition-group(root-top-nav) {
-  animation: none;
-}
-::view-transition-group(.page-slide) {
-  z-index: 1;
-}
-::view-transition-group(root-bottom-nav),
-::view-transition-group(root-top-nav) {
-  z-index: 2;
-}
-
-::view-transition-old(.page-slide) {
-  animation: var(--nav-slide-duration) var(--nav-slide-ease) both root-slide-out-left;
-}
-::view-transition-new(.page-slide) {
-  animation: var(--nav-slide-duration) var(--nav-slide-ease) both root-slide-in-right;
-}
-
-html[data-nav-dir="back"]::view-transition-old(.page-slide) {
-  z-index: 1;
-  animation-name: root-slide-out-right;
-}
-html[data-nav-dir="back"]::view-transition-new(.page-slide) {
-  animation-name: root-slide-in-left;
-}
-
-/* La barra no se mueve: se muestra la nueva, fija, por encima de la pantalla que se desliza. */
-::view-transition-old(root-bottom-nav),
-::view-transition-old(root-top-nav) {
-  display: none;
-}
-::view-transition-new(root-bottom-nav),
-::view-transition-new(root-top-nav) {
-  animation: none;
-}
-
-/* En web el swipe lateral no tiene sentido (no hay gesto ni pila de pantallas): la nueva aparece con un fundido corto. */
-@media (min-width: 768px) {
-  ::view-transition-old(.page-slide),
-  html[data-nav-dir="back"]::view-transition-old(.page-slide) {
-    animation: 120ms ease-out both root-page-fade-out;
-  }
-  ::view-transition-new(.page-slide),
-  html[data-nav-dir="back"]::view-transition-new(.page-slide) {
-    animation: 220ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both root-page-fade-in;
-  }
-}
-@keyframes root-page-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes root-page-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-/* El gesto de volver (SwipeBack) ya anima la pantalla: no se suma otra transición encima. */
-html.root-swipe-back::view-transition-old(*),
-html.root-swipe-back::view-transition-new(*),
-html.root-swipe-back::view-transition-group(*) {
-  animation: none !important;
-}
-
-@keyframes root-slide-in-right {
-  from {
-    transform: translateX(100%);
-  }
-}
-@keyframes root-slide-out-left {
-  to {
-    transform: translateX(-28%);
-    opacity: 0.6;
-  }
-}
-@keyframes root-slide-in-left {
-  from {
-    transform: translateX(-28%);
-    opacity: 0.6;
-  }
-}
-@keyframes root-slide-out-right {
-  to {
-    transform: translateX(100%);
-  }
 }
 
 /* Contenido de una pestaña recién elegida. */
@@ -850,12 +751,6 @@ html.root-swipe-back::view-transition-group(*) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(*),
-  ::view-transition-new(*),
-  ::view-transition-group(*) {
-    animation-duration: 0s !important;
-    animation-delay: 0s !important;
-  }
   .tab-panel-in {
     animation: none;
   }
