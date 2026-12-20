@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AxiosError } from "axios";
 import { Camera, Loader2 } from "lucide-react";
 import { cropCommunityCoverToJpeg } from "@/lib/compressImage";
+import { INFO_GLASS_PILL, INFO_SECTION } from "./infoStyles";
 import {
   COMMUNITY_COVER_HEIGHT,
   COMMUNITY_COVER_WIDTH,
@@ -81,15 +82,17 @@ export function CommunityCoverEditor({ cover, children, hasCustomCover, isSaving
         )}
         {children}
         {!preview && (
+          <div className="absolute right-3 top-3 z-[1]">
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
             disabled={busy}
-            className="absolute right-3 top-3 z-[1] flex h-11 items-center gap-1.5 rounded-full border border-white/15 bg-black/65 px-3.5 text-[13px] font-semibold text-white backdrop-blur-md transition-colors hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60"
+            className={INFO_GLASS_PILL}
           >
             {isPreparing ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Camera className="size-4" aria-hidden="true" />}
             Cambiar portada
           </button>
+          </div>
         )}
         <input
           ref={inputRef}
@@ -107,7 +110,7 @@ export function CommunityCoverEditor({ cover, children, hasCustomCover, isSaving
       </div>
 
       {preview ? (
-        <div className="space-y-3 rounded-2xl border border-line bg-surface p-3.5">
+        <div className={`${INFO_SECTION} space-y-3 p-3.5`}>
           <p className="m-0 text-[13px] leading-snug text-ink-2">
             Así se va a ver la portada. Se recorta al centro en formato 5:2 ({COMMUNITY_COVER_WIDTH} × {COMMUNITY_COVER_HEIGHT}).
           </p>
@@ -119,7 +122,7 @@ export function CommunityCoverEditor({ cover, children, hasCustomCover, isSaving
               type="button"
               onClick={() => setPreview(null)}
               disabled={isSaving}
-              className="h-11 flex-1 rounded-control border border-line-strong bg-surface-2 text-sm font-semibold text-ink transition-colors hover:bg-[#23272D] disabled:opacity-60"
+              className="glass h-11 flex-1 rounded-full text-sm font-semibold text-ink disabled:opacity-60"
             >
               Cancelar
             </button>
@@ -127,7 +130,7 @@ export function CommunityCoverEditor({ cover, children, hasCustomCover, isSaving
               type="button"
               onClick={() => void save(preview.file)}
               disabled={isSaving}
-              className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-control bg-accent text-sm font-semibold text-on-accent transition-transform active:scale-[0.98] disabled:opacity-60"
+              className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-accent text-sm font-semibold text-on-accent transition-transform active:scale-[0.98] disabled:opacity-60"
             >
               {isSaving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
               Guardar portada

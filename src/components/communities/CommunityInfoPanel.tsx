@@ -7,15 +7,12 @@ import {
   CheckCircle2,
   Crown,
   Loader2,
-  MapPin,
   MessageSquare,
   ShieldAlert,
   UserMinus,
   UserPlus,
-  Users,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { CommunityCover } from "./CommunityCover";
 import { CommunityCoverEditor } from "./CommunityCoverEditor";
@@ -24,6 +21,7 @@ import { CommunityModeration } from "./CommunityModeration";
 import { MembersList } from "./MembersList";
 import { PromotedEvents } from "./PromotedEvents";
 import type { Community } from "@/types/communities";
+import { INFO_LABEL, INFO_ROW, INFO_SECTION, INFO_TILE } from "./infoStyles";
 
 interface CommunityInfoPanelProps {
   isOpen: boolean;
@@ -72,6 +70,7 @@ export function CommunityInfoPanel({
   coverError,
 }: CommunityInfoPanelProps) {
   const [showModeration, setShowModeration] = useState(false);
+  const canContactRrpp = Boolean(community.contact && canContact);
   // Portada 5:2, igual que en la tarjeta del listado (estándar en src/lib/communityCover.ts).
   const coverImage = (
     <CommunityCover
@@ -85,12 +84,12 @@ export function CommunityInfoPanel({
     <>
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0D10] via-black/15 to-transparent" />
       <div className="pointer-events-none absolute inset-x-4 bottom-4">
-        <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#D4FF00]">
-          {community.category}
-        </p>
+        {community.category && (
+          <p className="text-[12px] font-semibold text-[#D4FF00]">{community.category}</p>
+        )}
         <h2
           id="community-overview-heading"
-          className="mt-1 line-clamp-2 text-2xl font-black uppercase leading-none tracking-tight text-white"
+          className="mt-0.5 line-clamp-2 text-[22px] font-bold leading-tight text-white"
         >
           {community.name}
         </h2>
@@ -105,34 +104,23 @@ export function CommunityInfoPanel({
       title={`Información de ${community.name}`}
       presentation="screen"
       header={
-        <div className="flex min-h-16 items-center gap-3 border-b border-white/[0.06] bg-[#0B0D10]/95 px-4 py-2 backdrop-blur-xl">
-          <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-[#15181d] ring-1 ring-white/10">
-            <CommunityCover
-              coverImageUrl={community.coverImageUrl}
-              category={community.category}
-              sizes="40px"
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-extrabold tracking-tight text-white">
-              {community.name}
-            </p>
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#D4FF00]">
-              Información de la comunidad
-            </p>
-          </div>
+        // Como la info de la crew: título centrado y cerrar en un botón redondo de vidrio, sin línea abajo.
+        <div className="relative flex h-14 items-center justify-center px-14">
+          <p className="m-0 truncate text-[15px] font-semibold text-white">Info de la comunidad</p>
+          <div className="absolute right-3 top-1/2 -translate-y-1/2">
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar información de la comunidad"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4FF00]/70"
+            className="glass flex size-10 items-center justify-center rounded-full text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4FF00]"
           >
-            <X className="h-5 w-5" />
+            <X className="size-5" aria-hidden="true" />
           </button>
+          </div>
         </div>
       }
     >
-      <div className="space-y-8 pb-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-reduce:transform-none motion-reduce:transition-none">
+      <div className="space-y-7 pb-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-reduce:transform-none motion-reduce:transition-none">
         <section aria-labelledby="community-overview-heading" className="space-y-5">
           {isRRPP && onSaveCover ? (
             <CommunityCoverEditor
@@ -151,120 +139,101 @@ export function CommunityInfoPanel({
             </div>
           )}
 
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-neutral-300">
-            <span className="inline-flex items-center gap-1.5">
-              <Users className="h-4 w-4 text-[#D4FF00]" />
-              <strong className="num-display text-sm text-white">{community.membersCount}</strong>
-              {community.membersCount === 1 ? "miembro" : "miembros"}
-            </span>
-            {community.zone && (
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="h-4 w-4 text-[#D4FF00]" />
-                {community.zone}
-              </span>
-            )}
+          <div className="flex flex-col items-center gap-1.5 text-center">
+            <p className="m-0 text-sm text-white/60">
+              {[
+                `${community.membersCount.toLocaleString("es-AR")} ${community.membersCount === 1 ? "integrante" : "integrantes"}`,
+                community.zone,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
             {isRRPP ? (
-              <span className="inline-flex items-center gap-1.5 text-[#D4FF00]">
-                <Crown className="h-4 w-4" /> Administrás esta comunidad
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#D4FF00]/12 px-2.5 py-1 text-[12px] font-semibold text-[#D4FF00]">
+                <Crown className="size-3.5" aria-hidden="true" /> Administrás esta comunidad
               </span>
             ) : isMember ? (
-              <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                <CheckCircle2 className="h-4 w-4" /> Sos miembro
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/10 px-2.5 py-1 text-[12px] font-semibold text-emerald-300">
+                <CheckCircle2 className="size-3.5" aria-hidden="true" /> Sos miembro
               </span>
             ) : null}
           </div>
 
-          <div>
-            <h3 className="text-[10px] font-black uppercase tracking-[0.18em] text-neutral-500">
-              Acerca de
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-neutral-300">
-              {community.description || "Esta comunidad todavía no agregó una descripción."}
-            </p>
-          </div>
+          {!isMember && !isRRPP && (
+            <button
+              type="button"
+              onClick={onChangeMembership}
+              disabled={isChangingMembership || isAuthLoading}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-on-accent transition-transform active:scale-[0.98] disabled:opacity-60"
+            >
+              {isChangingMembership ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <UserPlus className="size-4" aria-hidden="true" />
+              )}
+              {isLoggedIn ? "Unirme a la comunidad" : "Iniciá sesión para unirte"}
+            </button>
+          )}
 
-          <div className="flex flex-wrap gap-2 border-t border-white/[0.06] pt-4">
-            {!isRRPP && (
-              <Button
-                variant={isMember ? "outline" : "primary"}
-                size="sm"
-                onClick={onChangeMembership}
-                disabled={isChangingMembership || isAuthLoading}
-                className="min-h-11 flex-1 text-xs font-black uppercase tracking-wider"
-              >
-                {isChangingMembership ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : isMember ? (
-                  <UserMinus className="h-4 w-4" />
-                ) : (
-                  <UserPlus className="h-4 w-4" />
-                )}
-                {!isLoggedIn
-                  ? "Iniciá sesión para unirte"
-                  : isMember
-                    ? "Salir de la comunidad"
-                    : "Unirme a la comunidad"}
-              </Button>
-            )}
-
-            {isMember && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={isMuting}
-                onClick={onToggleMuted}
-                className="h-11 min-w-11 px-3"
-                title={community.muted ? "Activar avisos" : "Silenciar avisos"}
-              >
-                {community.muted ? (
-                  <BellOff className="h-4 w-4 text-neutral-400" />
-                ) : (
-                  <Bell className="h-4 w-4 text-[#D4FF00]" />
-                )}
-              </Button>
-            )}
-
-            {community.contact && canContact && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={isContacting}
-                onClick={onContact}
-                className="h-11 min-w-11 gap-1.5 px-3 text-xs"
-                title="Contactar al RRPP"
-              >
-                <MessageSquare className="h-4 w-4" />
-                <span>RRPP</span>
-              </Button>
-            )}
-
-            {isRRPP && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowModeration((current) => !current)}
-                aria-expanded={showModeration}
-                className="h-11 gap-1.5 border-[#D4FF00]/30 px-3 text-xs text-[#D4FF00]"
-              >
-                <ShieldAlert className="h-4 w-4" /> Moderación
-              </Button>
-            )}
-          </div>
+          {(isMember || canContactRrpp || isRRPP) && (
+            <div className="flex gap-2.5">
+              {isMember && (
+                <button
+                  type="button"
+                  onClick={onToggleMuted}
+                  disabled={isMuting}
+                  aria-pressed={community.muted}
+                  className={INFO_TILE}
+                >
+                  {community.muted ? (
+                    <BellOff className="size-5 text-white/60" aria-hidden="true" />
+                  ) : (
+                    <Bell className="size-5 text-[#D4FF00]" aria-hidden="true" />
+                  )}
+                  {community.muted ? "Silenciada" : "Avisos"}
+                </button>
+              )}
+              {canContactRrpp && (
+                <button type="button" onClick={onContact} disabled={isContacting} className={INFO_TILE}>
+                  {isContacting ? (
+                    <Loader2 className="size-5 animate-spin text-[#D4FF00]" aria-hidden="true" />
+                  ) : (
+                    <MessageSquare className="size-5 text-[#D4FF00]" aria-hidden="true" />
+                  )}
+                  Escribir al RRPP
+                </button>
+              )}
+              {isRRPP && (
+                <button
+                  type="button"
+                  onClick={() => setShowModeration((current) => !current)}
+                  aria-expanded={showModeration}
+                  className={INFO_TILE}
+                >
+                  <ShieldAlert className="size-5 text-[#D4FF00]" aria-hidden="true" />
+                  Moderación
+                </button>
+              )}
+            </div>
+          )}
 
           {(hasMembershipError || hasMuteError) && (
-            <p role="alert" className="text-xs font-bold text-red-400">
+            <p role="alert" className="m-0 text-center text-xs font-semibold text-red-400">
               No pudimos actualizar la comunidad. Intentá nuevamente.
             </p>
           )}
 
-          {isRRPP && showModeration && (
-            <div className="border-t border-white/[0.06] pt-4">
-              <CommunityModeration communityId={community.id} />
-            </div>
-          )}
+          {isRRPP && showModeration && <CommunityModeration communityId={community.id} />}
+
+          <div className="flex flex-col gap-2">
+            <h3 className={INFO_LABEL}>Acerca de</h3>
+            <p className={`${INFO_SECTION} m-0 px-4 py-3.5 text-[15px] leading-relaxed text-white/85`}>
+              {community.description || "Esta comunidad todavía no agregó una descripción."}
+            </p>
+          </div>
         </section>
 
-        <section aria-labelledby="community-events-heading" className="border-t border-white/[0.06] pt-7">
+        <section aria-labelledby="community-events-heading" >
           <h2 id="community-events-heading" className="sr-only">
             Eventos de la comunidad
           </h2>
@@ -287,7 +256,7 @@ export function CommunityInfoPanel({
           )}
         </section>
 
-        <section aria-labelledby="community-members-heading" className="border-t border-white/[0.06] pt-7">
+        <section aria-labelledby="community-members-heading" >
           <h2 id="community-members-heading" className="sr-only">
             Miembros de la comunidad
           </h2>
@@ -298,6 +267,23 @@ export function CommunityInfoPanel({
             isGuest={isGuest}
           />
         </section>
+
+        {isMember && !isRRPP && (
+          // Como "Salir del grupo" de WhatsApp: al final, en rojo.
+          <button
+            type="button"
+            onClick={onChangeMembership}
+            disabled={isChangingMembership || isAuthLoading}
+            className={`${INFO_SECTION} ${INFO_ROW} w-full text-left text-[15px] font-medium text-red-400 disabled:opacity-60`}
+          >
+            {isChangingMembership ? (
+              <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+            ) : (
+              <UserMinus className="size-5" aria-hidden="true" />
+            )}
+            Salir de la comunidad
+          </button>
+        )}
       </div>
     </Modal>
   );
