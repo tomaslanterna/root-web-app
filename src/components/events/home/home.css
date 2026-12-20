@@ -235,14 +235,13 @@
 }
 
 /* ---------- Tarjeta "¿Organizás un evento?" ----------
-   Emil (20/12): mismo diseño, pero más compacta. Con 66px ocupaba mucho y con 50px quedó
-   chica: 58px de alto y el ancho de su contenido. */
+   Emil (20/12): mismo diseño a todo el ancho de la página, alineada con las demás tarjetas. No angostarla:
+   con el ancho de su contenido quedaba chica. */
 .org-cta {
   position: relative;
-  height: 58px;
-  width: fit-content;
-  max-width: 100%;
-  border-radius: 18px;
+  height: 64px;
+  width: 100%;
+  border-radius: 20px;
   background: #131316;
   overflow: hidden;
   isolation: isolate;
@@ -258,8 +257,8 @@
   position: absolute;
   left: -20px;
   top: 50%;
-  width: 106px;
-  height: 106px;
+  width: 116px;
+  height: 116px;
   translate: 0 -50%;
   background: radial-gradient(circle, rgba(212, 255, 0, 0.12), rgba(212, 255, 0, 0) 65%);
   pointer-events: none;
@@ -267,9 +266,9 @@
 }
 
 .org-cta__icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: linear-gradient(180deg, #e6ff5c, #c6ee00);
   color: #0a0a0d;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -1px 0 rgba(0, 0, 0, 0.08), 0 3px 12px rgba(212, 255, 0, 0.25);
@@ -278,11 +277,11 @@
 /* Botón "Publicar" de vidrio líquido. */
 .liquid-btn {
   position: relative;
-  height: 32px;
-  border-radius: 16px;
-  padding: 0 12px;
+  height: 34px;
+  border-radius: 17px;
+  padding: 0 14px;
   color: #d4ff00;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   isolation: isolate;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.06) 48%, rgba(212, 255, 0, 0.1));
@@ -303,7 +302,7 @@
   right: 8%;
   top: 2px;
   height: 46%;
-  border-radius: 16px 16px 40% 40% / 16px 16px 100% 100%;
+  border-radius: 17px 17px 40% 40% / 17px 17px 100% 100%;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0));
   pointer-events: none;
 }
@@ -316,6 +315,36 @@
   z-index: -1;
   background: radial-gradient(closest-side, rgba(212, 255, 0, 0.18), rgba(212, 255, 0, 0));
   pointer-events: none;
+}
+
+/* ---------- Fiesta del día bajo el header (LiveEventBanner): `.glass` con una pastilla del mismo material ----------
+   La pastilla no desenfoca: ya está sobre el vidrio de la tarjeta. */
+.live-pill {
+  --pill: 255, 255, 255;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 48%, rgba(var(--pill), 0.14)), rgba(var(--pill), 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    inset 0 0 0 0.5px rgba(var(--pill), 0.36),
+    inset 0 -6px 10px -7px rgba(var(--pill), 0.5);
+}
+
+.live-pill[data-tone="lime"] {
+  --pill: 212, 255, 0;
+  color: #d4ff00;
+}
+
+.live-pill[data-tone="live"] {
+  --pill: 255, 90, 54;
+  color: #ff8a6e;
 }
 
 /* ---------- Selector de vista (Afiches / Agenda / Mes) ---------- */

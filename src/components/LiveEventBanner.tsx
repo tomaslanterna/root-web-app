@@ -1,5 +1,6 @@
 "use client";
 
+import "@/components/events/home/home.css";
 import React, { useEffect, useState } from "react";
 import { debugLog } from "@/lib/debugLog";
 import Link from "next/link";
@@ -226,111 +227,57 @@ export function LiveEventBanner({
     <Link
       href={targetHref}
       aria-label={`${liveEvent.title}.`}
-      className="group flex items-center gap-2.5 sm:gap-3 w-full my-2.5 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl bg-surface border border-line text-ink transition-[background-color,border-color,transform] duration-200 hover:bg-surface-2 active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-accent motion-safe:animate-fade-in shadow-sm min-h-[52px]"
+      className="glass group flex items-center gap-3 w-full h-[60px] my-2.5 pl-2 pr-2.5 rounded-[20px] text-ink active:scale-[1.015] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-accent"
     >
-      {/* 1. Flyer cuadrado compacto */}
-      <div className="relative size-11 sm:size-12 shrink-0 rounded-xl overflow-hidden bg-surface-2 border border-line/60 shadow-inner">
+      {/* 1. Afiche */}
+      <div className="relative size-11 shrink-0 rounded-[13px] overflow-hidden bg-white/[0.06]">
         {imageUrl && !imageError ? (
           <img
             src={imageUrl}
-            alt={liveEvent.title}
+            alt=""
             onError={() => setImageError(true)}
-            className="size-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="size-full object-cover"
           />
         ) : (
-          <div className="size-full flex items-center justify-center bg-gradient-to-br from-surface-2 to-surface text-accent">
+          <div className="size-full flex items-center justify-center text-accent">
             <Music className="size-4" aria-hidden="true" />
           </div>
         )}
+        <span aria-hidden="true" className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.2)]" />
       </div>
 
-      {/* 2. Info central */}
-      <div className="flex-1 min-w-0 flex flex-col justify-center gap-0.5">
+      {/* 2. Nombre y, según el estado, "En vivo" (en la fiesta) o la hora (antes de ir). Ya arrancada y sin llegar: solo el nombre. */}
+      <div className="flex-1 min-w-0 flex flex-col justify-center gap-[3px]">
+        <h3 className="m-0 text-[15px] font-semibold text-[#F5F5F7] truncate leading-tight">{liveEvent.title}</h3>
         {mode === "dancing" ? (
-          <>
-            {/* Estado 3 (Cuando ya ingresó): punto rojo tintineando con "En vivo" */}
-            <div className="flex items-center gap-1.5 text-xs leading-none">
-              <span className="relative flex size-2 shrink-0" aria-hidden="true">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-live opacity-75" />
-                <span className="relative inline-flex rounded-full size-2 bg-live" />
-              </span>
-              <span className="text-[11px] font-black uppercase tracking-wider text-live">
-                En vivo
-              </span>
-            </div>
-            {/* Abajo el nombre del evento */}
-            <h3 className="text-xs sm:text-sm font-black text-ink uppercase tracking-tight truncate leading-tight">
-              {liveEvent.title}
-            </h3>
-          </>
-        ) : mode === "started_away" ? (
-          <>
-            {/* Estado 2 (Ya arrancó pero no está ahí): solo el nombre del evento (sin hora, sin textos debajo) */}
-            <h3 className="text-xs sm:text-sm font-black text-ink uppercase tracking-tight truncate leading-tight">
-              {liveEvent.title}
-            </h3>
-          </>
-        ) : (
-          <>
-            {/* Estado 1 (Antes de ir a la fiesta): hora tal cual está ahora y abajo el nombre */}
-            <div className="flex items-center gap-1.5 text-xs text-ink-2 leading-none">
-              <Clock className="size-3 text-accent shrink-0" aria-hidden="true" />
-              <span className="font-bold text-ink">{startHour}</span>
-            </div>
-            <h3 className="text-xs sm:text-sm font-black text-ink uppercase tracking-tight truncate leading-tight">
-              {liveEvent.title}
-            </h3>
-          </>
-        )}
-      </div>
-
-      {/* 3. Lado derecho */}
-      <div className="flex items-center gap-1.5 shrink-0 pl-1 text-right">
-        {mode === "dancing" ? (
-          <>
-            {/* Estado 3: pasos con la palabra "pasos" abajo y al lado chevron */}
-            <div className="flex flex-col items-end justify-center">
-              <span className="num-display text-lg sm:text-xl text-accent leading-none font-black tracking-tight">
-                {totalSessionSteps.toLocaleString("en-US")}
-              </span>
-              <span className="text-[8px] sm:text-[9px] font-bold text-ink-2 uppercase tracking-wider mt-0.5">
-                pasos
-              </span>
-            </div>
-            <ChevronRight
-              className="size-4 text-accent/80 group-hover:text-accent transition-colors shrink-0"
-              aria-hidden="true"
-            />
-          </>
-        ) : mode === "started_away" ? (
-          <>
-            {/* Estado 2: solo "¡No te lo pierdas!" donde estaba la cuenta regresiva en rojo */}
-            <span className="text-xs sm:text-sm font-black uppercase tracking-tight text-live">
-              ¡No te lo pierdas!
+          <span className="flex items-center gap-1.5 text-[12.5px] font-semibold leading-none text-live-ink">
+            <span className="relative flex size-2 shrink-0" aria-hidden="true">
+              <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-live opacity-75" />
+              <span className="relative inline-flex rounded-full size-2 bg-live" />
             </span>
-            <ChevronRight
-              className="size-4 text-live/80 group-hover:text-live transition-colors shrink-0"
-              aria-hidden="true"
-            />
-          </>
-        ) : (
-          <>
-            {/* Estado 1: cuenta regresiva donde está */}
-            <div className="flex flex-col items-end justify-center">
-              <span className="num-display text-sm sm:text-base text-accent leading-none font-black tracking-tight font-mono">
-                {mounted ? formatCountdown(msUntilStart) : "02:14:45"}
-              </span>
-              <span className="text-[8px] sm:text-[9px] font-bold text-ink-3 uppercase tracking-wider mt-0.5">
-                comienza en
-              </span>
-            </div>
-            <ChevronRight
-              className="size-4 text-ink-3 group-hover:text-accent transition-colors shrink-0"
-              aria-hidden="true"
-            />
-          </>
-        )}
+            En vivo
+          </span>
+        ) : mode === "before_start" ? (
+          <span className="flex items-center gap-1 text-[12.5px] leading-none text-[#AEAEB2]">
+            <Clock className="size-3 shrink-0" aria-hidden="true" />
+            Empieza {startHour}
+          </span>
+        ) : null}
       </div>
+
+      {/* 3. Pastilla: pasos, "¡No te lo pierdas!" o cuenta regresiva. */}
+      <span className="live-pill shrink-0" data-tone={mode === "started_away" ? "live" : "lime"}>
+        {mode === "dancing" ? (
+          <span>
+            <span className="tabular-nums">{totalSessionSteps.toLocaleString("en-US")}</span> pasos
+          </span>
+        ) : mode === "started_away" ? (
+          "¡No te lo pierdas!"
+        ) : (
+          <span className="tabular-nums">{mounted ? formatCountdown(msUntilStart) : "02:14:45"}</span>
+        )}
+        <ChevronRight className="size-3.5 -mr-1 ml-0.5 opacity-70" aria-hidden="true" />
+      </span>
     </Link>
     {mode === "dancing" && <FindMyCrewButton eventId={liveEvent.id} />}
     {missing.length > 0 && (
