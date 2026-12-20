@@ -89,6 +89,19 @@ test("el color entra entre 40° y 20°", () => {
   assert.equal(g.greenness("gpsOnly", 0), 0);
 });
 
+test("el lado y el color siguen a la flecha dibujada", () => {
+  // La prueba del 20/12: la flecha a -62° (izquierda) tiene que decir "a tu izquierda" y sin lima.
+  assert.deepEqual(plain(g.shownArrow(-62, "right")), { side: "left", green: 0 });
+  // Al girar hacia el amigo: a la derecha sin color, adelante con todo el color.
+  assert.deepEqual(plain(g.shownArrow(55, "left")), { side: "right", green: 0 });
+  assert.deepEqual(plain(g.shownArrow(8, "right")), { side: "ahead", green: 1 });
+  // "adelante" no parpadea en el borde (sale recién pasados los 25°), y el color ya se va yendo.
+  const edge = g.shownArrow(23, "ahead");
+  assert.equal(edge.side, "ahead");
+  assert.ok(edge.green > 0.8 && edge.green < 1);
+  assert.equal(g.shownArrow(-27, "ahead").side, "left");
+});
+
 test("distancias en metros", () => {
   assert.equal(g.formatLocateDistance(37.4), "37 m");
   assert.equal(g.formatLocateDistance(3.44), "3,4 m");
