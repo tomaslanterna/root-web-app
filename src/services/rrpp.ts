@@ -3,6 +3,7 @@ import type {
   RrppPanel,
   RrppRanking,
   RrppReferralClaim,
+  RrppAllTicketLinks,
   RrppTicketLink,
   RrppTicketLinks,
 } from "@/types/rrpp";
@@ -36,16 +37,34 @@ export async function getMyRrppTicketLinks(): Promise<RrppTicketLinks> {
   return { events: data.events ?? [] };
 }
 
-/** Guarda mi link de entradas para un evento (`eventId` es el UUID). Devuelve el link normalizado por el backend. */
-export async function setMyRrppTicketLink({ eventId, ticketUrl }: { eventId: string; ticketUrl: string }): Promise<RrppTicketLink> {
-  const { data } = await api.put<RrppTicketLink>(
-    `/v1/events/${encodeURIComponent(eventId)}/rrpps/me/ticket-url`,
-    { ticketUrl },
-  );
+/** Links de todos los RRPP oficiales en los eventos próximos o en curso (solo ADMIN; el resto recibe 403). */
+export async function getAllRrppTicketLinks(): Promise<RrppAllTicketLinks> {
+  const { data } = await api.get<RrppAllTicketLinks>("/v1/rrpp/ticket-links");
+  return { events: (data.events ?? []).map((event) => ({ ...event, rrpps: event.rrpps ?? [] })) };
+}
+
+function ticketUrlPath(eventId: string, userId: string): string {
+  return `/v1/events/${encodeURIComponent(eventId)}/rrpps/${encodeURIComponent(userId)}/ticket-url`;
+}
+
+/**
+ * Guarda el link de entradas de un RRPP en un evento (`eventId` es el UUID; `userId` "me" es quien pide, un ADMIN
+ * puede pasar el de cualquier RRPP). Devuelve el link normalizado por el backend.
+ */
+export async function setRrppTicketLink({
+  eventId,
+  userId = "me",
+  ticketUrl,
+}: {
+  eventId: string;
+  userId?: string;
+  ticketUrl: string;
+}): Promise<RrppTicketLink> {
+  const { data } = await api.put<RrppTicketLink>(ticketUrlPath(eventId, userId), { ticketUrl });
   return data;
 }
 
-/** Quita mi link: "Ir a la ticketera" vuelve a usar el link general del evento. */
-export async function clearMyRrppTicketLink(eventId: string): Promise<void> {
-  await api.delete(`/v1/events/${encodeURIComponent(eventId)}/rrpps/me/ticket-url`);
+/** Quita el link: "Ir a la ticketera" vuelve a usar el link general del evento. */
+export async function clearRrppTicketLink({ eventId, userId = "me" }: { eventId: string; userId?: string }): Promise<void> {
+  await api.delete(ticketUrlPath(eventId, userId));
 }

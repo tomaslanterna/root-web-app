@@ -11,7 +11,17 @@ vm.runInNewContext(
   }).outputText,
   { exports: api, URL },
 );
-const { checkRrppTicketLink, rrppTicketLinkSummary, linkHost, RRPP_TICKET_URL_MAX_LENGTH } = api;
+const {
+  checkRrppTicketLink,
+  rrppTicketLinkSummary,
+  linkHost,
+  RRPP_TICKET_URL_MAX_LENGTH,
+  ticketLinkKey,
+  mineAsEventLinks,
+  withTicketLink,
+  ticketLinksCount,
+} = api;
+const plain = (value) => JSON.parse(JSON.stringify(value));
 
 // Los mismos casos que TestNormalizeRRPPTicketURL del backend (domain/event_rrpp_test.go).
 const accepted = [
@@ -67,4 +77,31 @@ test("muestra el dominio sin www", () => {
   assert.equal(linkHost("https://www.redtickets.uy/e/1"), "redtickets.uy");
   assert.equal(linkHost("nada"), null);
   assert.equal(linkHost(undefined), null);
+});
+
+test("mis eventos pasan a la forma del listado de ADMIN con un solo RRPP, \"me\"", () => {
+  const mine = mineAsEventLinks([
+    { eventId: "e1", title: "Fiesta", date: "2026-12-31T23:00:00Z", eventTicketUrl: "https://t.com", ticketUrl: "https://t.com/vale" },
+    { eventId: "e2", title: "Otra", date: "2027-01-02T23:00:00Z" },
+  ]);
+  assert.deepEqual(plain(mine[0].rrpps), [{ userId: "me", name: "", username: "", ticketUrl: "https://t.com/vale" }]);
+  assert.equal(mine[0].ticketUrl, undefined);
+  assert.equal(mine[0].eventTicketUrl, "https://t.com");
+  assert.equal(mine[1].rrpps[0].ticketUrl, null);
+  assert.equal(ticketLinkKey("e1", "me"), "e1:me");
+});
+
+test("withTicketLink cambia solo el RRPP del evento indicado", () => {
+  const events = [
+    { eventId: "e1", title: "A", date: "", rrpps: [{ userId: "u1", name: "", username: "", ticketUrl: null }, { userId: "u2", name: "", username: "", ticketUrl: "https://x.com" }] },
+    { eventId: "e2", title: "B", date: "", rrpps: [{ userId: "u1", name: "", username: "", ticketUrl: null }] },
+  ];
+  const next = withTicketLink(events, "e1", "u1", "https://t.com/u1");
+  assert.equal(next[0].rrpps[0].ticketUrl, "https://t.com/u1");
+  assert.equal(next[0].rrpps[1], events[0].rrpps[1]);
+  assert.equal(next[1], events[1]);
+  assert.equal(withTicketLink(next, "e1", "u1", "https://t.com/u1"), next, "sin cambios devuelve lo mismo");
+  assert.equal(withTicketLink(events, "e9", "u1", null), events);
+  assert.deepEqual(plain(ticketLinksCount(next[0])), { withLink: 2, total: 2 });
+  assert.deepEqual(plain(ticketLinksCount(events[1])), { withLink: 0, total: 1 });
 });

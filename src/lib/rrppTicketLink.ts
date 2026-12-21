@@ -1,3 +1,5 @@
+import type { RrppAssignedEvent, RrppEventTicketLinks } from "@/types/rrpp";
+
 /**
  * Link de entradas propio de un RRPP para un evento (Ajustes → "Mis links de entradas"). Valida lo mismo que el
  * backend (`domain.NormalizeRRPPTicketURL`): si cambia uno, cambiar el otro. El backend igual decide y devuelve el
@@ -48,4 +50,42 @@ export function linkHost(url: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+
+/** Clave de un link (evento + RRPP) para "guardando" y errores. "me" es el propio RRPP. */
+export function ticketLinkKey(eventId: string, userId: string): string {
+  return `${eventId}:${userId}`;
+}
+
+/** Mis eventos como RRPP, en la misma forma que el listado de ADMIN: un solo RRPP por evento, "me". */
+export function mineAsEventLinks(events: RrppAssignedEvent[]): RrppEventTicketLinks[] {
+  return events.map(({ ticketUrl, ...event }) => ({
+    ...event,
+    rrpps: [{ userId: "me", name: "", username: "", ticketUrl: ticketUrl ?? null }],
+  }));
+}
+
+/** Cambia el link de un RRPP en un evento, sin tocar el resto (misma referencia si no hay cambios). */
+export function withTicketLink(
+  events: RrppEventTicketLinks[],
+  eventId: string,
+  userId: string,
+  ticketUrl: string | null,
+): RrppEventTicketLinks[] {
+  let changed = false;
+  const next = events.map((event) => {
+    if (event.eventId !== eventId) return event;
+    const rrpps = event.rrpps.map((rrpp) => {
+      if (rrpp.userId !== userId || (rrpp.ticketUrl ?? null) === ticketUrl) return rrpp;
+      changed = true;
+      return { ...rrpp, ticketUrl };
+    });
+    return changed ? { ...event, rrpps } : event;
+  });
+  return changed ? next : events;
+}
+
+/** Cuántos RRPP ya cargaron su link en el evento ("2 de 3 con link"). */
+export function ticketLinksCount(event: RrppEventTicketLinks): { withLink: number; total: number } {
+  return { withLink: event.rrpps.filter((rrpp) => rrpp.ticketUrl?.trim()).length, total: event.rrpps.length };
 }
