@@ -43,3 +43,30 @@ export interface RrppReferralClaim {
   rp: string;
   eventId?: string;
 }
+
+/** Un evento próximo o en curso donde la persona es RRPP oficial, con su link de entradas. */
+export interface RrppAssignedEvent {
+  eventId: string;
+  title: string;
+  slug?: string;
+  date: string;
+  endDate?: string | null;
+  location?: string;
+  flyerUrl?: string;
+  /** Link general del evento: el que abre "Ir a la ticketera" si el RRPP no cargó el suyo. */
+  eventTicketUrl?: string | null;
+  /** Link propio del RRPP para este evento. */
+  ticketUrl?: string | null;
+}
+
+/** `GET /v1/rrpp/me/ticket-links`. */
+export interface RrppTicketLinks {
+  events: RrppAssignedEvent[];
+}
+
+/** `PUT /v1/events/{id}/rrpps/{userId}/ticket-url`. */
+export interface RrppTicketLink {
+  eventId: string;
+  userId: string;
+  ticketUrl: string;
+}

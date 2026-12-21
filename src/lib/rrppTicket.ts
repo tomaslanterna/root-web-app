@@ -1,9 +1,8 @@
 /**
  * Link de la ticketera al que lleva "Ir a la ticketera" en la hoja de un RRPP del evento.
  *
- * Hoy el backend no guarda un link propio por RRPP (`event_rrpps` solo tiene evento, usuario y posición), así que se usa
- * el de entradas del evento (`ticketUrl`). Si algún día `rrpps[].ticketUrl` llega con el link con el código del RRPP,
- * ese manda. Solo http(s): cualquier otra cosa no se abre.
+ * Manda el link propio del RRPP (`rrpps[].ticketUrl`, que carga en Ajustes → "Mis links de entradas"); si no cargó
+ * uno, el de entradas del evento (`ticketUrl`). Solo http(s): cualquier otra cosa no se abre.
  */
 export function rrppTicketUrl(
   rrppUrl: string | null | undefined,

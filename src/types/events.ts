@@ -28,8 +28,8 @@ export interface EventRRPP {
   avatarUrl?: string | null;
   position?: number;
   /**
-   * Link de entradas con el código de este RRPP. El backend todavía no lo manda: sin el dato, "Ir a la ticketera" usa
-   * el `ticketUrl` del evento (`rrppTicketUrl`).
+   * Link de entradas propio de este RRPP (lo carga en Ajustes → "Mis links de entradas"). Sin él, "Ir a la ticketera"
+   * usa el `ticketUrl` del evento (`rrppTicketUrl`).
    */
   ticketUrl?: string | null;
 }
