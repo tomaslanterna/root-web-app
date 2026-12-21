@@ -24,6 +24,7 @@ import {
   CalendarPlus,
   FlaskConical,
   TrendingUp,
+  Link2,
   Ticket,
   Wallet,
   Scale,
@@ -53,7 +54,7 @@ import { paymentAccountSummary } from '@/lib/mercadoPagoConnect';
 import { followRequestBadge } from '@/lib/followRequestCount';
 import { NotificationPreferencesSection } from '@/components/settings/NotificationPreferencesSection';
 import { SUPPORT_EMAIL } from '@/lib/support';
-import { canUseRrppTools } from '@/lib/rrppPermissions';
+import { canUseRrppTools, isRrpp } from '@/lib/rrppPermissions';
 
 /** Palabra que hay que escribir para confirmar la eliminación de la cuenta. */
 const DELETE_CONFIRMATION_WORD = 'ELIMINAR';
@@ -318,6 +319,25 @@ export default function SettingsPage() {
                 <div>
                   <span className="font-bold text-ink block text-[15px]">Panel RRPP</span>
                   <span className="text-xs text-ink-2">Tu link, imágenes para compartir y cuánta gente trajiste</span>
+                </div>
+              </div>
+              <ChevronRight className="size-5 text-ink-3" />
+            </Link>
+          )}
+
+          {/* Link de entradas propio por evento: solo RRPP (los ADMIN no pueden ser RRPP oficiales de un evento). */}
+          {isRrpp(user) && (
+            <Link
+              href="/settings/rrpp-links"
+              className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+                  <Link2 className="size-5" />
+                </div>
+                <div>
+                  <span className="font-bold text-ink block text-[15px]">Mis links de entradas</span>
+                  <span className="text-xs text-ink-2">Tu link de la ticketera en cada evento donde sos RRPP</span>
                 </div>
               </div>
               <ChevronRight className="size-5 text-ink-3" />
