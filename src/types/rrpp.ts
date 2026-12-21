@@ -64,6 +64,25 @@ export interface RrppTicketLinks {
   events: RrppAssignedEvent[];
 }
 
+/** Un RRPP oficial con su link, en el listado de ADMIN. */
+export interface RrppTicketLinkPerson {
+  userId: string;
+  name: string;
+  username: string;
+  avatarUrl?: string | null;
+  ticketUrl?: string | null;
+}
+
+/** Un evento con sus RRPP oficiales y el link de cada uno. */
+export interface RrppEventTicketLinks extends Omit<RrppAssignedEvent, "ticketUrl"> {
+  rrpps: RrppTicketLinkPerson[];
+}
+
+/** `GET /v1/rrpp/ticket-links` (solo ADMIN). */
+export interface RrppAllTicketLinks {
+  events: RrppEventTicketLinks[];
+}
+
 /** `PUT /v1/events/{id}/rrpps/{userId}/ticket-url`. */
 export interface RrppTicketLink {
   eventId: string;

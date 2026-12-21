@@ -4,7 +4,13 @@ export function canUseRrppTools(user: { role?: string | null } | null | undefine
   return role === "RRPP" || role === "ADMIN";
 }
 
-/** Rol RRPP (sin ADMIN): solo un RRPP puede ser RRPP oficial de un evento y cargar su link de entradas. */
-export function isRrpp(user: { role?: string | null } | null | undefined): boolean {
-  return user?.role?.trim().toUpperCase() === "RRPP";
+/**
+ * Qué muestra Ajustes → links de entradas: `mine` (RRPP: su link en cada evento donde es RRPP oficial), `all` (ADMIN:
+ * el de cada RRPP oficial) o `null` (nadie más ve la fila).
+ */
+export function rrppTicketLinksMode(user: { role?: string | null } | null | undefined): "mine" | "all" | null {
+  const role = user?.role?.trim().toUpperCase() ?? "";
+  if (role === "ADMIN") return "all";
+  if (role === "RRPP") return "mine";
+  return null;
 }

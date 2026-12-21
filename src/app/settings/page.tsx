@@ -54,7 +54,7 @@ import { paymentAccountSummary } from '@/lib/mercadoPagoConnect';
 import { followRequestBadge } from '@/lib/followRequestCount';
 import { NotificationPreferencesSection } from '@/components/settings/NotificationPreferencesSection';
 import { SUPPORT_EMAIL } from '@/lib/support';
-import { canUseRrppTools, isRrpp } from '@/lib/rrppPermissions';
+import { canUseRrppTools, rrppTicketLinksMode } from '@/lib/rrppPermissions';
 
 /** Palabra que hay que escribir para confirmar la eliminación de la cuenta. */
 const DELETE_CONFIRMATION_WORD = 'ELIMINAR';
@@ -76,6 +76,7 @@ export default function SettingsPage() {
   const followRequestsBadge = followRequestBadge(pendingFollowRequests);
   // "Eventos de prueba": la fila aparece solo si el backend dice que la cuenta es tester (un pedido por sesión).
   const testEventsAccess = useTestEventsAccess();
+  const ticketLinksMode = rrppTicketLinksMode(user);
   // Cobros con Mercado Pago: solo se consulta para quien puede usar transferencias (por ahora, ADMIN).
   const canTransfer = canUseTransfers(user, TRANSFERS_MODE);
   const paymentAccount = usePaymentAccount(canTransfer);
@@ -325,8 +326,8 @@ export default function SettingsPage() {
             </Link>
           )}
 
-          {/* Link de entradas propio por evento: solo RRPP (los ADMIN no pueden ser RRPP oficiales de un evento). */}
-          {isRrpp(user) && (
+          {/* Links de entradas de RRPP: el RRPP edita el suyo en cada evento; un ADMIN, el de cada RRPP oficial. */}
+          {ticketLinksMode && (
             <Link
               href="/settings/rrpp-links"
               className="w-full flex items-center justify-between p-4.5 hover:bg-surface-2 transition-colors text-left"
@@ -336,8 +337,14 @@ export default function SettingsPage() {
                   <Link2 className="size-5" />
                 </div>
                 <div>
-                  <span className="font-bold text-ink block text-[15px]">Mis links de entradas</span>
-                  <span className="text-xs text-ink-2">Tu link de la ticketera en cada evento donde sos RRPP</span>
+                  <span className="font-bold text-ink block text-[15px]">
+                    {ticketLinksMode === 'all' ? 'Links de entradas de RRPP' : 'Mis links de entradas'}
+                  </span>
+                  <span className="text-xs text-ink-2">
+                    {ticketLinksMode === 'all'
+                      ? 'El link de la ticketera de cada RRPP oficial'
+                      : 'Tu link de la ticketera en cada evento donde sos RRPP'}
+                  </span>
                 </div>
               </div>
               <ChevronRight className="size-5 text-ink-3" />

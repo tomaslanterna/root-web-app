@@ -6,13 +6,15 @@ import { useAuth } from "@/context/AuthContext";
 import { useMutation } from "@/hooks/useMutation";
 import {
   claimRrppReferral,
-  clearMyRrppTicketLink,
+  clearRrppTicketLink,
+  getAllRrppTicketLinks,
   getEventRrppRanking,
   getMyRrppTicketLinks,
   getRrppPanel,
-  setMyRrppTicketLink,
+  setRrppTicketLink,
 } from "@/services/rrpp";
 import { apiErrorCode, apiErrorMessage } from "@/lib/apiErrors";
+import { mineAsEventLinks, ticketLinkKey, withTicketLink } from "@/lib/rrppTicketLink";
 import {
   captureReferral,
   isActiveReferral,
@@ -23,7 +25,7 @@ import {
 } from "@/lib/rrppReferral";
 import { usersApi } from "@/services/users";
 import type { Event } from "@/types/events";
-import type { RrppAssignedEvent, RrppPanel, RrppRanking } from "@/types/rrpp";
+import type { RrppEventTicketLinks, RrppPanel, RrppRanking } from "@/types/rrpp";
 
 /**
  * Guarda el `?rp=` de la URL (gana el primero, 7 días) y, con la sesión iniciada, le avisa una vez al backend por
@@ -124,7 +126,8 @@ export function useRrppProfileEvents(username: string | null | undefined, enable
 /** Mensaje para un error al guardar o quitar el link de un evento. */
 function ticketLinkErrorMessage(error: unknown): string {
   const code = apiErrorCode(error);
-  if (code === "rrpp_not_assigned") return "Ya no sos RRPP oficial de este evento.";
+  if (code === "rrpp_not_assigned") return "Ya no figura como RRPP oficial de este evento.";
+  if (code === "forbidden") return "No tenés permiso para cambiar este link.";
   if (code === "invalid_ticket_url") {
     // El backend dice exactamente qué falla ("tiene que empezar con https://", "no puede tener espacios"…).
     const message = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
@@ -134,57 +137,57 @@ function ticketLinkErrorMessage(error: unknown): string {
 }
 
 /**
- * Mis links de entradas como RRPP oficial (`GET /v1/rrpp/me/ticket-links`), con guardar y quitar por evento.
- * Un error al guardar queda en `errors[eventId]` (y la promesa rechaza, para que la fila no se cierre).
+ * Links de entradas de RRPP con guardar y quitar por evento y RRPP. `mine`: mis eventos como RRPP oficial
+ * (`GET /v1/rrpp/me/ticket-links`, un solo RRPP por evento, "me"). `all`: los de todos los RRPP (solo ADMIN,
+ * `GET /v1/rrpp/ticket-links`). Un error al guardar queda en `errors[ticketLinkKey(evento, rrpp)]` y la promesa
+ * rechaza, para que el campo no se limpie. `null` no pide nada.
  */
-export function useRrppTicketLinks(enabled: boolean) {
-  const [events, setEvents] = useState<RrppAssignedEvent[] | null>(null);
-  const [savingId, setSavingId] = useState<string | null>(null);
+export function useRrppTicketLinks(mode: "mine" | "all" | null) {
+  const [events, setEvents] = useState<RrppEventTicketLinks[] | null>(null);
+  const [savingKey, setSavingKey] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { mutate: load, isLoading, error } = useMutation(getMyRrppTicketLinks, {
-    onSuccess: (data) => setEvents(data.events),
-  });
-  const { mutate: put } = useMutation(setMyRrppTicketLink);
-  const { mutate: remove } = useMutation(clearMyRrppTicketLink);
+  const { mutate: load, isLoading, error } = useMutation(
+    async (which: "mine" | "all") =>
+      which === "all" ? (await getAllRrppTicketLinks()).events : mineAsEventLinks((await getMyRrppTicketLinks()).events),
+    { onSuccess: setEvents },
+  );
+  const { mutate: put } = useMutation(setRrppTicketLink);
+  const { mutate: remove } = useMutation(clearRrppTicketLink);
 
-  const reload = useCallback(() => load(undefined).catch(() => undefined), [load]);
+  const reload = useCallback(() => (mode ? load(mode).catch(() => undefined) : undefined), [mode, load]);
   useEffect(() => {
-    if (enabled) void reload();
-  }, [enabled, reload]);
+    void reload();
+  }, [reload]);
 
-  const updateEvent = useCallback((eventId: string, ticketUrl: string | null) => {
-    setEvents((current) => current?.map((event) => (event.eventId === eventId ? { ...event, ticketUrl } : event)) ?? current);
+  const run = useCallback(async (eventId: string, userId: string, action: () => Promise<string | null>) => {
+    const key = ticketLinkKey(eventId, userId);
+    setSavingKey(key);
+    setErrors((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+    try {
+      const ticketUrl = await action();
+      setEvents((current) => (current ? withTicketLink(current, eventId, userId, ticketUrl) : current));
+    } catch (err) {
+      setErrors((current) => ({ ...current, [key]: ticketLinkErrorMessage(err) }));
+      throw err;
+    } finally {
+      setSavingKey((current) => (current === key ? null : current));
+    }
   }, []);
 
-  const run = useCallback(
-    async (eventId: string, action: () => Promise<string | null>) => {
-      setSavingId(eventId);
-      setErrors((current) => {
-        if (!(eventId in current)) return current;
-        const next = { ...current };
-        delete next[eventId];
-        return next;
-      });
-      try {
-        updateEvent(eventId, await action());
-      } catch (err) {
-        setErrors((current) => ({ ...current, [eventId]: ticketLinkErrorMessage(err) }));
-        throw err;
-      } finally {
-        setSavingId((current) => (current === eventId ? null : current));
-      }
-    },
-    [updateEvent],
-  );
-
   const save = useCallback(
-    (eventId: string, ticketUrl: string) => run(eventId, async () => (await put({ eventId, ticketUrl })).ticketUrl),
+    (eventId: string, userId: string, ticketUrl: string) =>
+      run(eventId, userId, async () => (await put({ eventId, userId, ticketUrl })).ticketUrl),
     [run, put],
   );
   const clear = useCallback(
-    (eventId: string) =>
-      run(eventId, async () => {
-        await remove(eventId);
+    (eventId: string, userId: string) =>
+      run(eventId, userId, async () => {
+        await remove({ eventId, userId });
         return null;
       }),
     [run, remove],
@@ -197,7 +200,7 @@ export function useRrppTicketLinks(enabled: boolean) {
     reload,
     save,
     clear,
-    savingId,
+    savingKey,
     errors,
   };
 }
