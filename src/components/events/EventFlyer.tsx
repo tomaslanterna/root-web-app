@@ -49,17 +49,22 @@ function FlyerQuickImage({ url, fit }: { url: string; fit: "object-contain" | "o
 
 /** El afiche ampliado y difuminado detrás de la portada. Decorativo; estilos en `detail/event-detail.css`. */
 export function EventFlyerGlow({ src, className }: { src: string; className?: string }) {
-  const quick = useQuickFlyer(src);
   return (
     <div aria-hidden="true" className={cn("event-glow", className)}>
       <div className="event-glow__image">
-        {quick ? (
-          <Image src={quick} alt="" fill unoptimized loading="eager" className="object-cover" />
-        ) : (
-          <Image src={src} alt="" fill sizes="64px" className="object-cover" />
-        )}
+        <FlyerColor src={src} />
       </div>
     </div>
+  );
+}
+
+/** El flyer en chico, solo para dar color detrás de un vidrio (lo difumina quien lo usa). */
+export function FlyerColor({ src }: { src: string }) {
+  const quick = useQuickFlyer(src);
+  return quick ? (
+    <Image src={quick} alt="" fill unoptimized loading="eager" className="object-cover" />
+  ) : (
+    <Image src={src} alt="" fill sizes="64px" className="object-cover" />
   );
 }
 
