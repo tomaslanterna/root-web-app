@@ -70,32 +70,47 @@ export function EventFlyerGlow({ src, className }: { src: string; className?: st
 export function EventFlyerHero({ src, title, ratio, failed, onError, className }: EventFlyerProps & { className?: string }) {
   const [open, setOpen] = useState(false);
   const quick = useQuickFlyer(src);
+  // Si la foto tardó, el lugar se reservó con una proporción estimada (4:5). Al cargar, el marco toma la forma real
+  // adentro de ese lugar: no quedan franjas y lo de abajo no salta.
+  const [loaded, setLoaded] = useState<{ src: string; ratio: number } | null>(null);
+  const shape = loaded?.src === src ? loaded.ratio : ratio;
 
   return (
     <div className={cn("px-[30px] pt-[calc(var(--event-top)+52px)] md:pt-5", className)}>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        disabled={failed}
-        aria-label={`Ver el flyer de ${title} en pantalla completa`}
-        className="relative mx-auto block w-[min(100%,calc(var(--flyer-r)*400px))] overflow-hidden rounded-[22px] bg-[#16161A] shadow-[0_24px_50px_rgba(0,0,0,0.5)] focus-visible:outline-2 focus-visible:outline-accent"
+      <div
+        className="mx-auto flex w-[min(100%,calc(var(--flyer-r)*400px))] items-center justify-center"
         style={{ "--flyer-r": ratio, aspectRatio: ratio } as CSSProperties}
       >
-        {!failed && quick && <FlyerQuickImage url={quick} fit="object-contain" />}
-        {!failed && (
-          <Image
-            src={src}
-            alt={`Flyer de ${title}`}
-            fill
-            loading="eager"
-            fetchPriority="high"
-            sizes={FLYER_SIZES}
-            className="object-contain"
-            onError={onError}
-          />
-        )}
-        <span aria-hidden="true" className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12)]" />
-      </button>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          disabled={failed}
+          aria-label={`Ver el flyer de ${title} en pantalla completa`}
+          className={cn(
+            "relative block overflow-hidden rounded-[22px] bg-[#16161A] shadow-[0_24px_50px_rgba(0,0,0,0.5)] focus-visible:outline-2 focus-visible:outline-accent",
+            shape >= ratio ? "w-full" : "h-full",
+          )}
+          style={{ aspectRatio: shape }}
+        >
+          {!failed && quick && <FlyerQuickImage url={quick} fit="object-contain" />}
+          {!failed && (
+            <Image
+              src={src}
+              alt={`Flyer de ${title}`}
+              fill
+              loading="eager"
+              fetchPriority="high"
+              sizes={FLYER_SIZES}
+              className="object-contain"
+              onLoad={({ currentTarget: image }) => {
+                if (image.naturalWidth && image.naturalHeight) setLoaded({ src, ratio: image.naturalWidth / image.naturalHeight });
+              }}
+              onError={onError}
+            />
+          )}
+          <span aria-hidden="true" className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12)]" />
+        </button>
+      </div>
       <FlyerViewer open={open} onClose={() => setOpen(false)} src={src} title={title} />
     </div>
   );
