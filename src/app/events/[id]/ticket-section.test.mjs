@@ -24,7 +24,7 @@ test("se sale al ticket_url del evento, nunca a una búsqueda genérica, y siemp
 
 test("es un solo scroll, primero los datos para ir y después lo social", () => {
   assert.doesNotMatch(page, /role="tab"/);
-  const order = ["<EventLineup", "<EventLiveRankingCard", ">Información<", "<EventRulesRow", ">Sobre el evento<", "<EventRRPPsSection", "<EventTempCrewsSection", "<EventAftersSection", "<CommentSection"];
+  const order = ["<EventLineup", "<EventLiveRankingCard", "<EventWhen", "<EventTicketsBoard", "<EventEntryRules", "<EventRRPPsSection", ">Sobre el evento<", "<EventTempCrewsSection", "<EventAftersSection", "<CommentSection"];
   const at = order.map((piece) => page.indexOf(piece));
   assert.ok(at.every((i) => i !== -1), "están todas las secciones");
   assert.deepEqual(at, [...at].sort((a, b) => a - b));

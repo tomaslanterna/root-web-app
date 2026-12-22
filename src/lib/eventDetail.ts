@@ -24,6 +24,19 @@ export function eventLongDateLabel(date: Date): string {
   return `${weekday} ${day} de ${month}`;
 }
 
+/** El día suelto, para mostrarlo en grande: "Martes", "29", "dic". */
+export function eventDayParts(date: Date): { weekday: string; day: string; month: string } {
+  return dateParts(date, "short");
+}
+
+/** Lugar en dos partes: el nombre va en grande y la dirección, si viene después de una coma, debajo. */
+export function placeParts(place: string): { name: string; address: string | null } {
+  const comma = place.indexOf(",");
+  const name = comma > 0 ? place.slice(0, comma).trim() : "";
+  const address = place.slice(comma + 1).trim();
+  return name && address ? { name, address } : { name: place.trim(), address: null };
+}
+
 export interface TierInput {
   name: string;
   price: number | null;
@@ -92,13 +105,13 @@ export function barPrice(rows: readonly TierRow[], eventPrice: number | null | u
  * cargaron su link, o gratis. Lo muestran la barra y la fila "Entradas".
  */
 export function entryWithoutTicketera(event: { isFree?: boolean; price?: number | null }, rrppsSell: boolean) {
-  if (event.isFree || event.price === 0) return { caption: "Entrada", value: "Gratis", title: "Entrada gratis", detail: "No hace falta ticket" };
-  if (rrppsSell) return { caption: "Entradas", value: "Con RRPP", title: "Entradas con RRPP oficiales", detail: "Cada uno vende con su link" };
+  if (event.isFree || event.price === 0) return { caption: "Entrada", value: "Gratis", title: "Gratis", detail: "No hace falta ticket" };
+  if (rrppsSell) return { caption: "Entradas", value: "Con RRPP", title: "Con RRPP oficiales", detail: "Cada uno vende con su link" };
   const price = event.price == null ? null : `$ ${event.price.toLocaleString("es-AR")}`;
   return {
     caption: price ? "En puerta" : "Entradas",
     value: price ?? "En puerta",
-    title: "Entradas en puerta",
+    title: "En puerta",
     detail: price ? `${price} · se compran al llegar` : "Se compran al llegar",
   };
 }

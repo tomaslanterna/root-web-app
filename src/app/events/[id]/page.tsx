@@ -5,20 +5,22 @@ import Link from "next/link";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useRouter, useSearchParams } from "next/navigation";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
-import { CalendarDays, ChevronLeft, FlaskConical, MapPin, Music, Share, Ticket, Users } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, FlaskConical, MapPin, Share, Users } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { FollowedAttendeesModal } from "@/components/events/FollowedAttendeesModal";
 import { EventFlyerCard, EventFlyerGlow, EventFlyerHero } from "@/components/events/EventFlyer";
 import { EventDetailSkeleton } from "@/components/events/EventDetailSkeleton";
 import { EventLiveRankingCard } from "@/components/events/EventLiveRankingModal";
 import { EventRRPPsSection, RrppSheet } from "@/components/events/EventRRPPsSection";
-import { Panel, PanelRow, SectionLabel, SectionSkeleton, glassPillInner } from "@/components/events/detail/DetailBits";
+import { SectionLabel, SectionSkeleton, glassPillInner } from "@/components/events/detail/DetailBits";
 import { EventDetailHeader } from "@/components/events/detail/EventDetailHeader";
 import { EventLineup } from "@/components/events/detail/EventLineup";
-import { EventRulesRow } from "@/components/events/detail/EventRules";
+import { EventEntryRules } from "@/components/events/detail/EventRules";
 import { EventSocialLine } from "@/components/events/detail/EventSocialLine";
 import { EventTicketBar, FloatingTicketBar } from "@/components/events/detail/EventTicketBar";
+import { EventTicketsBoard } from "@/components/events/detail/EventTicketsBoard";
 import { EventTicketsSheet } from "@/components/events/detail/EventTicketsSheet";
+import { EventWhen } from "@/components/events/detail/EventWhen";
 import { GoWithCrewSheet } from "@/components/events/detail/GoWithCrewSheet";
 import { CommentSection } from "@/components/ui/CommentSection";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -38,7 +40,7 @@ import { useCanonicalEventUrl } from "@/hooks/useEventId";
 import { useFlyerRatio } from "@/hooks/useFlyerRatio";
 import { appUrl, shareLink } from "@/lib/share";
 import { eventPath } from "@/lib/eventPath";
-import { barPrice, entryWithoutTicketera, eventDayLabel, eventLongDateLabel, ticketsGoDirect, tierRows } from "@/lib/eventDetail";
+import { barPrice, entryWithoutTicketera, eventDayLabel, eventDayParts, placeParts, eventLongDateLabel, ticketsGoDirect, tierRows } from "@/lib/eventDetail";
 import { loginHref } from "@/lib/loginDestination";
 import { openTicketera } from "@/lib/ticketExit";
 import { useEventRsvp, type RsvpPatch } from "@/hooks/useEventRsvp";
@@ -214,8 +216,8 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   const dayLabel = hasValidDate ? eventDayLabel(eventDate) : event.date;
   const startHour = hasValidDate ? formatHour(eventDate) : null;
   const dateLine = [dayLabel, startHour].filter(Boolean).join(" · ");
-  const doors =
-    startHour && endDate && !Number.isNaN(endDate.getTime()) ? `${startHour} a ${formatHour(endDate)}` : startHour;
+  const endHour = endDate && !Number.isNaN(endDate.getTime()) ? formatHour(endDate) : null;
+  const doors = startHour && endHour ? `${startHour} a ${endHour}` : startHour;
   const place = event.location?.trim() ?? "";
 
   // Sin ticket_url no hay ticketera: la barra dice cómo se entra ("Entradas en puerta") y deja Voy.
@@ -240,6 +242,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   const signupHref = `/rrpp/sumarme?event=${encodeURIComponent(event.id)}`;
 
   const description = event.description?.trim() ?? "";
+  const { name: placeName, address: placeAddress } = placeParts(place);
   const entry = entryWithoutTicketera(event, rrpps.some((rrpp) => rrpp.ticketUrl?.trim()));
   const price = ticketUrl ? barPrice(ticketTiers ?? [], event.price) : entry;
 
@@ -252,7 +255,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
     opensSheet: !goesDirect,
   };
 
-  const section = "px-5 md:px-0 mt-8";
+  const section = "px-5 md:px-0 mt-10";
 
   return (
     <div className="event-detail relative isolate min-h-screen bg-bg text-ink pb-[calc(var(--event-bar-bottom)+68px+2rem)] lg:pb-20">
@@ -361,37 +364,47 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
           {/* Lo primero, los datos para ir: cuándo, dónde, cómo se entra. */}
           <section aria-labelledby="event-info" className={section}>
-            <SectionLabel id="event-info">Información</SectionLabel>
-            <Panel>
-              <PanelRow
-                icon={CalendarDays}
-                title={hasValidDate ? eventLongDateLabel(eventDate) : event.date}
-                detail={doors ? <span className="tabular-nums">Puertas {doors} · sujeto a confirmación</span> : undefined}
+            <h2 id="event-info" className="sr-only">Cuándo y dónde</h2>
+            {hasValidDate && startHour ? (
+              <EventWhen
+                day={eventDayParts(eventDate)}
+                start={startHour}
+                end={endHour}
+                label={`${eventLongDateLabel(eventDate)}. Puertas ${doors}.`}
               />
-              {place && <PanelRow icon={MapPin} title={place} detail="Abrir en el mapa" action="Cómo llegar" href={googleMapsUrl} />}
-              {ticketUrl ? (
-                <PanelRow
-                  icon={Ticket}
-                  title={price ? `${price.caption} ${price.value}` : "Entradas a la venta"}
-                  detail="En la ticketera oficial"
-                  onClick={bar.onGetTicket ?? undefined}
-                  opensDialog={!goesDirect}
-                />
-              ) : (
-                <PanelRow icon={Ticket} title={entry.title} detail={entry.detail} />
-              )}
-              <EventRulesRow />
-              {event.genre && <PanelRow icon={Music} title={event.genre} detail="Género" />}
-            </Panel>
+            ) : (
+              <p className="m-0 font-display text-[28px] leading-[1.05]">{event.date}</p>
+            )}
+            {place && (
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${place}, cómo llegar`}
+                className="mt-6 block rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                <span className="block font-display text-[28px] leading-[1.05] [overflow-wrap:anywhere]">{placeName}</span>
+                {placeAddress && <span className="mt-1.5 block text-[15px] leading-snug text-[#AEAEB2]">{placeAddress}</span>}
+                <span className="flex min-h-11 items-center gap-1 text-[15px] font-semibold text-accent">
+                  Cómo llegar
+                  <ArrowUpRight className="size-4" strokeWidth={2.2} aria-hidden="true" />
+                </span>
+              </a>
+            )}
+            <p className="m-0 mt-1 text-[14px] leading-snug text-[#8E8E93]">
+              {[event.genre, startHour ? "El horario puede cambiar" : null].filter(Boolean).join(" · ")}
+            </p>
           </section>
 
-          {/* Los eventos importados a veces traen un punto o nada: sin descripción no hay sección. */}
-          {description.length > 2 && (
-            <section aria-labelledby="event-concept" className={section}>
-              <SectionLabel id="event-concept">Sobre el evento</SectionLabel>
-              <p className="m-0 mt-3 whitespace-pre-line text-[15px] leading-relaxed text-[#AEAEB2] [overflow-wrap:anywhere]">{description}</p>
-            </section>
-          )}
+          <EventTicketsBoard
+            onGetTicket={bar.onGetTicket}
+            opensSheet={bar.opensSheet}
+            tiers={ticketTiers ?? []}
+            price={price}
+            entry={entry}
+            className={section}
+          />
+          <EventEntryRules className="mt-5 px-5 md:px-0" />
 
           {isPreview ? (
             <SectionSkeleton rowHeight={60} className={section} />
@@ -404,6 +417,14 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
               onOpen={openRrpp}
               className={section}
             />
+          )}
+
+          {/* Los eventos importados a veces traen un punto o nada: sin descripción no hay sección. */}
+          {description.length > 2 && (
+            <section aria-labelledby="event-concept" className={section}>
+              <SectionLabel id="event-concept">Sobre el evento</SectionLabel>
+              <p className="m-0 mt-3 whitespace-pre-line text-[15px] leading-relaxed text-[#AEAEB2] [overflow-wrap:anywhere]">{description}</p>
+            </section>
           )}
 
           {/* Crews temporales: resumen con carrusel; la lista completa está en /events/[id]/crews. */}
