@@ -11,7 +11,7 @@ vm.runInNewContext(
   }).outputText,
   { exports: api },
 );
-const { isSponsored, featuredFromResponse, visibleFeatured } = api;
+const { isSponsored, featuredFromResponse } = api;
 
 const ids = (events) => events.map((event) => event.id).join(",");
 
@@ -30,10 +30,4 @@ test("el carrusel lleva los destacados y los patrocinados aunque no estén marca
     { id: "b", isFeatured: true, sponsoredPosition: null },
   ];
   assert.equal(ids(featuredFromResponse(events)), "p,a,b");
-});
-
-test("lo descartado en el teléfono no sale, salvo los patrocinados", () => {
-  const events = [{ id: "p", sponsoredPosition: 1 }, { id: "a" }, { id: "b" }];
-  assert.equal(ids(visibleFeatured(events, new Set(["p", "a"]))), "p,b");
-  assert.equal(ids(visibleFeatured(events, new Set())), "p,a,b");
 });

@@ -55,11 +55,8 @@
  import { EventContextMenu } from "@/components/events/home/EventContextMenu";
  import { useEventsView } from "@/hooks/useEventsView";
  import { useEventRsvp, type RsvpPatch } from "@/hooks/useEventRsvp";
- import { useHiddenEvents } from "@/hooks/useHiddenEvents";
-import { visibleFeatured as featuredToShow } from "@/lib/sponsoredEvents";
  import { groupEventsByDay, type EventsView } from "@/lib/eventDays";
  import { haptic } from "@/lib/haptics";
- import { showToast } from "@/lib/toast";
 
  const pageSize = 10;
  const emptyFilters: EventFilters = {
@@ -256,18 +253,12 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    // Zonas con eventos en este país: se piden recién al abrir un filtro que las usa.
    const zones = useEventZones(country, isGenreOpen || showFilters);
    const { featuredEvents, isLoading: isLoadingFeatured, refresh: refreshFeatured } = useFeaturedEvents();
-   // "No me interesa": se sacan de la home de esta cuenta (destacados incluidos).
-   const { hidden: hiddenEvents, hide: hideEvent, unhide: unhideEvent } = useHiddenEvents();
-   const visibleFeatured = useMemo(
-     () => featuredToShow(featuredEvents, hiddenEvents),
-     [featuredEvents, hiddenEvents],
-   );
 
    // Bloque fijo bajo el header que se achica con el scroll, atado al scroll (no por tiempo). Con un solo avance `p`
    // (0 arriba, 1 colapsado) se pliegan a la vez el título "Destacados", las tarjetas (224×282 → 52×52) y la tarjeta de
    // organizadores. Cada parte pierde alto en línea recta con `p`, así que el bloque pierde exactamente lo que se
    // scrolleó: el espaciador lo devuelve y la lista no salta.
-   const showFeaturedRail = (visibleFeatured.length > 0 || isLoadingFeatured) && !showAfters && !isMonthView;
+   const showFeaturedRail = (featuredEvents.length > 0 || isLoadingFeatured) && !showAfters && !isMonthView;
    useEffect(() => {
      let frame = 0;
      let titleRange = 0;
@@ -304,8 +295,6 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
        lastCollapse = collapse;
        const p = range > 0 ? collapse / range : 0;
        bar.style.setProperty("--p", String(p));
-       // Achicada, la primera tarjeta deja de deslizarse para descartar y se esconden las X.
-       bar.toggleAttribute("data-featured-collapsed", p > 0.05);
        spacer.style.height = `${collapse}px`;
        const title = featuredTitleRef.current;
        if (title) {
@@ -362,9 +351,8 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      return () => observer.disconnect();
    }, []);
 
-   // Afiche del primer destacado, difuminado detrás del header (también en la Vista Mes y en afters). Al descartar el
-   // primero ("No me interesa") pasa al del siguiente, con un fundido.
-   const glowSrc = visibleFeatured[0] ? posterSrc(visibleFeatured[0]) : null;
+   // Afiche del primer destacado, difuminado detrás del header (también en la Vista Mes y en afters).
+   const glowSrc = featuredEvents[0] ? posterSrc(featuredEvents[0]) : null;
    // Lo que queda fijo arriba: header y filtros.
    const stickyHeight = useCallback(
      () => (headerRef.current?.offsetHeight ?? 0) + (stickyBarRef.current?.offsetHeight ?? 0),
@@ -572,15 +560,12 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
 
    // Orden y filtrado en memoria
    const displayEvents = useMemo(() => {
-     const visibleEvents = (showGoingOnly
-       ? events.filter((event) => event.userRsvp === "going")
-       : events
-     ).filter((event) => !hiddenEvents.has(event.id));
+     const visibleEvents = showGoingOnly ? events.filter((event) => event.userRsvp === "going") : events;
      if (sortBy === "popular") {
        return [...visibleEvents].sort((a, b) => (b.goingCount || 0) - (a.goingCount || 0));
      }
      return visibleEvents;
-   }, [events, sortBy, showGoingOnly, hiddenEvents]);
+   }, [events, sortBy, showGoingOnly]);
 
    // Voy desde las tarjetas y el menú de mantener apretado.
    const patchEvent = useCallback((eventId: string, patch: RsvpPatch) => {
@@ -601,22 +586,6 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    }, []);
    const closeMenu = useCallback(() => setMenu(null), []);
    const menuEvent = menu ? events.find((item) => item.id === menu.id) ?? null : null;
-   // "No me interesa" desde los destacados (deslizar o la X): se puede deshacer, porque un deslizón se escapa fácil.
-   const dismissFeatured = useCallback(
-     (event: Event) => {
-       hideEvent(event.id, "featured");
-       showToast("No te lo mostramos más", { action: { label: "Deshacer", onClick: () => unhideEvent(event.id) } });
-     },
-     [hideEvent, unhideEvent],
-   );
-   const hideFromHome = useCallback(
-     (event: Event) => {
-       hideEvent(event.id, "menu");
-       showToast("Listo, no te lo mostramos más.", { action: { label: "Deshacer", onClick: () => unhideEvent(event.id) } });
-     },
-     [hideEvent, unhideEvent],
-   );
-
    // Afters: solo la lista del filtro (la franja de afters de esta noche quedó fuera por ahora).
    // Ubicación NO los filtra: elige departamentos ("Montevideo") y la zona de un after es un barrio escrito a mano.
    const requireKyc = useRequireKyc();
@@ -1154,10 +1123,9 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              <HeaderGlow src={glowSrc} className="-z-10" />
              {showFeaturedRail && (
                <FeaturedRail
-                 events={visibleFeatured}
+                 events={featuredEvents}
                  isLoading={isLoadingFeatured}
                  titleRef={featuredTitleRef}
-                 onDismiss={dismissFeatured}
                />
              )}
 
@@ -2046,7 +2014,6 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
          isLoggedIn={isLoggedIn}
          onClose={closeMenu}
          setGoing={setGoing}
-         onHide={hideFromHome}
        />
      </div>
    );

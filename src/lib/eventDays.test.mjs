@@ -1,17 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  addHiddenEvent,
-  featuredSwipeDismisses,
-  featuredSwipeProgress,
-  mergeHiddenEvents,
-  removeHiddenEvent,
   dayHeading,
   eventTime,
   formatCount,
   groupEventsByDay,
   parseEventsView,
-  parseHiddenEvents,
   socialLine,
 } from "./eventDays.ts";
 
@@ -75,32 +69,4 @@ test("vista guardada: Afiches por defecto", () => {
   assert.equal(parseEventsView("list"), "list");
   assert.equal(parseEventsView("calendar"), "calendar");
   assert.equal(parseEventsView("mes"), "grid");
-});
-
-test("No me interesa: lista sin repetidos y tolerante a basura", () => {
-  assert.deepEqual(parseHiddenEvents("no es json"), []);
-  assert.deepEqual(parseHiddenEvents('["a", 3, "b"]'), ["a", "b"]);
-  assert.deepEqual(addHiddenEvent(["a", "b"], "a"), ["b", "a"]);
-});
-
-test("deslizar un destacado: descarta a la izquierda pasado un tercio o con un tirón", () => {
-  assert.equal(featuredSwipeDismisses(-80, 0, 224), true);
-  assert.equal(featuredSwipeDismisses(-60, -0.1, 224), false);
-  assert.equal(featuredSwipeDismisses(-45, -0.8, 224), true);
-  assert.equal(featuredSwipeDismisses(-20, -2, 224), false);
-  assert.equal(featuredSwipeDismisses(200, 3, 224), false);
-  assert.equal(featuredSwipeProgress(-38, 224).toFixed(2), "0.50");
-  assert.equal(featuredSwipeProgress(-500, 224), 1);
-  assert.equal(featuredSwipeProgress(30, 224), 0);
-});
-
-test("deshacer un No me interesa", () => {
-  assert.deepEqual(removeHiddenEvent(["a", "b", "c"], "b"), ["a", "c"]);
-  assert.deepEqual(removeHiddenEvent(["a"], "z"), ["a"]);
-});
-
-test("suma los No me interesa de otros dispositivos sin repetir", () => {
-  assert.deepEqual(mergeHiddenEvents(["a", "b"], ["b", "c"]), ["a", "b", "c"]);
-  assert.deepEqual(mergeHiddenEvents(["a"], []), ["a"]);
-  assert.deepEqual(mergeHiddenEvents([], ["x"]), ["x"]);
 });
