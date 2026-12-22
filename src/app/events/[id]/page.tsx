@@ -5,17 +5,17 @@ import Link from "next/link";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { useRouter, useSearchParams } from "next/navigation";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
-import { ChevronLeft, FlaskConical, MapPin, Share, Users } from "lucide-react";
+import { CalendarDays, ChevronLeft, FlaskConical, MapPin, Music, Share, Ticket, Users } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { FollowedAttendeesModal } from "@/components/events/FollowedAttendeesModal";
 import { EventFlyerCard, EventFlyerGlow, EventFlyerHero } from "@/components/events/EventFlyer";
 import { EventDetailSkeleton } from "@/components/events/EventDetailSkeleton";
 import { EventLiveRankingCard } from "@/components/events/EventLiveRankingModal";
 import { EventRRPPsSection, RrppSheet } from "@/components/events/EventRRPPsSection";
-import { InfoRow, SectionLabel, SectionSkeleton, glassPillInner } from "@/components/events/detail/DetailBits";
+import { Panel, PanelRow, SectionLabel, SectionSkeleton, glassPillInner } from "@/components/events/detail/DetailBits";
 import { EventDetailHeader } from "@/components/events/detail/EventDetailHeader";
 import { EventLineup } from "@/components/events/detail/EventLineup";
-import { EventRules } from "@/components/events/detail/EventRules";
+import { EventRulesRow } from "@/components/events/detail/EventRules";
 import { EventSocialLine } from "@/components/events/detail/EventSocialLine";
 import { EventTicketBar, FloatingTicketBar } from "@/components/events/detail/EventTicketBar";
 import { EventTicketsSheet } from "@/components/events/detail/EventTicketsSheet";
@@ -38,7 +38,7 @@ import { useCanonicalEventUrl } from "@/hooks/useEventId";
 import { useFlyerRatio } from "@/hooks/useFlyerRatio";
 import { appUrl, shareLink } from "@/lib/share";
 import { eventPath } from "@/lib/eventPath";
-import { barPrice, eventDayLabel, eventLongDateLabel, ticketsGoDirect, tierRows } from "@/lib/eventDetail";
+import { barPrice, entryWithoutTicketera, eventDayLabel, eventLongDateLabel, ticketsGoDirect, tierRows } from "@/lib/eventDetail";
 import { loginHref } from "@/lib/loginDestination";
 import { openTicketera } from "@/lib/ticketExit";
 import { useEventRsvp, type RsvpPatch } from "@/hooks/useEventRsvp";
@@ -218,7 +218,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
     startHour && endDate && !Number.isNaN(endDate.getTime()) ? `${startHour} a ${formatHour(endDate)}` : startHour;
   const place = event.location?.trim() ?? "";
 
-  // Sin ticket_url no hay dónde comprar: la barra queda solo con Voy.
+  // Sin ticket_url no hay ticketera: la barra dice cómo se entra ("Entradas en puerta") y deja Voy.
   const ticketUrl = event.ticketUrl?.trim() || null;
   const rrpps = event.rrpps ?? [];
   const goesDirect = ticketsGoDirect(ticketTiers?.length ?? 0, rrpps.length);
@@ -239,11 +239,15 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   };
   const signupHref = `/rrpp/sumarme?event=${encodeURIComponent(event.id)}`;
 
+  const description = event.description?.trim() ?? "";
+  const entry = entryWithoutTicketera(event, rrpps.some((rrpp) => rrpp.ticketUrl?.trim()));
+  const price = ticketUrl ? barPrice(ticketTiers ?? [], event.price) : entry;
+
   const going = event.userRsvp === "going";
   const bar = {
     going,
     onToggleGoing: () => void setGoing(event, !going),
-    price: barPrice(ticketTiers ?? [], event.price),
+    price,
     onGetTicket: ticketUrl ? (goesDirect ? goToTicketera : () => setIsTicketsOpen(true)) : null,
     opensSheet: !goesDirect,
   };
@@ -353,47 +357,41 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
 
           <EventLineup event={event} isLoading={isPreview} className="mt-6" />
 
-          {/* Crews temporales: resumen con carrusel; la lista completa está en /events/[id]/crews. */}
-          {tempCrewEvent && tempCrews.status === "ready" ? (
-            <EventTempCrewsSection
-              event={tempCrewEvent}
-              crews={tempCrews.crews}
-              total={tempCrews.total}
-              viewerCrewId={tempCrews.viewerCrewId}
-              onChanged={() => void tempCrews.reload()}
-              className={section}
-            />
-          ) : (
-            (isPreview || tempCrews.showPlaceholder) && <EventTempCrewsSkeleton className={section} />
-          )}
+          <EventLiveRankingCard eventId={event.id} eventTitle={event.title} eventLocation={event.location} className={section} />
 
+          {/* Lo primero, los datos para ir: cuándo, dónde, cómo se entra. */}
           <section aria-labelledby="event-info" className={section}>
-            <SectionLabel id="event-info">La fiesta</SectionLabel>
-            <dl className="m-0 mt-1">
-              <InfoRow label="Fecha">{hasValidDate ? eventLongDateLabel(eventDate) : event.date}</InfoRow>
-              {event.genre && <InfoRow label="Género">{event.genre}</InfoRow>}
-              {doors && (
-                <InfoRow label="Puertas" note="Horario sujeto a confirmación">
-                  <span className="tabular-nums">{doors}</span>
-                </InfoRow>
+            <SectionLabel id="event-info">Información</SectionLabel>
+            <Panel>
+              <PanelRow
+                icon={CalendarDays}
+                title={hasValidDate ? eventLongDateLabel(eventDate) : event.date}
+                detail={doors ? <span className="tabular-nums">Puertas {doors} · sujeto a confirmación</span> : undefined}
+              />
+              {place && <PanelRow icon={MapPin} title={place} detail="Abrir en el mapa" action="Cómo llegar" href={googleMapsUrl} />}
+              {ticketUrl ? (
+                <PanelRow
+                  icon={Ticket}
+                  title={price ? `${price.caption} ${price.value}` : "Entradas a la venta"}
+                  detail="En la ticketera oficial"
+                  onClick={bar.onGetTicket ?? undefined}
+                  opensDialog={!goesDirect}
+                />
+              ) : (
+                <PanelRow icon={Ticket} title={entry.title} detail={entry.detail} />
               )}
-              {place && (
-                <InfoRow label="Lugar">
-                  <span className="min-w-0 truncate">{place}</span>
-                  <a
-                    href={googleMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Abrir ${place} en Maps`}
-                    className="-my-3 inline-flex h-11 shrink-0 items-center rounded text-[13px] font-semibold text-accent focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    Mapa
-                  </a>
-                </InfoRow>
-              )}
-              <InfoRow label="Ingreso">DNI físico · +18</InfoRow>
-            </dl>
+              <EventRulesRow />
+              {event.genre && <PanelRow icon={Music} title={event.genre} detail="Género" />}
+            </Panel>
           </section>
+
+          {/* Los eventos importados a veces traen un punto o nada: sin descripción no hay sección. */}
+          {description.length > 2 && (
+            <section aria-labelledby="event-concept" className={section}>
+              <SectionLabel id="event-concept">Sobre el evento</SectionLabel>
+              <p className="m-0 mt-3 whitespace-pre-line text-[15px] leading-relaxed text-[#AEAEB2] [overflow-wrap:anywhere]">{description}</p>
+            </section>
+          )}
 
           {isPreview ? (
             <SectionSkeleton rowHeight={60} className={section} />
@@ -408,23 +406,26 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
             />
           )}
 
+          {/* Crews temporales: resumen con carrusel; la lista completa está en /events/[id]/crews. */}
+          {tempCrewEvent && tempCrews.status === "ready" ? (
+            <EventTempCrewsSection
+              event={tempCrewEvent}
+              crews={tempCrews.crews}
+              total={tempCrews.total}
+              viewerCrewId={tempCrews.viewerCrewId}
+              onChanged={() => void tempCrews.reload()}
+              className={section}
+            />
+          ) : (
+            (isPreview || tempCrews.showPlaceholder) && <EventTempCrewsSkeleton className={section} />
+          )}
+
           {/* Afters: vienen en el mismo detalle del evento (event.afters), sin otro request. */}
           {event.afters ? (
             <EventAftersSection event={event} afters={event.afters} className={section} />
           ) : (
             isPreview && <SectionSkeleton className={section} />
           )}
-
-          <EventLiveRankingCard eventId={event.id} eventTitle={event.title} eventLocation={event.location} className={section} />
-
-          <section aria-labelledby="event-concept" className={section}>
-            <SectionLabel id="event-concept">Concepto</SectionLabel>
-            <p className="m-0 mt-3 whitespace-pre-line text-[15px] leading-relaxed text-[#AEAEB2] [overflow-wrap:anywhere]">
-              {event.description?.trim() || "El organizador todavía no sumó una descripción."}
-            </p>
-          </section>
-
-          <EventRules className={section} />
 
           {/* Muro */}
           <div className={section}>

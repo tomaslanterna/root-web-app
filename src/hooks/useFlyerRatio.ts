@@ -4,11 +4,17 @@ import { useEffect, useState } from "react";
 import { getImageProps } from "next/image";
 import { DEFAULT_FLYER_RATIO, knownFlyerRatio, rememberFlyerRatio } from "@/lib/flyerRatio";
 
-/** Cuánto se espera como máximo a conocer la proporción antes de mostrar la pantalla. */
-const MAX_WAIT_MS = 700;
+/**
+ * Cuánto se espera como máximo a conocer la proporción antes de mostrar la pantalla. Corto: si la foto tarda se ve todo
+ * lo demás y el afiche toma su forma real al cargar (`EventFlyerHero`).
+ */
+const MAX_WAIT_MS = 350;
 
-/** Mismas medidas que pide el flyer grande: así lo que se descarga acá es la misma imagen (no se baja dos veces). */
-export const FLYER_SIZES = "(max-width: 767px) 100vw, 768px";
+/**
+ * Lo que mide el flyer de la portada (30px de margen por lado), y no el ancho entero: con 100vw los iPhone grandes
+ * bajaban la versión de 1920px. La usan el flyer y este hook, así la imagen se baja una sola vez.
+ */
+export const FLYER_SIZES = "(max-width: 767px) calc(100vw - 60px), 640px";
 
 /** Si el flyer no carga queda un fondo liso: más bajo, para no dejar un hueco enorme. */
 const FAILED_RATIO = 16 / 9;

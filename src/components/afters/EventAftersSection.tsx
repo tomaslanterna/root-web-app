@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ChevronRight } from "lucide-react";
-import { SectionLabel } from "@/components/events/detail/DetailBits";
+import { Moon } from "lucide-react";
+import { Panel, PanelRow, SectionLabel } from "@/components/events/detail/DetailBits";
 import { cn } from "@/lib/utils";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { AfterCard, AftersLaneEnd } from "@/components/afters/AfterCard";
@@ -41,17 +41,14 @@ export function EventAftersSection({ event, afters, className }: { event: EventL
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => requireKyc(() => router.push(`/afters/new?eventId=${encodeURIComponent(eventId)}`))}
-        className="mt-1 flex min-h-[46px] w-full items-center gap-1.5 rounded text-left text-[15px] text-[#8E8E93] focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        {total > 0 ? "¿Hay otro after?" : "¿Hay after?"}
-        <span className="flex items-center gap-0.5 font-semibold text-accent">
-          Subilo
-          <ChevronRight className="size-4" strokeWidth={2.2} aria-hidden="true" />
-        </span>
-      </button>
+      <Panel>
+        <PanelRow
+          icon={Moon}
+          title={total > 0 ? "¿Hay otro after?" : "¿Hay after?"}
+          detail="Subilo y sumá gente"
+          onClick={() => requireKyc(() => router.push(`/afters/new?eventId=${encodeURIComponent(eventId)}`))}
+        />
+      </Panel>
     </section>
   );
 }

@@ -1,28 +1,33 @@
-import { Avatar } from "@/components/ui/Avatar";
-import { cn } from "@/lib/utils";
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import { lineupArtists } from "@/lib/eventDetail";
+import { cn, isValidImageUrl } from "@/lib/utils";
 import type { Event } from "@/types/events";
 import { SectionLabel } from "./DetailBits";
 
-interface LineupArtist {
-  key: string;
-  name: string;
-  avatarUrl?: string;
-  headliner: boolean;
-}
-
-/** Artistas del evento con el headliner primero. Sin fichas de artista usa los nombres del lineup. */
-function lineupArtists(event: Event): LineupArtist[] {
-  if (event.artists && event.artists.length > 0) {
-    return event.artists
-      .map((item) => ({
-        key: item.artistId,
-        name: item.artist?.name || "DJ",
-        avatarUrl: item.artist?.avatarUrl,
-        headliner: item.isHeadliner,
-      }))
-      .sort((a, b) => Number(b.headliner) - Number(a.headliner));
-  }
-  return (event.lineup ?? []).map((name, index) => ({ key: `${name}-${index}`, name, headliner: false }));
+/** Las iniciales están siempre; la foto aparece encima cuando termina de bajar, sin dejar un círculo vacío. */
+function ArtistPhoto({ name, src }: { name: string; src?: string }) {
+  const [state, setState] = useState<{ src?: string; status: "loaded" | "failed" } | null>(null);
+  const status = state?.src === src ? state?.status : undefined;
+  return (
+    <span className="relative flex size-12 items-center justify-center overflow-hidden rounded-full bg-[#222226] font-display text-[14px] uppercase text-[#F5F5F7]">
+      <span aria-hidden="true">{name.substring(0, 2)}</span>
+      {isValidImageUrl(src) && status !== "failed" && (
+        <Image
+          src={src.trim()}
+          alt=""
+          fill
+          sizes="42px"
+          loading="eager"
+          onLoad={() => setState({ src, status: "loaded" })}
+          onError={() => setState({ src, status: "failed" })}
+          className={cn("object-cover transition-opacity duration-200 motion-reduce:transition-none", status === "loaded" ? "opacity-100" : "opacity-0")}
+        />
+      )}
+    </span>
+  );
 }
 
 /** Lineup de la portada: fila que se desliza de costado. */
@@ -44,11 +49,7 @@ export function EventLineup({ event, isLoading, className }: { event: Event; isL
           : artists.map((artist) => (
               <li key={artist.key} className="flex w-16 shrink-0 flex-col items-center gap-1.5">
                 <span className={cn("rounded-full", artist.headliner && "shadow-[0_0_0_1px_rgba(212,255,0,0.6)]")}>
-                  <Avatar
-                    src={artist.avatarUrl}
-                    fallback={artist.name}
-                    className="size-12 border-0 bg-[#222226] font-display text-[14px] text-[#F5F5F7]"
-                  />
+                  <ArtistPhoto name={artist.name} src={artist.avatarUrl} />
                 </span>
                 <span className="w-full text-center text-[12px] font-semibold leading-tight text-[#F5F5F7] line-clamp-2 [overflow-wrap:anywhere]">
                   {artist.name}

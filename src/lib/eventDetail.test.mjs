@@ -41,3 +41,24 @@ test("directo a la ticketera solo con un destino", () => {
   assert.equal(api.ticketsGoDirect(2, 0), false);
   assert.equal(api.ticketsGoDirect(1, 1), false);
 });
+
+test("sin ticketera: en puerta (con precio si se sabe), con RRPP o gratis", () => {
+  const text = (event, rrppsSell = false) => { const e = api.entryWithoutTicketera(event, rrppsSell); return `${e.caption} ${e.value}`; };
+  assert.equal(text({ isFree: false }), "Entradas En puerta");
+  assert.equal(text({ price: 950 }), "En puerta $ 950");
+  assert.equal(text({ isFree: false }, true), "Entradas Con RRPP");
+  assert.equal(text({ isFree: true }, true), "Entrada Gratis");
+  assert.equal(text({ price: 0 }), "Entrada Gratis");
+});
+
+test("el lineup no se mueve cuando llegan las fichas: mismo orden y mismas claves que los nombres", () => {
+  const lineup = ["Marteluna", "Omar", "Z@P"];
+  const file = (name, isHeadliner = false) => ({ isHeadliner, artist: { name, avatarUrl: `${name}.jpg` } });
+  const before = api.lineupArtists({ lineup });
+  const after = api.lineupArtists({ lineup, artists: [file("Omar"), file("Z@P"), file("MARTELUNA")] });
+  assert.deepEqual(after.map((a) => a.key), before.map((a) => a.key));
+  assert.equal(after[1].avatarUrl, "Omar.jpg");
+  // El headliner va primero y un artista que no está en los nombres queda al final.
+  assert.deepEqual(api.lineupArtists({ lineup, artists: [file("Nuevo"), file("Omar"), file("Z@P", true)] }).map((a) => a.name), ["Z@P", "Omar", "Nuevo"]);
+  assert.equal(new Set(api.lineupArtists({ lineup: ["DJ", "DJ"] }).map((a) => a.key)).size, 2);
+});

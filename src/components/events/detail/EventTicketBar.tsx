@@ -11,7 +11,7 @@ interface EventTicketBarProps {
   onToggleGoing: () => void;
   /** null cuando no se sabe el precio. */
   price: { caption: string; value: string } | null;
-  /** Sin link de entradas la barra queda solo con Voy. */
+  /** null: sin link de entradas. Quedan Voy y, en `price`, cómo se entra ("Entradas en puerta"). */
   onGetTicket: (() => void) | null;
   /** La barra abre la hoja de entradas (varios lotes o RRPP) en vez de salir directo. */
   opensSheet: boolean;
@@ -28,9 +28,24 @@ export function EventTicketBar({ going, onToggleGoing, price, onGetTicket, opens
     </>
   );
 
+  const priceBlock = price && (
+    <div className={cn("min-w-0", onGetTicket ? "flex-1 max-[345px]:hidden" : "shrink-0")}>
+      <div className="text-[11px] leading-tight text-[#8E8E93]">{price.caption}</div>
+      <div
+        className={cn(
+          "truncate font-bold leading-tight tracking-[-0.01em] tabular-nums text-[#F5F5F7]",
+          price.value.length > 11 ? "text-[12px]" : price.value.length > 8 && onGetTicket ? "text-[14px] max-[379px]:text-[13px]" : "text-[17px]",
+        )}
+      >
+        {price.value}
+      </div>
+    </div>
+  );
+
   if (!onGetTicket) {
     return (
-      <div className="event-bar flex items-center px-2.5">
+      <div className={cn("event-bar flex items-center gap-5 pr-2.5", price ? "pl-5" : "pl-2.5")}>
+        {priceBlock}
         <button
           type="button"
           aria-pressed={going}
@@ -59,19 +74,7 @@ export function EventTicketBar({ going, onToggleGoing, price, onGetTicket, opens
 
   return (
     <div className={cn("event-bar flex items-center gap-2 pr-2.5", price ? "pl-5 max-[379px]:pl-4" : "pl-2.5")}>
-      {price && (
-        <div className="min-w-0 flex-1 max-[345px]:hidden">
-          <div className="text-[11px] leading-tight text-[#8E8E93]">{price.caption}</div>
-          <div
-            className={cn(
-              "truncate font-bold leading-tight tracking-[-0.01em] tabular-nums text-[#F5F5F7]",
-              price.value.length > 11 ? "text-[12px]" : price.value.length > 8 ? "text-[14px] max-[379px]:text-[13px]" : "text-[17px]",
-            )}
-          >
-            {price.value}
-          </div>
-        </div>
-      )}
+      {priceBlock}
       {going ? voyButton : <span className="glass shrink-0 rounded-full">{voyButton}</span>}
       <button
         type="button"

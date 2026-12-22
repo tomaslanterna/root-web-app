@@ -160,10 +160,10 @@ export function CommentSection({
           </h2>
         )}
         {/* Número y texto separados por un espacio, igual que el contador de "Me gusta". */}
-        <span className="shrink-0 inline-flex items-baseline gap-1.5 whitespace-nowrap bg-[#D4FF00]/10 px-2.5 py-1 rounded-full border border-[#D4FF00]/20">
+        {(!accentTitle || total > 0) && <span className="shrink-0 inline-flex items-baseline gap-1.5 whitespace-nowrap bg-[#D4FF00]/10 px-2.5 py-1 rounded-full border border-[#D4FF00]/20">
           <span className="num-display text-xs text-white">{total}</span>{" "}
           <span className="tech-label text-[9px] text-[#D4FF00]">{total === 1 ? "Respuesta" : "Respuestas"}</span>
-        </span>
+        </span>}
       </div>
 
       {/* Input box (Inline si fixedInput es false) */}

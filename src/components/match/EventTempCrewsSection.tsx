@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Plus } from "lucide-react";
+import { Check, Plus, Users } from "lucide-react";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { cn } from "@/lib/utils";
-import { SectionLabel, SectionSkeleton, glassPillInner } from "@/components/events/detail/DetailBits";
+import { Panel, PanelRow, SectionLabel, SectionSkeleton, glassPillInner } from "@/components/events/detail/DetailBits";
 import { TempCrewLaneCard, TempCrewLaneEnd } from "@/components/match/TempCrewCards";
 import { AlreadyInEventCrewModal, CreateTempCrewSheet, JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
 import type { TempCrewEventRef, TempCrewSummary } from "@/types/tempCrews";
@@ -75,26 +75,32 @@ export function EventTempCrewsSection({ event, crews, total, viewerCrewId, onCha
         </div>
       )}
 
-      <div className="mt-1.5 flex min-h-[46px] items-center justify-between gap-4 shadow-[inset_0_-0.5px_0_rgba(255,255,255,0.1)]">
-        <span className="min-w-0 text-[15px] text-[#8E8E93]">
-          {viewerCrewId
-            ? "Ya tenés crew para esta fiesta"
-            : total > 0
+      <Panel>
+        <PanelRow
+          icon={Users}
+          title={viewerCrewId ? "Ya tenés crew para esta fiesta" : "Armá una crew para ir"}
+          detail={
+            total > 0
               ? `${total} ${total === 1 ? "crew admite" : "crews admiten"} gente`
-              : "Nadie armó una crew todavía"}
-        </span>
-        <span className="glass shrink-0 rounded-full">
-          {viewerCrewId ? (
-            <Link href={`/crews/${viewerCrewId}`} className={glassPillInner}>
-              Ver tu crew
-            </Link>
-          ) : (
-            <button type="button" onClick={openCreate} aria-label="Crear una crew para esta fiesta" className={glassPillInner}>
-              <Plus className="size-[14px] text-accent" strokeWidth={2.4} aria-hidden="true" /> Crear
-            </button>
-          )}
-        </span>
-      </div>
+              : viewerCrewId
+                ? undefined
+                : "Nadie armó una todavía"
+          }
+          trailing={
+            <span className="glass shrink-0 rounded-full">
+              {viewerCrewId ? (
+                <Link href={`/crews/${viewerCrewId}`} className={glassPillInner}>
+                  Ver tu crew
+                </Link>
+              ) : (
+                <button type="button" onClick={openCreate} aria-label="Crear una crew para esta fiesta" className={glassPillInner}>
+                  <Plus className="size-[14px] text-accent" strokeWidth={2.4} aria-hidden="true" /> Crear
+                </button>
+              )}
+            </span>
+          }
+        />
+      </Panel>
 
       <AlreadyInEventCrewModal viewerCrewId={viewerCrewId} isOpen={isAlreadyOpen} onClose={() => setIsAlreadyOpen(false)} />
       <JoinTempCrewSheet
