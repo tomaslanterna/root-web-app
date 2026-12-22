@@ -113,9 +113,26 @@ export function stepRotation(rot: RingRotation, headingDeg: number | null, dtMs:
 }
 
 /**
- * El giro de un punto: concentrada, el de la O; abierta, se queda atrás hacia el giro lento según `lag` (0,6 a 1, uno
- * por punto), así la nube sigue al teléfono con inercia y no como un bloque rígido.
+ * Cuánto se queda atrás cada punto de la O concentrada al girar (de lo que se queda la nube abierta). Sin esto la O
+ * giraba como un bloque y, como es casi igual para todos lados, no se notaba que giraba (Mathi, 22/12).
+ */
+export const TIGHT_DRAG = 0.12;
+
+/**
+ * El giro de un punto: concentrada, el de la O con un poco de arrastre (`TIGHT_DRAG`); abierta, se queda atrás hacia el
+ * giro lento según `lag` (0,6 a 1, uno por punto), así la nube sigue al teléfono con inercia y no como un bloque rígido.
  */
 export function particleRotation(rot: RingRotation, loose: number, lag: number): number {
-  return rot.fast + (rot.slow - rot.fast) * Math.max(0, Math.min(1, loose)) * lag;
+  const drag = TIGHT_DRAG + (1 - TIGHT_DRAG) * Math.max(0, Math.min(1, loose));
+  return rot.fast + (rot.slow - rot.fast) * drag * lag;
+}
+
+/**
+ * Mezcla dos estados (0: `from`, 1: `to`). La O sostenida sin lecturas nuevas se va abriendo de a poco hacia
+ * "Recuperando la señal…" (`fade`), así la señal que baja se ve en la nube desde el primer segundo y no de golpe.
+ */
+export function blendLook(from: MoodLook, to: MoodLook, k: number): MoodLook {
+  const t = Math.max(0, Math.min(1, k));
+  const at = (key: keyof MoodLook) => from[key] + (to[key] - from[key]) * t;
+  return { scatter: at("scatter"), amp: at("amp"), flicker: at("flicker"), breath: at("breath"), alpha: at("alpha") };
 }

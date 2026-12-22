@@ -5,6 +5,7 @@ import { normalizeSigned, shownArrow, type LocateSide } from "@/lib/finderGuidan
 import { prefersReducedMotion } from "@/lib/haptics";
 import {
   approach,
+  blendLook,
   initialRotation,
   looseness,
   moodLook,
@@ -74,6 +75,21 @@ const ACCENT: Rgb = [212, 255, 0];
 const ARC_FLIP_DEG = 170;
 type Rgb = [number, number, number];
 
+/**
+ * Dónde va cada punto en la O: amontonados en algunos tramos y más separados en otros, sin un lado más marcado que el
+ * resto (3, 5 y 7 grumos que se pisan). Parejos, la O se veía igual para todos lados y al girar el teléfono no se notaba
+ * que giraba (Mathi, 22/12). La suma de las amplitudes por su frecuencia es menor que 1: el orden de los puntos no cambia.
+ */
+function ringAngle(u: number): number {
+  return u + 0.07 * Math.sin(3 * u + 1.1) + 0.04 * Math.sin(5 * u + 4.2) + 0.025 * Math.sin(7 * u + 2.6);
+}
+
+/** 0 en los tramos más separados de la O, 1 en los más amontonados (ahí los puntos brillan más y son un poco más grandes). */
+function ringClump(u: number): number {
+  const spread = 1 + 0.21 * Math.cos(3 * u + 1.1) + 0.2 * Math.cos(5 * u + 4.2) + 0.175 * Math.cos(7 * u + 2.6);
+  return Math.max(0, Math.min(1, (1 / spread - 0.63) / 1.2));
+}
+
 /** Puntos sobre la flecha (tronco y las dos puntas, con el ancho del trazo), siempre los mismos. */
 function makeParticles(): Particle[] {
   let seed = 7;
@@ -90,6 +106,7 @@ function makeParticles(): Particle[] {
   const total = lens.reduce((s, l) => s + l, 0);
   const parts: Particle[] = [];
   for (let i = 0; i < COUNT; i++) {
+    const clump = ringClump((i / COUNT) * Math.PI * 2);
     let u = rnd() * total;
     let k = 0;
     while (u > lens[k] && k < 2) {
@@ -102,10 +119,10 @@ function makeParticles(): Particle[] {
     const ny = (x2 - x1) / lens[k];
     const off = (rnd() - 0.5) * 22;
     parts.push({
-      a: (i / COUNT) * Math.PI * 2 + (rnd() - 0.5) * 0.05,
+      a: ringAngle((i / COUNT) * Math.PI * 2) + (rnd() - 0.5) * 0.05,
       rj: (rnd() + rnd() + rnd() - 1.5) * 9,
-      size: 0.6 + Math.pow(rnd(), 2.2) * 2,
-      bright: 0.3 + rnd() * 0.7,
+      size: (0.6 + Math.pow(rnd(), 2.2) * 2) * (0.85 + 0.3 * clump),
+      bright: (0.3 + rnd() * 0.7) * (0.4 + 0.6 * clump),
       ph: rnd() * Math.PI * 2,
       sp: 0.6 + rnd() * 1.6,
       delay: rnd() * 0.35,
@@ -209,7 +226,8 @@ export function LocateParticles(props: LocateParticlesProps) {
       // estados; abierta, más lento que la O concentrada (Mathi, 20/12).
       anim.look = stepLook(anim.look, moodLook(p.mood), dt, reduce);
       anim.rot = stepRotation(anim.rot, p.heading, dt, reduce);
-      const look = anim.look;
+      // Sostenida sin lecturas nuevas, la O se va abriendo hacia "Recuperando la señal…" a medida que pasa el tiempo.
+      const look = anim.fade > 0.001 ? blendLook(anim.look, moodLook("reconnecting"), anim.fade) : anim.look;
       const loose = looseness(look.scatter);
       p.stageRef.current?.style.setProperty("--locate-g", anim.g.toFixed(3));
 

@@ -81,6 +81,7 @@ export function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: 
   if (d.history?.length) rows.push(["Eventos", d.history.join(" → ")]);
   // Cada vez que se cortó la señal con alguien con quien ya medía: cuánto duró, qué dijo iOS y qué hizo root.
   if (d.cuts?.length) rows.push(["Cortes", d.cuts.join("\n")]);
+  if (d.compass) rows.push(["Brújula", d.compass]);
   if (d.waitingForIosMs !== undefined) {
     rows.push(["Esperando a iOS", `${Math.round(d.waitingForIosMs / 1000)} s de 120 (sin rearmarla, para ver si la retoma sola)`]);
   }

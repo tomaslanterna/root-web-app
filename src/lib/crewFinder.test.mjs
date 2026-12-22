@@ -688,6 +688,13 @@ test("los cortes de la señal dicen cuánto duraron, qué avisó iOS y qué hizo
   assert.equal(f.formatUwbCut({ ...cut, durationMs: null, ios: [] }, 16_000), "hace 6 s · sigue cortado (6,0 s) · iOS no avisó");
 });
 
+test("la brújula en el diagnóstico dice el rumbo, cuánto hace y de dónde viene", () => {
+  assert.equal(f.formatCompass(211.6, 400, true), "212° · hace 0 s · del teléfono");
+  assert.equal(f.formatCompass(359.7, 45_000, false), "0° · hace 45 s · del navegador");
+  assert.equal(f.formatCompass(null, null, true), "sin datos (del teléfono)");
+  assert.equal(f.formatCompass(10, 300_000, true), "10° · hace 5 min · del teléfono");
+});
+
 test("dentro del error del GPS el rumbo se acerca de a poco a cada lectura, por el lado más corto", () => {
   const first = f.smoothBearing(undefined, 90);
   assert.deepEqual({ ...first }, { raw: 90, shown: 90 });

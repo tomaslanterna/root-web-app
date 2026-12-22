@@ -384,6 +384,8 @@ export interface UwbDiagnostics {
   prewarmed?: boolean;
   /** Los últimos cortes de la señal con esta persona, el más nuevo primero (`formatUwbCut`). */
   cuts?: string[];
+  /** La brújula: rumbo, cuánto hace que llegó y de dónde (`formatCompass`). */
+  compass?: string;
 }
 
 /** Un token que llegó por Bluetooth vale esto sin renovarse (el nativo lo reenvía cada 15 s mientras están cerca). */
@@ -623,6 +625,17 @@ export function formatUwbCut(cut: UwbCut, nowMs: number): string {
   if (cut.hidden) parts.push("página oculta");
   if (cut.durationMs !== null && !cut.root.length) parts.push("volvió sola");
   return parts.join(" · ");
+}
+
+/**
+ * La brújula, para el diagnóstico: "212° · hace 0 s · del teléfono". Si no llega o quedó vieja, la O y el radar no giran
+ * con el teléfono (Mathi, 22/12): así se ve si es eso.
+ */
+export function formatCompass(heading: number | null, ageMs: number | null, native: boolean): string {
+  const source = native ? "del teléfono" : "del navegador";
+  if (heading === null || ageMs === null) return `sin datos (${source})`;
+  const ago = Math.max(0, Math.round(ageMs / 1000));
+  return `${Math.round(heading) % 360}° · ${ago < 120 ? `hace ${ago} s` : `hace ${Math.round(ago / 60)} min`} · ${source}`;
 }
 
 /** Un paso de la conexión UWB con alguien, para el diagnóstico ("su token +3,8 s"). */

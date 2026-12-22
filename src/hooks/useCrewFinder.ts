@@ -39,6 +39,7 @@ import {
   UWB_PREWARM_KEEP_M,
   UWB_CUT_MS,
   UWB_CUTS_KEPT,
+  formatCompass,
   formatUwbCut,
   suspendedRecovery,
   type UwbCut,
@@ -294,6 +295,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const [locationPermission, setLocationPermission] = useState<LocationPermission>("unknown");
   const [myFix, setMyFix] = useState<MyFix | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
+  /** El último rumbo y cuándo llegó, para el diagnóstico (sin sumar dependencias que cambian a cada rato). */
+  const headingRef = useRef<number | null>(null);
+  const headingAtRef = useRef<number | null>(null);
   const [capabilities, setCapabilities] = useState<RootFinderCapabilities | null>(null);
   /** iPhone 14 y posteriores: la dirección hacia otro iPhone necesita la cámara. null hasta consultarlo. */
   const [cameraPermission, setCameraPermission] = useState<CameraPermission | null>(null);
@@ -612,8 +616,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     if (!active) return;
     let last: number | null = null;
     return watchHeading((next) => {
+      headingAtRef.current = Date.now();
       last = smoothAngle(last, next, 0.35);
-      setHeading(((last % 360) + 360) % 360);
+      const value = ((last % 360) + 360) % 360;
+      headingRef.current = value;
+      setHeading(value);
     });
   }, [active]);
 
@@ -1424,6 +1431,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         connection: formatConnectionLog(connLog[member.userId] ?? []),
         prewarmed: member.userId !== targetId && prewarmRef.current.has(member.userId),
         cuts: uwbCuts(member.userId),
+        compass: formatCompass(
+          headingRef.current,
+          headingAtRef.current === null ? null : now - headingAtRef.current,
+          rootFinderAvailable(),
+        ),
       };
     },
     [
