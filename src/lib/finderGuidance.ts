@@ -11,13 +11,21 @@ export type LocatePhase =
   | "connecting"
   /** UWB sin lecturas hace rato, o algo lo frena (Bluetooth, permiso): la O se desordena. */
   | "weak"
+  /**
+   * UWB ya midió en esta visita y se cortó hace más de `UWB_HOLD_MS`: la O un poco abierta y "Recuperando la señal…",
+   * sin volver a "Conectando" ni al GPS (de cerca y bajo techo el GPS da cualquier cosa) hasta `UWB_RECONNECT_MS`.
+   */
+  | "reconnecting"
   /** UWB con distancia y sin dirección: la O gira con la brújula. */
   | "ranging"
   /** UWB con dirección: la flecha. */
   | "direction"
   /** UWB a 1,2 m o menos: el check. */
   | "here"
-  /** Sin UWB posible (Android, web, iPhone sin chip) o todavía lejos: flecha de GPS, nunca color ni check. */
+  /**
+   * Flecha gris de GPS, nunca color ni check: sin UWB posible (Android, web, iPhone sin chip), o mientras UWB todavía
+   * no conecta y el GPS sí sabe para qué lado (sigue intentando y pasa sola a la flecha exacta).
+   */
   | "gpsOnly"
   /** El amigo no tiene root abierto: la O apagada y "Avisarle". */
   | "notLive";
@@ -39,7 +47,21 @@ export const HERE_EXIT_M = 1.6;
 export const WEAK_AFTER_MS = 6000;
 /** Si se pierde la dirección, la flecha se queda este tiempo antes de volver a la O. */
 export const DIRECTION_HOLD_MS = 2000;
-/** Por GPS más lejos que esto, aunque el teléfono tenga UWB, se guía con la flecha de GPS (UWB llega a 10–30 m). */
+/**
+ * Sin lecturas UWB nuevas, la última distancia y la flecha se sostienen este tiempo: la flecha sigue girando con el
+ * teléfono (giroscopio del nativo o brújula) y se va apagando. Antes, a los 2,5 s se volvía al GPS o a "Conectando",
+ * y un corte de un segundo (alguien que pasa por el medio) se sentía como que se desconectó (Mathi, 18/12: "Apple
+ * nunca se desconecta").
+ */
+export const UWB_HOLD_MS = 8000;
+/** Después del sostén, "Recuperando la señal…" hasta acá. Recién entonces vuelve el GPS. */
+export const UWB_RECONNECT_MS = 30_000;
+/** Igual que `UWB_FRESH_MS` de crewFinder.ts: hasta acá la lectura cuenta como nueva y no se apaga nada. */
+const UWB_FRESH_MS = 2500;
+/**
+ * Alcance de UWB (10–30 m). Si el GPS dice que están más lejos que esto aun restándole el error, manda el GPS aunque
+ * UWB haya medido hace un momento (se alejaron de verdad); en los textos, más cerca "pasa a la flecha exacta".
+ */
 export const UWB_RANGE_M = 30;
 /** En la ficha, "Localizar" pasa a ser el botón principal desde esta distancia. */
 export const LOCATE_NEAR_M = 60;
@@ -66,8 +88,15 @@ export interface LocateInput {
   openForMs: number;
   /** El GPS no puede dar dirección (más cerca que el doble del error). */
   gpsNoDirection: boolean;
-  /** Última dirección UWB conocida, para no volver a la O por un cuadro sin ángulo. */
-  heldAngle: { angle: number; at: number } | null;
+  /**
+   * Última dirección UWB conocida, para no volver a la O por un cuadro sin ángulo. `bearing`: la misma dirección en el
+   * mundo (brújula + ángulo), así la flecha sostenida sigue girando con el teléfono.
+   */
+  heldAngle: { angle: number; at: number; bearing?: number | null } | null;
+  /** La última lectura UWB de esta visita (distancia y cuándo llegó), para sostenerla si se corta la señal. */
+  lastUwb?: { distance: number; at: number } | null;
+  /** Brújula (grados), para girar la flecha sostenida. */
+  heading?: number | null;
   nowMs: number;
   previous: LocatePhase | null;
 }
@@ -76,9 +105,30 @@ export interface LocateState {
   phase: LocatePhase;
   /** Grados (0 = arriba, sentido horario) para la flecha; null: sin flecha (la O). */
   angle: number | null;
+  /**
+   * Se está mostrando la última lectura UWB sin lecturas nuevas: `fade` va de 0 (recién cortada) a 1 (se termina el
+   * sostén, o "Recuperando la señal…") y `distance` es la última distancia UWB.
+   */
+  held?: { fade: number; distance: number };
 }
 
-/** Qué fase va, con histéresis en "Acá" y la flecha sostenida unos segundos si se pierde la dirección. */
+/** El GPS dice que están lejos para UWB aunque se le reste el error: ahí manda el GPS aunque UWB haya medido. */
+export function gpsClearlyFar(reading: LocateReading): boolean {
+  return reading.mode === "gps" && reading.distance !== null && reading.distance - (reading.uncertainty ?? 0) > UWB_RANGE_M;
+}
+
+/** La dirección sostenida, girada con la brújula si se sabe hacia dónde quedaba en el mundo. */
+function heldAngleNow(held: { angle: number; bearing?: number | null }, heading: number | null | undefined): number {
+  if (typeof held.bearing === "number" && typeof heading === "number" && Number.isFinite(heading)) {
+    return normalizeSigned(held.bearing - heading);
+  }
+  return held.angle;
+}
+
+/**
+ * Qué fase va, con histéresis en "Acá", la flecha sostenida unos segundos si se pierde la dirección y la última
+ * lectura UWB sostenida si se corta la señal (`UWB_HOLD_MS`, después "Recuperando la señal…").
+ */
 export function locateState(input: LocateInput): LocateState {
   const { reading, previous } = input;
   if (reading.mode === "uwb" && reading.distance !== null) {
@@ -86,13 +136,30 @@ export function locateState(input: LocateInput): LocateState {
     if (reading.distance <= hereLimit) return { phase: "here", angle: null };
     if (reading.angle !== null) return { phase: "direction", angle: reading.angle };
     const held = input.heldAngle;
-    if (held && input.nowMs - held.at <= DIRECTION_HOLD_MS) return { phase: "direction", angle: held.angle };
+    if (held && input.nowMs - held.at <= DIRECTION_HOLD_MS) return { phase: "direction", angle: heldAngleNow(held, input.heading) };
     return { phase: "ranging", angle: null };
+  }
+  // UWB ya midió y se cortó: se sostiene lo último en vez de caer al GPS (de cerca y bajo techo da cualquier cosa),
+  // salvo que el GPS diga que se alejaron de verdad.
+  const last = input.lastUwb;
+  if (last && !gpsClearlyFar(reading)) {
+    const since = input.nowMs - last.at;
+    if (since <= UWB_HOLD_MS) {
+      const held = { fade: Math.max(0, Math.min(1, (since - UWB_FRESH_MS) / (UWB_HOLD_MS - UWB_FRESH_MS))), distance: last.distance };
+      if (previous === "here" && last.distance <= HERE_EXIT_M) return { phase: "here", angle: null, held };
+      // La flecha sigue solo si la dirección valía cuando se cortó.
+      const dir = input.heldAngle;
+      if (dir && last.at - dir.at <= DIRECTION_HOLD_MS) return { phase: "direction", angle: heldAngleNow(dir, input.heading), held };
+      return { phase: "ranging", angle: null, held };
+    }
+    if (since <= UWB_RECONNECT_MS && input.friendLive) return { phase: "reconnecting", angle: null, held: { fade: 1, distance: last.distance } };
   }
   if (!input.friendLive) return { phase: "notLive", angle: null };
   if (!input.uwbCapable) return { phase: "gpsOnly", angle: input.gpsNoDirection ? null : reading.angle };
-  // Con UWB posible pero todavía lejos por GPS, la flecha de GPS sirve más que una O esperando.
-  if (reading.mode === "gps" && reading.distance !== null && reading.distance > UWB_RANGE_M && !input.gpsNoDirection && reading.angle !== null) {
+  // UWB todavía sin lecturas: si el GPS sabe para qué lado está (a cualquier distancia), la flecha gris de GPS mientras
+  // sigue intentando; con la primera lectura pasa sola a la flecha exacta (Mathi, 22/12). Sin dirección por GPS (más
+  // cerca que el doble del error), la O: una flecha de GPS ahí mentiría.
+  if (reading.mode === "gps" && reading.distance !== null && !input.gpsNoDirection && reading.angle !== null) {
     return { phase: "gpsOnly", angle: reading.angle };
   }
   if (input.uwbBlocked || input.openForMs >= WEAK_AFTER_MS) return { phase: "weak", angle: null };
@@ -163,6 +230,8 @@ export interface LocateCopyInput {
   calculating: boolean;
   /** "hace 6 min" de su última ubicación. */
   ago: string | null;
+  /** En "Recuperando la señal…": si se había cortado con la flecha (no solo con la distancia). */
+  hadArrow?: boolean;
 }
 
 export interface LocateCopy {
@@ -209,15 +278,26 @@ export function locateCopy(c: LocateCopyInput): LocateCopy {
       return { distance: exact, indication: SIDE_TEXT[c.side ?? "ahead"], lead: null, lines: verticalLine(c.vertical) };
     case "here":
       return { distance: null, indication: "Acá", lead: null, lines: [] };
+    case "reconnecting":
+      return {
+        distance: reading.distance === null ? null : formatLocateDistance(reading.distance, true),
+        indication: null,
+        lead: "Recuperando la señal…",
+        lines: [c.hadArrow ? "Seguí apuntando para donde estaba." : "Quedate por donde estabas: suele volver sola."],
+      };
     case "gpsOnly": {
       if (c.calculating) return { distance: gpsDistance(), indication: null, lead: "Estamos calculando la ubicación…", lines: ["Puede demorar un momento."] };
       const precision = reading.uncertainty !== null ? `Por GPS, ±${Math.round(reading.uncertainty)} m.` : "Por GPS.";
-      const closer = c.uwbCapable ? " Más cerca pasa a la flecha exacta." : " Acercate y mirá alrededor.";
       if (c.noCompass) return { distance: gpsDistance(), indication: null, lead: "Sin brújula no sabemos para qué lado", lines: [`${precision} Guiate por la distancia.`] };
       if (reading.angle === null) {
         return { distance: gpsDistance(), indication: null, lead: "Muy cerca", lines: [`${precision} El GPS ya no sabe para qué lado: levantá el teléfono y mirá alrededor.`] };
       }
-      return { distance: gpsDistance(), indication: null, lead: "Dirección aproximada", lines: [precision + closer] };
+      if (!c.uwbCapable) return { distance: gpsDistance(), indication: null, lead: "Dirección aproximada", lines: [`${precision} Acercate y mirá alrededor.`] };
+      // Con UWB: la flecha de GPS mientras sigue intentando la exacta (o lo que la frena, como el Bluetooth apagado).
+      const exact =
+        c.blocker ??
+        (reading.distance !== null && reading.distance > UWB_RANGE_M ? "Más cerca pasa sola a la flecha exacta." : "Buscando la flecha exacta…");
+      return { distance: gpsDistance(), indication: null, lead: "Dirección aproximada", lines: [precision, exact] };
     }
     case "notLive":
       return {

@@ -46,11 +46,54 @@ test("la flecha se sostiene 2 s si se pierde la dirección", () => {
   assert.equal(g.locateState({ ...base, reading: uwb(6), heldAngle: held, nowMs: 11_500 }).phase, "ranging");
 });
 
-test("sin lecturas UWB: conectando, después señal débil", () => {
-  assert.equal(g.locateState({ ...base, reading: gps(20, 10) }).phase, "connecting");
-  assert.equal(g.locateState({ ...base, reading: gps(20, 10), openForMs: 6000 }).phase, "weak");
-  assert.equal(g.locateState({ ...base, reading: gps(20, 10), uwbBlocked: true }).phase, "weak");
+test("sin lecturas UWB ni dirección por GPS: conectando, después señal débil", () => {
+  assert.equal(g.locateState({ ...base, reading: gps(20, 10), gpsNoDirection: true }).phase, "connecting");
+  assert.equal(g.locateState({ ...base, reading: gps(20, 10), gpsNoDirection: true, openForMs: 6000 }).phase, "weak");
+  assert.equal(g.locateState({ ...base, reading: gps(20, 10), gpsNoDirection: true, uwbBlocked: true }).phase, "weak");
   assert.equal(g.locateState({ ...base, reading: { mode: "none", distance: null, angle: null, uncertainty: null } }).phase, "connecting");
+});
+
+test("UWB todavía sin conectar: la flecha de GPS mientras sigue intentando, si el GPS sabe para qué lado", () => {
+  assert.deepEqual(plain(g.locateState({ ...base, reading: gps(20, 10) })), { phase: "gpsOnly", angle: 10 });
+  assert.deepEqual(plain(g.locateState({ ...base, reading: gps(20, 10), openForMs: 9000 })), { phase: "gpsOnly", angle: 10 });
+  // Más cerca que el doble del error (o sin brújula): la O, porque una flecha de GPS ahí mentiría.
+  assert.equal(g.locateState({ ...base, reading: gps(20, 10), gpsNoDirection: true }).phase, "connecting");
+  assert.equal(g.locateState({ ...base, reading: gps(20, null) }).phase, "connecting");
+  // Con la primera lectura pasa sola a la flecha exacta.
+  assert.deepEqual(plain(g.locateState({ ...base, reading: uwb(18, -12), previous: "gpsOnly" })), { phase: "direction", angle: -12 });
+});
+
+test("si se corta UWB, se sostiene la última lectura y la flecha sigue girando con el teléfono", () => {
+  const lastUwb = { distance: 6, at: 9_000 };
+  // Dirección a 30° con la brújula en 90°: en el mundo, 120°.
+  const heldAngle = { angle: 30, at: 8_800, bearing: 120 };
+  const cut = { ...base, reading: gps(25, -60), lastUwb, heldAngle, heading: 100 };
+  // Al segundo: la misma flecha, girada con el teléfono (ahora mira a 100°: queda a 20° a la derecha).
+  assert.deepEqual(plain(g.locateState({ ...cut, nowMs: 10_000 })), { phase: "direction", angle: 20, held: { fade: 0, distance: 6 } });
+  // Se va apagando hasta los 8 s.
+  const fading = g.locateState({ ...cut, nowMs: 15_000 });
+  assert.equal(fading.phase, "direction");
+  assert.ok(fading.held.fade > 0.5 && fading.held.fade < 1);
+  // Sin brújula queda el ángulo que tenía.
+  assert.equal(g.locateState({ ...cut, heading: null, nowMs: 10_000 }).angle, 30);
+  // Si cuando se cortó no tenía dirección, sigue solo la distancia.
+  assert.equal(g.locateState({ ...cut, heldAngle: { angle: 30, at: 5_000 }, nowMs: 10_000 }).phase, "ranging");
+  // Pasado el sostén, "Recuperando la señal…" (ni "Conectando" ni el GPS) hasta los 30 s; después, el GPS.
+  assert.deepEqual(plain(g.locateState({ ...cut, nowMs: 18_000, openForMs: 20_000 })), {
+    phase: "reconnecting",
+    angle: null,
+    held: { fade: 1, distance: 6 },
+  });
+  assert.equal(g.locateState({ ...cut, nowMs: 40_000, openForMs: 40_000 }).phase, "gpsOnly");
+  // El GPS dice que se alejaron de verdad (más de 30 m aun restando el error): manda el GPS.
+  assert.equal(g.locateState({ ...cut, reading: gps(60, -60, 12), nowMs: 10_000 }).phase, "gpsOnly");
+  // Con el amigo sin root abierto no se espera la señal (sí en los primeros segundos: el backend avisa tarde).
+  assert.equal(g.locateState({ ...cut, friendLive: false, nowMs: 18_000 }).phase, "notLive");
+  assert.equal(g.locateState({ ...cut, friendLive: false, nowMs: 10_000 }).phase, "direction");
+  // "Acá" también se sostiene.
+  assert.equal(g.locateState({ ...cut, lastUwb: { distance: 1, at: 9_000 }, previous: "here", nowMs: 10_000 }).phase, "here");
+  // Una lectura nueva sale del sostén en el acto.
+  assert.deepEqual(plain(g.locateState({ ...cut, reading: uwb(5, -15), nowMs: 12_000 })), { phase: "direction", angle: -15 });
 });
 
 test("lejos por GPS, aunque haya UWB, va la flecha de GPS", () => {
@@ -144,6 +187,18 @@ test("textos de cada fase", () => {
   assert.equal(g.locateCopy({ ...copyBase, phase: "notLive", ago: "ahora", reading: gps(140) }).lines[0], "Su ubicación es de recién.");
   assert.equal(g.locateCopy({ ...copyBase, phase: "gpsOnly", calculating: true, reading: gps(140) }).lead, "Estamos calculando la ubicación…");
   assert.equal(g.locateCopy({ ...copyBase, phase: "gpsOnly", uwbCapable: false, reading: gps(58, -35, 18) }).lines[0], "Por GPS, ±18 m. Acercate y mirá alrededor.");
+  // Con UWB: la flecha de GPS mientras sigue buscando la exacta.
+  assert.deepEqual(plain(g.locateCopy({ ...copyBase, phase: "gpsOnly", reading: gps(22, 15, 9) })).lines, ["Por GPS, ±9 m.", "Buscando la flecha exacta…"]);
+  assert.equal(g.locateCopy({ ...copyBase, phase: "gpsOnly", reading: gps(80, 15, 9) }).lines[1], "Más cerca pasa sola a la flecha exacta.");
+  assert.equal(g.locateCopy({ ...copyBase, phase: "gpsOnly", blocker: "Prendé el Bluetooth.", reading: gps(22, 15) }).lines[1], "Prendé el Bluetooth.");
+  // Se cortó la señal UWB: la última distancia, aproximada.
+  assert.deepEqual(plain(g.locateCopy({ ...copyBase, phase: "reconnecting", hadArrow: true, reading: uwb(6.2) })), {
+    distance: "~6,2 m",
+    indication: null,
+    lead: "Recuperando la señal…",
+    lines: ["Seguí apuntando para donde estaba."],
+  });
+  assert.equal(g.locateCopy({ ...copyBase, phase: "reconnecting", reading: uwb(6.2) }).lines[0], "Quedate por donde estabas: suele volver sola.");
 });
 
 test("el texto de estado no cambia más seguido que cada 2 s, salvo al llegar la flecha o el check", () => {

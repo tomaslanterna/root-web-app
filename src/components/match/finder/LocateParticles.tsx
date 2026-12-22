@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
-import { shownArrow, type LocateSide } from "@/lib/finderGuidance";
+import { normalizeSigned, shownArrow, type LocateSide } from "@/lib/finderGuidance";
 import { prefersReducedMotion } from "@/lib/haptics";
 import {
   approach,
@@ -31,6 +31,11 @@ interface LocateParticlesProps {
   mood: ParticlesMood;
   /** Flecha de GPS: gris, sin punto de objetivo ni arco (no es exacta). */
   muted: boolean;
+  /**
+   * 0 a 1: la flecha (o el check) es la última lectura UWB sostenida sin lecturas nuevas. Se va apagando y tiembla un
+   * poco más, y el color de "adelante" se va, hasta que vuelve la señal o pasa a "Recuperando la señal…".
+   */
+  fade?: number;
   /** 0 a 1, cuánto del color de "adelante". Se escribe suavizado en `--locate-g` de `stageRef`. */
   greenness: number;
   /**
@@ -65,6 +70,8 @@ const INK: Rgb = [242, 243, 239];
 const ON_ACCENT: Rgb = [10, 11, 13];
 const GRAY: Rgb = [169, 174, 182];
 const ACCENT: Rgb = [212, 255, 0];
+/** El recorrido de puntos blancos cambia de lado recién cuando la flecha pasa 10° del punto de atrás (180°). */
+const ARC_FLIP_DEG = 170;
 type Rgb = [number, number, number];
 
 /** Puntos sobre la flecha (tronco y las dos puntas, con el ancho del trazo), siempre los mismos. */
@@ -148,6 +155,9 @@ export function LocateParticles(props: LocateParticlesProps) {
       look: moodLook(first.mood),
       rot: initialRotation(first.heading),
       side: null as LocateSide | null,
+      fade: first.fade ?? 0,
+      /** De qué lado va el recorrido de puntos blancos (1: derecha, -1: izquierda). */
+      arcSide: 1,
     };
     let last = performance.now();
     const t0 = last;
@@ -184,12 +194,16 @@ export function LocateParticles(props: LocateParticlesProps) {
         anim.side = side;
         p.onSide?.(side);
       }
-      const green = shown ? shown.green : p.greenness;
+      anim.fade = reduce ? p.fade ?? 0 : approach(anim.fade, p.fade ?? 0, dt, 300);
+      const green = (shown ? shown.green : p.greenness) * (1 - anim.fade);
       anim.g = reduce ? green : approach(anim.g, green, dt, 120);
       if (targetAngle !== null) {
         const delta = ((((targetAngle - anim.angle) % 360) + 540) % 360) - 180;
         // La del giroscopio ya viene filtrada: casi sin retraso, para que gire junto con el teléfono.
-        anim.angle = reduce ? targetAngle : anim.angle + delta * (1 - Math.exp(-dt / (live !== null ? 60 : 180)));
+        // Siempre entre -180° y 180°: si la flecha pasa por atrás al otro lado, el recorrido de puntos blancos se rearma
+        // por el lado más corto (Mathi, 22/12). Antes el ángulo se acumulaba y el arco seguía creciendo por el lado
+        // viejo hasta dar casi la vuelta entera. La flecha no salta: girar 190° o -170° es lo mismo.
+        anim.angle = normalizeSigned(reduce ? targetAngle : anim.angle + delta * (1 - Math.exp(-dt / (live !== null ? 60 : 180))));
       }
       // La nube se abre o se junta de a poco (antes cambiaba de un cuadro al otro) y gira con el teléfono en todos los
       // estados; abierta, más lento que la O concentrada (Mathi, 20/12).
@@ -207,7 +221,10 @@ export function LocateParticles(props: LocateParticlesProps) {
       const m = anim.m;
       const f01 = Math.max(0, Math.min(1, m));
       const f12 = Math.max(0, Math.min(1, m - 1));
-      const angR = (anim.angle * Math.PI) / 180;
+      // Sostenida sin lecturas nuevas: tiembla un poco más (solo el dibujo; el lado y el color no).
+      const shake = reduce ? 0 : anim.fade * (4 * Math.sin(t * 9.1) + 2.5 * Math.sin(t * 5.3 + 1));
+      const angR = (normalizeSigned(anim.angle + shake) * Math.PI) / 180;
+      const held = 1 - 0.55 * anim.fade;
       const ca = Math.cos(angR);
       const sa = Math.sin(angR);
       const amp = reduce ? 0 : look.amp;
@@ -239,7 +256,7 @@ export function LocateParticles(props: LocateParticlesProps) {
         }
       }
 
-      const solid = smooth(0.72, 1, f01) * (1 - smooth(0.15, 0.5, f12));
+      const solid = smooth(0.72, 1, f01) * (1 - smooth(0.15, 0.5, f12)) * held;
       if (solid > 0.01) {
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
@@ -250,11 +267,17 @@ export function LocateParticles(props: LocateParticlesProps) {
         ctx.stroke();
         if (!p.muted) {
           // Punto fijo arriba (hacia dónde apuntar) y arco hasta la dirección actual.
+          // Por el lado más corto: al pasar por atrás al otro lado se rearma de ese lado y muestra cuánto falta girar
+          // (Mathi, 22/12). Con 10° de margen atrás, para que no parpadee con la flecha justo detrás.
+          const deg = (angR * 180) / Math.PI;
+          if (deg > 0 && deg < ARC_FLIP_DEG) anim.arcSide = 1;
+          else if (deg < 0 && deg > -ARC_FLIP_DEG) anim.arcSide = -1;
+          const arcDeg = anim.arcSide > 0 && deg < 0 ? deg + 360 : anim.arcSide < 0 && deg > 0 ? deg - 360 : deg;
           const top = -Math.PI / 2;
-          const end = top + angR;
+          const end = top + (arcDeg * Math.PI) / 180;
           ctx.strokeStyle = rgba(fg, 0.55 * solid);
           ctx.beginPath();
-          if (angR >= 0) ctx.arc(cx, cy, RING_R, top, end);
+          if (arcDeg >= 0) ctx.arc(cx, cy, RING_R, top, end);
           else ctx.arc(cx, cy, RING_R, end, top);
           ctx.stroke();
           ctx.fillStyle = rgba(fg, solid);
@@ -285,7 +308,7 @@ export function LocateParticles(props: LocateParticlesProps) {
       const disc = smooth(0.25, 0.75, f12);
       if (disc > 0.01) {
         const bounce = reduce ? 1 : 1 + Math.sin(disc * Math.PI) * 0.08;
-        ctx.fillStyle = rgba(fg, disc);
+        ctx.fillStyle = rgba(fg, disc * held);
         ctx.beginPath();
         ctx.arc(cx, cy, 62 * disc * bounce, 0, Math.PI * 2);
         ctx.fill();

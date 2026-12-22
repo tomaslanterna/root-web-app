@@ -7,8 +7,9 @@ import { LocateParticles, type ParticlesMood } from "@/components/match/finder/L
 import { UwbDiagnosticsPanel } from "@/components/match/finder/UwbDiagnosticsPanel";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
 import type { CrewFinderView } from "@/hooks/useCrewFinder";
-import { convergenceHint, formatAgo, gpsCalculating, gpsWithoutDirection, uwbBlocker } from "@/lib/crewFinder";
+import { convergenceHint, formatAgo, gpsCalculating, gpsWithoutDirection, uwbBlocker, type FinderReading } from "@/lib/crewFinder";
 import {
+  DIRECTION_HOLD_MS,
   canSwapCopy,
   greenness,
   hapticFor,
@@ -36,7 +37,8 @@ interface Memory {
   openedAt: number;
   phase: LocatePhase | null;
   side: LocateSide | null;
-  held: { angle: number; at: number } | null;
+  /** La última dirección UWB; `bearing`, la misma en el mundo (brújula + ángulo) para girarla si se corta la señal. */
+  held: { angle: number; at: number; bearing: number | null } | null;
   lead: string | null;
   lines: string[];
   copyPhase: LocatePhase | null;
@@ -69,7 +71,7 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
   const friendFix = member.location ? { lat: member.location.lat, lng: member.location.lng, accuracy: member.location.accuracy } : null;
   const noCompass = reading.mode === "gps" && finder.heading === null && !!finder.myFix && !!friendFix;
   const gpsNoDirection = reading.mode !== "uwb" && (gpsWithoutDirection(reading) || reading.angle === null);
-  const locationDenied = finder.locationPermission === "denied" && reading.mode !== "uwb";
+  const lastUwb = finder.lastUwb(member.userId);
 
   const [mem, setMem] = useState<Memory>(() => ({
     openedAt: finder.now,
@@ -92,9 +94,18 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
     openForMs: finder.now - mem.openedAt,
     gpsNoDirection,
     heldAngle: mem.held,
+    lastUwb,
+    heading: finder.heading,
     nowMs: finder.now,
     previous: mem.phase,
   });
+  // Con la señal cortada se muestra la última lectura UWB (sostenida), no el GPS.
+  const shown: FinderReading = state.held ? { mode: "uwb", distance: state.held.distance, angle: state.angle, uncertainty: 0.1 } : reading;
+  const locationDenied = finder.locationPermission === "denied" && shown.mode !== "uwb";
+  // Se cortó con la flecha en pantalla (no solo con la distancia): "Seguí apuntando para donde estaba".
+  const hadArrow = !!mem.held && !!lastUwb && lastUwb.at - mem.held.at <= DIRECTION_HOLD_MS;
+  // Flecha de GPS mientras UWB sigue intentando: un punto que late junto al texto lo dice.
+  const tryingUwb = state.phase === "gpsOnly" && uwbCapable && member.live && !uwbBlocked;
   // El texto, la vibración y el lima siguen a la flecha dibujada (la del giroscopio, al instante); hasta que el dibujo
   // avisa, el ángulo de React.
   const followArrow = state.phase === "direction" && state.angle !== null;
@@ -102,16 +113,17 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
   const fresh = locateCopy({
     phase: state.phase,
     name,
-    reading,
+    reading: shown,
     side,
     uwbCapable,
     blocker,
-    hint: reading.mode === "uwb" ? convergenceHint(finder.convergence(member.userId) ?? []) : null,
+    hint: shown.mode === "uwb" ? convergenceHint(finder.convergence(member.userId) ?? []) : null,
     trend: state.phase === "ranging" ? finder.trend(member.userId) : null,
     vertical: verticalFor(finder.uwbVertical(member.userId)),
     noCompass,
-    calculating: member.live && !locationDenied && gpsCalculating({ reading, me: finder.myFix, friend: friendFix }),
+    calculating: member.live && !locationDenied && gpsCalculating({ reading: shown, me: finder.myFix, friend: friendFix }),
     ago: member.location ? formatAgo(Date.parse(member.location.at), finder.now) : null,
+    hadArrow,
   });
   if (locationDenied) {
     fresh.lead = "root no tiene permiso de ubicación";
@@ -127,7 +139,8 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
   if (reading.mode === "uwb" && reading.angle !== null) {
     const held = mem.held;
     if (!held || Math.abs(held.angle - reading.angle) >= 2 || held.at !== finder.now) {
-      next = { ...next, held: { angle: reading.angle, at: finder.now } };
+      const bearing = finder.heading === null ? null : (((finder.heading + reading.angle) % 360) + 360) % 360;
+      next = { ...next, held: { angle: reading.angle, at: finder.now, bearing } };
     }
   }
   const copyChanged = fresh.lead !== mem.lead || fresh.lines.join("\n") !== mem.lines.join("\n");
@@ -146,7 +159,7 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
   const lines = mem.copyAt === null ? fresh.lines : mem.lines;
   const shape = state.phase === "here" ? 2 : state.angle !== null ? 1 : 0;
   const mood: ParticlesMood =
-    state.phase === "connecting" || state.phase === "weak" || state.phase === "ranging"
+    state.phase === "connecting" || state.phase === "weak" || state.phase === "ranging" || state.phase === "reconnecting"
       ? state.phase
       : state.phase === "notLive"
         ? "dim"
@@ -196,6 +209,7 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
           heading={finder.heading}
           mood={mood}
           muted={state.phase === "gpsOnly"}
+          fade={state.held && state.phase !== "reconnecting" ? state.held.fade : 0}
           greenness={g}
           followArrow={followArrow}
           onSide={setShownSide}
@@ -214,7 +228,15 @@ export function LocateView({ finder, member, crewId, name, onClose }: LocateView
         )}
         {!fresh.indication && lead && (
           <div className="flex flex-col gap-0.5 pt-1 text-[17px] leading-snug">
-            <span className="font-semibold">{lead}</span>
+            <span className="flex items-center gap-2 font-semibold">
+              {tryingUwb && (
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full bg-accent motion-safe:animate-[finder-breathe_1.4s_ease-in-out_infinite]"
+                />
+              )}
+              {lead}
+            </span>
             {lines.map((line) => (
               <span key={line} className="opacity-75">
                 {line}

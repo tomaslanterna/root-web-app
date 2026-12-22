@@ -37,6 +37,11 @@ import {
   pickUwbPeers,
   type ConnectionEvent,
   UWB_PREWARM_KEEP_M,
+  UWB_CUT_MS,
+  UWB_CUTS_KEPT,
+  formatUwbCut,
+  suspendedRecovery,
+  type UwbCut,
 } from "@/lib/crewFinder";
 import {
   RootFinder,
@@ -98,7 +103,10 @@ const CAMERA_MAX_FAILURES = 2;
  * sesión y token nuevos (dic 2026: a menos de 1 m, "running" y "última lectura: nunca").
  */
 const UWB_STALL_MS = 15_000;
-/** "suspended" con la app abierta: iOS no la retoma sola (visto en un iPhone 15, dic 2026). Pasado esto se rearma. */
+/**
+ * "suspended" con la app abierta: iOS no la retoma sola (visto en un iPhone 15, dic 2026). Pasado esto se vuelve a
+ * correr con el mismo token si ese par ya midió, o se rearma si nunca midió (`suspendedRecovery`).
+ */
 const UWB_SUSPENDED_RESET_MS = 6_000;
 /**
  * Pausada por iOS apenas arranca (`systemSuspended`): se deja quieta hasta este tiempo para ver si iOS la retoma sola
@@ -124,6 +132,18 @@ const CONNECTION_LOG = 10;
  * y cada rearmado le cambia el token al otro).
  */
 const UWB_PREWARM_STALL_MS = 45_000;
+/**
+ * Al cerrar Localizar, la sesión hacia esa persona sigue con la cámara este rato: prenderla o apagarla obliga a iOS a
+ * reiniciar la sesión, así que si la volvés a abrir enseguida no hay que esperar que conecte de nuevo.
+ */
+const CAMERA_LINGER_MS = 30_000;
+/**
+ * Si el otro cerró la pantalla (peerEnded) con un par que ya medía, se pide el estado en el acto y unos segundos
+ * rápido, para que su token nuevo llegue apenas vuelva. Como mucho una vez por minuto por persona.
+ */
+const PEER_ENDED_FAST_EVERY_MS = 60_000;
+/** Al volver a primer plano, cuánto se le da a iOS para retomar solo una sesión que ya medía antes de correrla root. */
+const UWB_RESUME_AFTER_VISIBLE_MS = 1500;
 
 /** Distancia por GPS menos su error, o null si alguno de los dos no tiene ubicación. */
 function gpsMinDistance(me: FinderFix | null, member: CrewFinderMember, nowMs: number): number | null {
@@ -229,6 +249,11 @@ export interface CrewFinderView {
    * con el giroscopio 20 veces por segundo. Para leer en cada cuadro del dibujo, sin re-render. null en builds viejos.
    */
   liveArrow: (userId: string) => number | null;
+  /**
+   * La última lectura UWB con ese amigo (distancia y cuándo llegó), aunque ya no esté fresca: Localizar la sostiene si
+   * se corta la señal en vez de volver enseguida al GPS.
+   */
+  lastUwb: (userId: string) => { distance: number; at: number } | null;
   uwbStatus: (userId: string) => "off" | "waiting" | "running" | "denied";
   convergence: (userId: string) => string[] | null;
   /** UWB: "above"/"below" si está en otro nivel (lectura fresca). */
@@ -343,6 +368,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   /** Con quién se está tratando de conectar rápido (PUT cada 1,5 s): a quien buscás y quien te empezó a buscar. */
   const fastPeersRef = useRef<Set<string>>(new Set());
   const lastUwbAtRef = useRef<Map<string, number>>(new Map());
+  /** Última distancia UWB de cada amigo (manda sobre el GPS para decidir con quién seguir, ver `pickUwbPeers`). */
+  const lastUwbDistanceRef = useRef<Map<string, number>>(new Map());
+  /** Cuándo volvió root a primer plano (una sesión suspendida en segundo plano se retoma enseguida al volver). */
+  const visibleAtRef = useRef(0);
   /** Cuándo se arrancó (o rearmó) la sesión de cada amigo, para detectar las que corren sin lecturas. */
   const startedAtRef = useRef<Map<string, number>>(new Map());
   const [uwbResets, setUwbResets] = useState<Record<string, number>>({});
@@ -361,6 +390,34 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const pairBornAtRef = useRef<Map<string, number>>(new Map());
   /** Con quién hay sesión por la conexión anticipada (cerca y con root abierto, sin haber abierto Localizar). */
   const prewarmRef = useRef<Set<string>>(new Set());
+  /**
+   * Con quién UWB ya midió en esta visita: no se suelta (`pinned` en `pickUwbPeers`). Se borra al salir de la pantalla
+   * o si iOS invalida la sesión.
+   */
+  const measuredRef = useRef<Set<string>>(new Set());
+  /** Última vez que un peerEnded de un par que medía pidió el estado en el acto (ver PEER_ENDED_FAST_EVERY_MS). */
+  const peerEndedFastAtRef = useRef<Map<string, number>>(new Map());
+  /** A quién se dejó de buscar y hasta cuándo su sesión sigue con la cámara (CAMERA_LINGER_MS). */
+  const cameraLingerRef = useRef<{ peerId: string; until: number } | null>(null);
+  /**
+   * Cortes de la señal (diagnóstico "Cortes"): la última lectura de cada par mientras la sesión es de root, lo que pasó
+   * desde entonces y los últimos cortes terminados.
+   */
+  const cutBaseRef = useRef<Map<string, number>>(new Map());
+  const openCutRef = useRef<Map<string, Omit<UwbCut, "at" | "durationMs">>>(new Map());
+  const [cuts, setCuts] = useState<Record<string, UwbCut[]>>({});
+  const cutEvent = useCallback((peerId: string, kind: "ios" | "root", label: string) => {
+    if (!cutBaseRef.current.has(peerId)) return;
+    const open = openCutRef.current.get(peerId) ?? { ios: [], root: [], hidden: false };
+    open[kind] = [...open[kind], label].slice(-6);
+    if (isDocumentHidden()) open.hidden = true;
+    openCutRef.current.set(peerId, open);
+  }, []);
+  /** La sesión con ese par deja de ser de root (liberada o invalidada): lo que siga no es un corte. */
+  const forgetCut = useCallback((peerId: string) => {
+    cutBaseRef.current.delete(peerId);
+    openCutRef.current.delete(peerId);
+  }, []);
   /** El token propio que ya llegó al backend, por amigo (para anotar "tu token enviado" una vez). */
   const tokenSentRef = useRef<Map<string, string>>(new Map());
   /** Si ya se anotó la primera distancia y la primera dirección desde que se abrió Localizar (o se armó la sesión). */
@@ -571,6 +628,17 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       RootFinder.addListener("finderUpdate", (e) => {
         const at = Date.now();
         lastUwbAtRef.current.set(e.peerId, at);
+        if (typeof e.distance === "number" && Number.isFinite(e.distance)) lastUwbDistanceRef.current.set(e.peerId, e.distance);
+        measuredRef.current.add(e.peerId);
+        // Volvió la señal después de un corte: se anota para el diagnóstico ("Cortes").
+        const base = cutBaseRef.current.get(e.peerId);
+        if (base !== undefined && at - base > UWB_CUT_MS) {
+          const open = openCutRef.current.get(e.peerId) ?? { ios: [], root: [], hidden: false };
+          const cut: UwbCut = { at: base, durationMs: at - base, ...open };
+          setCuts((prev) => ({ ...prev, [e.peerId]: [cut, ...(prev[e.peerId] ?? [])].slice(0, UWB_CUTS_KEPT) }));
+        }
+        cutBaseRef.current.set(e.peerId, at);
+        openCutRef.current.set(e.peerId, { ios: [], root: [], hidden: false });
         if (quickSuspendsRef.current.get(e.peerId)) {
           quickSuspendsRef.current.delete(e.peerId);
           setSystemSuspended((prev) => ({ ...prev, [e.peerId]: false }));
@@ -624,6 +692,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
           ...prev,
           [e.peerId]: [...(prev[e.peerId] ?? []), { state: label, at: Date.now() }].slice(-UWB_HISTORY),
         }));
+        if (e.state !== "running" || e.cameraAssistance === undefined) {
+          // Los reintentos del nativo los hace root; "retomada por iOS" y los avisos de iOS, el sistema.
+          if (e.state === "running" && typeof e.resumeAttempt === "number") cutEvent(e.peerId, "root", `reintento ${e.resumeAttempt} (nativo)`);
+          else cutEvent(e.peerId, "ios", e.state === "running" ? "retomada por iOS" : e.state === "suspended" ? "suspended" : e.state);
+        }
         if (e.state === "invalidated") {
           setNativeErrors((prev) => ({ ...prev, [e.peerId]: e.message || e.reason || "error" }));
           setPreparedPeers((prev) => ({ ...prev, [e.peerId]: false }));
@@ -637,7 +710,22 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         if (e.state === "peerEnded" || e.state === "invalidated") {
           // El token de cualquiera de los dos ya no sirve: se arma una sesión nueva con el próximo pedido.
           startedRef.current.delete(e.peerId);
-          if (e.state === "invalidated") tokensRef.current.delete(e.peerId);
+          if (e.state === "invalidated") {
+            tokensRef.current.delete(e.peerId);
+            measuredRef.current.delete(e.peerId);
+            forgetCut(e.peerId);
+          }
+        }
+        // El otro cerró la pantalla con un par que medía: su token nuevo tiene que llegar apenas vuelva. Se pide el
+        // estado ya y unos segundos rápido (el mismo mecanismo que cuando te empiezan a buscar), una vez por minuto.
+        if (e.state === "peerEnded" && measuredRef.current.has(e.peerId)) {
+          const nowMs = Date.now();
+          if (nowMs - (peerEndedFastAtRef.current.get(e.peerId) ?? 0) >= PEER_ENDED_FAST_EVERY_MS) {
+            peerEndedFastAtRef.current.set(e.peerId, nowMs);
+            fastPeersRef.current.add(e.peerId);
+            fastUntilRef.current = Math.max(fastUntilRef.current, nowMs + FINDER_FAST_INCOMING_MS);
+            pollRef.current?.();
+          }
         }
         if (e.state === "invalidated" && e.reason === "permission") setUwbDenied(true);
         // Se reintenta enseguida (sesión y token nuevos), sin esperar al próximo ciclo.
@@ -689,7 +777,32 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     ];
     const directTokens = directTokensRef.current;
     const nearbySeenMap = nearbySeenRef.current;
+    const measured = measuredRef.current;
+    const cutBase = cutBaseRef.current;
+    const openCuts = openCutRef.current;
+    // Si root pasa a segundo plano durante un corte, se anota ("página oculta"): iOS suspende UWB en segundo plano.
+    let resumeTimer: ReturnType<typeof setTimeout> | undefined;
+    const stopHiddenWatch = watchAppVisibility((visible) => {
+      clearTimeout(resumeTimer);
+      if (!visible) {
+        for (const [peerId, open] of openCuts) openCuts.set(peerId, { ...open, hidden: true });
+        return;
+      }
+      // Al volver a primer plano iOS debería retomar sola las sesiones que suspendió; si en un momento no lo hizo, las
+      // que ya medían se vuelven a correr con el mismo token (ver `suspendedRecovery`), sin esperar al próximo pedido.
+      visibleAtRef.current = Date.now();
+      resumeTimer = setTimeout(() => {
+        const current = stateRef.current;
+        if (current) void syncUwbRef.current?.(current);
+      }, UWB_RESUME_AFTER_VISIBLE_MS + 100);
+    });
     return () => {
+      clearTimeout(resumeTimer);
+      stopHiddenWatch();
+      // Al salir de la pantalla se sueltan todos: la próxima visita arranca de cero.
+      measured.clear();
+      cutBase.clear();
+      openCuts.clear();
       for (const handle of handles) void handle.then((h) => h.remove());
       arrowMap.clear();
       if (arrowStateTimerRef.current) clearTimeout(arrowStateTimerRef.current);
@@ -702,12 +815,15 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       started.clear();
       preparing.clear();
     };
-  }, [active, logConn, noteCameraFailure]);
+  }, [active, cutEvent, forgetCut, logConn, noteCameraFailure]);
 
   const targetIdRef = useRef(targetId);
   /** El último `searching` que llegó al backend ("" = nadie). */
   const searchingSentRef = useRef("");
   useEffect(() => {
+    // Al cerrar Localizar (o cambiar de persona), la sesión hacia quien buscabas sigue un rato con la cámara.
+    const previous = targetIdRef.current;
+    if (previous && previous !== targetId) cameraLingerRef.current = { peerId: previous, until: Date.now() + CAMERA_LINGER_MS };
     targetIdRef.current = targetId;
     fastPeersRef.current.clear();
     if (targetId) fastPeersRef.current.add(targetId);
@@ -795,7 +911,11 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       cameraForDirection &&
       // "unknown": build sin el método de permiso; se intenta como antes.
       (cameraPermission === "granted" || cameraPermission === "unknown") &&
-      peerId === targetId &&
+      (peerId === targetId ||
+        // Recién cerraste Localizar hacia esta persona: la cámara sigue un rato (CAMERA_LINGER_MS) por si la reabrís.
+        (targetId === null &&
+          cameraLingerRef.current?.peerId === peerId &&
+          Date.now() < cameraLingerRef.current.until)) &&
       !cameraDisabled[peerId] &&
       // Con cámara desde que arranca y sin sacarla: prenderla o apagarla obliga a iOS a reiniciar la sesión. Antes
       // arrancaba sin cámara, la sumaba con la primera lectura y la sacaba tras 10 s sin lecturas: con una señal que
@@ -869,6 +989,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
           noteCameraFailure(peerId);
           startedRef.current.delete(peerId);
           logConn(peerId, "sin cámara (con ella no medía)");
+          cutEvent(peerId, "root", "sin cámara");
           continue;
         }
         const searched = peerId === targetId || friend?.searchingYou === true;
@@ -881,12 +1002,37 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
           pairBornAt,
         });
         const systemPaused = (quickSuspendsRef.current.get(peerId) ?? 0) >= 2;
-        const stuckSuspended =
-          suspendedAt !== undefined && nowMs - suspendedAt >= UWB_SUSPENDED_RESET_MS && !isDocumentHidden() && !systemPaused;
+        // Ya midió con estos tokens: andan, y si iOS la suspende alcanza con volver a correrla.
+        const measuredPair = lastReading > 0 && pairBornAt !== undefined && lastReading >= pairBornAt;
+        // Suspendida en segundo plano: al volver se le da un momento a iOS y se retoma (no 6 s más).
+        const fromBackground = suspendedAt !== undefined && visibleAtRef.current > suspendedAt;
+        const recovery =
+          suspendedAt === undefined
+            ? "wait"
+            : suspendedRecovery({
+                suspendedForMs: nowMs - (fromBackground ? visibleAtRef.current : suspendedAt),
+                waitMs: fromBackground && measuredPair ? UWB_RESUME_AFTER_VISIBLE_MS : UWB_SUSPENDED_RESET_MS,
+                measured: measuredPair,
+                visible: !isDocumentHidden(),
+                systemPaused,
+              });
         // Pausada por iOS: se espera a que la retome sola (UWB_SYSTEM_PAUSE_WAIT_MS); después se rearma cada 30 s como
         // mucho, no en cada ciclo.
         if (waitingForIos(peerId, nowMs)) continue;
         if (systemPaused && nowMs - since < 30_000) continue;
+        if (recovery === "rerun") {
+          // La misma sesión con el mismo token (lo que pide Apple para una sesión suspendida), sin repetir el
+          // intercambio. Antes se rearmaba con tokens nuevos y un corte de segundos terminaba en conectar de cero.
+          suspendedAtRef.current.set(peerId, nowMs);
+          logConn(peerId, "retomada (mismo token)");
+          cutEvent(peerId, "root", "retomada (mismo token)");
+          await withTimeout(
+            RootFinder.start({ peerId, token: key.slice(0, key.lastIndexOf("|")), cameraAssistance: key.endsWith("|1") }),
+            NATIVE_CALL_TIMEOUT_MS,
+          ).catch(() => undefined);
+          continue;
+        }
+        const stuckSuspended = recovery === "rearm";
         if (!stalled && !stuckSuspended) continue;
         if (!friend?.live || !friend.uwbToken) continue;
         startedAtRef.current.set(peerId, nowMs);
@@ -894,6 +1040,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         resetNow.add(peerId);
         setUwbResets((prev) => ({ ...prev, [peerId]: (prev[peerId] ?? 0) + 1 }));
         logConn(peerId, stuckSuspended ? "rearmada (suspendida)" : "rearmada (sin lecturas)");
+        cutEvent(peerId, "root", "rearmada (tokens nuevos)");
         // Con cámara: la próxima va sin ella hasta que UWB mida (ver noteCameraFailure).
         if (key.endsWith("|1")) noteCameraFailure(peerId);
         // Siempre sesión y token nuevos: re-correr la misma sesión no la sacaba de "suspended". El otro la rearma al
@@ -915,13 +1062,22 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
           uwbToken: m.uwbToken,
           searchingYou: m.searchingYou,
           gpsMinDistance: gpsMinDistance(me, m, nowMs),
+          // Una vez que UWB midió no se suelta por el ruido del GPS ni porque el backend tarde en verlo abierto.
+          pinned: measuredRef.current.has(m.userId),
+          uwbDistance: lastUwbDistanceRef.current.get(m.userId) ?? null,
+          uwbAgeMs: lastUwbAtRef.current.has(m.userId) ? nowMs - (lastUwbAtRef.current.get(m.userId) ?? 0) : null,
         })),
         targetId,
         current: new Set(tokensRef.current.keys()),
       });
       const wanted = new Set(picked);
       prewarmRef.current = new Set(
-        picked.filter((id) => id !== targetId && members.find((m) => m.userId === id)?.searchingYou !== true),
+        picked.filter(
+          (id) =>
+            id !== targetId &&
+            !measuredRef.current.has(id) &&
+            members.find((m) => m.userId === id)?.searchingYou !== true,
+        ),
       );
       // Primero se liberan las que sobran, así no se pasa el tope de sesiones de iOS al armar las nuevas.
       for (const peerId of Array.from(tokensRef.current.keys())) {
@@ -929,6 +1085,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         tokensRef.current.delete(peerId);
         startedRef.current.delete(peerId);
         pairBornAtRef.current.delete(peerId);
+        forgetCut(peerId);
         setPreparedPeers((prev) => ({ ...prev, [peerId]: false }));
         setStartedPeers((prev) => ({ ...prev, [peerId]: false }));
         await withTimeout(RootFinder.stop({ peerId }), NATIVE_CALL_TIMEOUT_MS).catch(() => undefined);
@@ -985,6 +1142,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
             RootFinder.start({ peerId: member.userId, token, cameraAssistance: camera }),
             NATIVE_CALL_TIMEOUT_MS,
           );
+          if (previous) cutEvent(member.userId, "root", newToken ? "token nuevo del otro" : camera ? "con cámara" : "sin cámara");
           startedRef.current.set(member.userId, key);
           startedAtRef.current.set(member.userId, Date.now());
           // Token nuevo del otro: el par vale desde ahora (con el anterior pudo haber medido, con este todavía no).
@@ -1003,6 +1161,8 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       cameraForDirection,
       cameraPermission,
       capabilities,
+      cutEvent,
+      forgetCut,
       logConn,
       noteCameraFailure,
       targetId,
@@ -1198,6 +1358,30 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
 
   const trend = useCallback((userId: string) => distanceTrend(samples[userId] ?? [], now), [now, samples]);
 
+  /** Los últimos cortes de la señal con ese amigo, el que sigue abierto primero (diagnóstico "Cortes"). */
+  const uwbCuts = useCallback(
+    (userId: string): string[] => {
+      const list = (cuts[userId] ?? []).map((cut) => formatUwbCut(cut, now));
+      const base = cutBaseRef.current.get(userId);
+      if (base !== undefined && now - base > UWB_CUT_MS) {
+        const open = openCutRef.current.get(userId) ?? { ios: [], root: [], hidden: false };
+        list.unshift(formatUwbCut({ at: base, durationMs: null, ...open }, now));
+      }
+      return list;
+    },
+    [cuts, now],
+  );
+
+  const lastUwb = useCallback(
+    (userId: string): { distance: number; at: number } | null => {
+      const reading = uwb[userId];
+      if (!reading) return null;
+      const distance = typeof reading.distance === "number" && Number.isFinite(reading.distance) ? reading.distance : lastUwbDistanceRef.current.get(userId);
+      return typeof distance === "number" ? { distance, at: reading.at } : null;
+    },
+    [uwb],
+  );
+
   const uwbDiagnostics = useCallback(
     (member: CrewFinderMember): UwbDiagnostics => {
       const reading = uwb[member.userId];
@@ -1239,11 +1423,13 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         nearbyReason: nearbyLink ? (nearbyLink.started ? null : nearbyLink.reason ?? null) : "keys",
         connection: formatConnectionLog(connLog[member.userId] ?? []),
         prewarmed: member.userId !== targetId && prewarmRef.current.has(member.userId),
+        cuts: uwbCuts(member.userId),
       };
     },
     [
       arrows,
       connLog,
+      uwbCuts,
       targetId,
       bluetooth,
       capabilities,
@@ -1326,6 +1512,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       capabilities,
       readingFor,
       liveArrow,
+      lastUwb,
       uwbStatus,
       convergence,
       uwbVertical,
@@ -1345,6 +1532,6 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
       uwbPaused,
       retryLocation,
     }),
-    [viewState, state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, liveArrow, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, lastSyncAt, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
+    [viewState, state, loading, error, active, start, stopSharing, isStopping, setAutoShare, isSavingAutoShare, locationPermission, myFix, heading, capabilities, readingFor, liveArrow, lastUwb, uwbStatus, convergence, uwbVertical, trend, uwbDiagnostics, ping, pingedRecently, now, lastSyncAt, cameraForDirection, cameraPermission, requestCamera, uwbDenied, uwbCapable, bluetooth, requestBluetooth, uwbPaused, retryLocation],
   );
 }

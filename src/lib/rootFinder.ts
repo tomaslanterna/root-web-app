@@ -206,6 +206,8 @@ interface RootFinderPlugin {
   stopNearby(): Promise<void>;
   getBackgroundDiagnostics(): Promise<FinderBackgroundDiagnostics>;
   resetBackgroundDiagnostics(): Promise<void>;
+  /** Que la pantalla no se apague sola (`isIdleTimerDisabled`). Builds desde el 22/12; `stopAll` lo apaga. */
+  setKeepAwake(options: { enabled: boolean }): Promise<{ enabled: boolean }>;
   addListener(event: "finderUpdate", fn: (e: RootFinderUpdateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderState", fn: (e: RootFinderStateEvent) => void): Promise<PluginListenerHandle>;
   addListener(event: "finderConvergence", fn: (e: RootFinderConvergenceEvent) => void): Promise<PluginListenerHandle>;
@@ -371,4 +373,14 @@ export async function getFinderBackgroundDiagnostics(): Promise<FinderBackground
 export async function resetFinderBackgroundDiagnostics(): Promise<void> {
   if (!rootFinderAvailable()) return;
   await RootFinder.resetBackgroundDiagnostics().catch(() => undefined);
+}
+
+/**
+ * Que la pantalla no se apague sola mientras buscás a alguien (o alguien te busca) con root abierto: si se apaga, iOS
+ * suspende UWB y la señal se corta. En la app nativa lo hace iOS (`isIdleTimerDisabled`); en builds sin el método no
+ * pasa nada (queda el wake lock de la web, ver `useKeepScreenAwake`).
+ */
+export async function setFinderKeepAwake(enabled: boolean): Promise<void> {
+  if (!rootFinderAvailable()) return;
+  await RootFinder.setKeepAwake({ enabled }).catch(() => undefined);
 }

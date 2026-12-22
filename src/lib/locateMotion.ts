@@ -6,7 +6,7 @@
  * de un cuadro al otro), y al girar el teléfono tiene que girar también, pero más lento que la O concentrada.
  */
 
-export type ParticlesMood = "connecting" | "weak" | "ranging" | "dim" | "steady";
+export type ParticlesMood = "connecting" | "weak" | "ranging" | "reconnecting" | "dim" | "steady";
 
 /** Cómo se ve la nube en cada estado. Los valores se interpolan cuadro a cuadro (`stepLook`), nunca de golpe. */
 export interface MoodLook {
@@ -26,6 +26,8 @@ const LOOKS: Record<ParticlesMood, MoodLook> = {
   connecting: { scatter: 1.15, amp: 3.2, flicker: 0, breath: 0.03, alpha: 1 },
   weak: { scatter: 1.7, amp: 7, flicker: 1, breath: 0.012, alpha: 1 },
   ranging: { scatter: 0.75, amp: 3.2, flicker: 0, breath: 0.012, alpha: 1 },
+  // Se cortó la señal después de medir: más abierta que con distancia, sin llegar al desorden de la señal débil.
+  reconnecting: { scatter: 1.35, amp: 5, flicker: 0.45, breath: 0.02, alpha: 0.9 },
   dim: { scatter: 1, amp: 3.2, flicker: 0, breath: 0.012, alpha: 0.35 },
   steady: { scatter: 1, amp: 3.2, flicker: 0, breath: 0.012, alpha: 1 },
 };
