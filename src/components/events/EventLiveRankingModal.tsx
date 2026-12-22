@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { Activity, ChevronLeft, ChevronRight, Music, RefreshCw } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { SectionLabel } from "@/components/events/detail/DetailBits";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { cn } from "@/lib/utils";
 import {
@@ -243,7 +244,8 @@ function RankingRow({
 export function EventLiveRankingCard({
   eventId,
   eventTitle,
-}: EventLiveRankingProps) {
+  className,
+}: EventLiveRankingProps & { className?: string }) {
   const { user } = useAuth();
   const { liveEvent, isAtVenue, attendanceConfirmed } = useDanceContext();
   const isUserAtThisEvent = Boolean(
@@ -263,20 +265,20 @@ export function EventLiveRankingCard({
     <Link
       href={`/events/${eventId}/live`}
       aria-label={`Ver el ranking en vivo de ${eventTitle || "este evento"}`}
-      className="group p-4 rounded-card bg-surface border border-line flex flex-col gap-3.5 hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+      className={cn("group flex flex-col gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-accent", className)}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex flex-col gap-1">
-          <h2 className="label-mono text-ink-2 m-0">Ranking del evento</h2>
-          {eventTitle && <span className="text-[15px] font-semibold truncate">{eventTitle}</span>}
-        </div>
-        <LiveBadge className="mt-0.5 shrink-0" />
+      <div className="flex items-center gap-2">
+        <SectionLabel>En vivo</SectionLabel>
+        <span className="relative flex size-2 shrink-0" aria-hidden="true">
+          <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-live opacity-75" />
+          <span className="relative inline-flex size-2 rounded-full bg-live" />
+        </span>
       </div>
 
       {isLoading ? (
         <RowSkeleton rows={3} />
       ) : topThree.length > 0 ? (
-        <ol className="m-0 p-0 list-none rounded-control overflow-hidden bg-bg border border-line divide-y divide-white/[0.06]">
+        <ol className="m-0 -mx-3.5 p-0 list-none divide-y divide-white/[0.1]">
           {topThree.map((person) => (
             <li key={person.userId}>
               <RankingRow person={person} isMe={user?.id === person.userId} compact />

@@ -117,6 +117,8 @@
 
 @media (min-width: 640px) {
   .new-chat__sheet--fit {
+    /* Repetido: el `top: auto` de arriba le gana al 50% del diálogo centrado y la hoja se salía de la pantalla. */
+    top: 50%;
     height: auto;
     max-height: min(620px, 80vh);
   }
