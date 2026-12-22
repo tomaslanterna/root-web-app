@@ -26,7 +26,7 @@
  import { RootLoader } from "@/components/ui/RootLoader";
  import { RootLogo } from "@/components/ui/RootLogo";
  import { SearchButton } from "@/components/ui/SearchButton";
- import { BottomSheet } from "@/components/ui/BottomSheet";
+ import { GlassSheet } from "@/components/ui/GlassSheet";
  import { useFeaturedEvents } from "@/hooks/useFeaturedEvents";
  import { useEventCountry } from "@/hooks/useEventCountry";
  import { knownEventZones, useEventZones } from "@/hooks/useEventZones";
@@ -98,6 +98,16 @@ const HEADER_ACTION =
   "relative size-auto w-[42px] h-[38px] rounded-[19px] bg-transparent border-0 text-accent hover:bg-white/10 before:absolute before:inset-x-0 before:-inset-y-[3px] before:content-['']";
 
 const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3";
+
+/** Hoja de filtros (GlassSheet): opciones agrupadas como en Ajustes de iOS, lo elegido en lima y botones en píldora. */
+const FILTER_GROUP =
+  "flex flex-col overflow-hidden rounded-2xl bg-white/[0.06] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.1)] divide-y divide-white/[0.08]";
+const FILTER_ROW =
+  "flex w-full min-h-[60px] items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-white/[0.04] active:bg-white/[0.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent";
+const FILTER_PRIMARY =
+  "h-[50px] w-full inline-flex items-center justify-center gap-2 rounded-full bg-accent px-5 text-[16px] font-semibold text-[#0A0A0D] hover:bg-accent-hover active:scale-[0.98] transition-transform motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const FILTER_SECONDARY =
+  "h-[50px] w-full inline-flex items-center justify-center gap-2 rounded-full bg-white/[0.06] text-[16px] font-semibold text-[#F5F5F7] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.14)] hover:bg-white/[0.1] active:scale-[0.98] transition-[transform,background-color] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
  /** Lo que achican las tarjetas destacadas al pasar a miniatura (282 → 52 de alto). */
  const FEATURED_SHRINK = FEATURED_CARD.height - FEATURED_CARD.thumb;
@@ -218,6 +228,20 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    const [isDatesOpen, setIsDatesOpen] = useState(false);
    const filtersContainerRef = useRef<HTMLDivElement>(null);
    const bottomSheetRef = useRef<HTMLDivElement>(null);
+  // Desde md los filtros abren los menús flotantes del header; la hoja es solo para el celular.
+  const [isWideScreen, setIsWideScreen] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 768px)");
+    const update = () => setIsWideScreen(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  const closeFilterSheet = useCallback(() => {
+    setIsWhenOpen(false);
+    setIsGenreOpen(false);
+    setIsDatesOpen(false);
+  }, []);
    const sentinelRef = useRef<HTMLDivElement>(null);
    const headerRef = useRef<HTMLElement>(null);
    const stickyBarRef = useRef<HTMLDivElement>(null);
@@ -1826,227 +1850,194 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
          </div>
        </PullToRefresh>
 
-       {/* BottomSheet de Filtros Móvil */}
-       <BottomSheet
-         isOpen={isWhenOpen || isGenreOpen}
-         onClose={() => {
-           setIsWhenOpen(false);
-           setIsGenreOpen(false);
-           setIsDatesOpen(false);
-         }}
-         icon={
-           activeSheetType === "when" ? (
-             <Calendar className="h-4 w-4 text-accent" />
-           ) : (
-             <MapPin className="h-4 w-4 text-accent" />
-           )
-         }
-         title={activeSheetType === "when" ? "¿Cuándo?" : "Ubicación"}
-         subtitle={
-           activeSheetType === "when" ? "Filtro temporal" : "Filtrar por ciudad o zona"
-         }
-         ariaLabel={activeSheetType === "when" ? "Filtrar por fecha" : "Filtrar por ubicación"}
-         initialHeight={520}
-         bodyClassName="flex flex-col"
-       >
-         {activeSheetType === "when" ? (
-           <div className="space-y-2 pt-1">
-             {[
-               { id: "weekend", label: "Este finde", desc: "Vie a Dom" },
-               { id: "week", label: "Próximos 7 días", desc: "Semana entrante" },
-               { id: "month", label: "Este mes", desc: "Mes en curso" },
-             ].map((opt) => {
-               const isSelected = temporalPreset === opt.id;
-               return (
-                 <button
-                   key={opt.id}
-                   type="button"
-                   onClick={() => {
-                     setIsDatesOpen(false);
-                     handleSelectTemporal(opt.id as TemporalPreset);
-                   }}
-                   className={cn(
-                     "flex w-full items-center justify-between rounded-control px-4 py-3 text-sm font-semibold transition-colors cursor-pointer border",
-                     isSelected
-                       ? "bg-accent/15 text-accent border-accent/40 font-bold"
-                       : "bg-surface-2 border-line text-ink hover:bg-surface-2/80",
-                   )}
-                 >
-                   <div className="flex flex-col text-left">
-                     <span>{opt.label}</span>
-                     <span className="text-[11px] font-normal text-ink-3">{opt.desc}</span>
-                   </div>
-                   {isSelected && <Check className="h-4 w-4 text-accent" />}
-                 </button>
-               );
-             })}
+       {/* Filtros en el celular: la hoja de vidrio de la app (GlassSheet, igual a la del RRPP en el evento). En escritorio
+          van los menús flotantes de arriba. Los toques adentro no cierran el filtro (bottomSheetRef). */}
+      <GlassSheet
+        open={(isWhenOpen || isGenreOpen) && !isWideScreen}
+        onClose={closeFilterSheet}
+        title={activeSheetType === "when" ? "¿Cuándo?" : "Ubicación"}
+      >
+        <div ref={bottomSheetRef} className="flex flex-col gap-3 px-2 pt-2">
+          {activeSheetType === "when" ? (
+            <>
+              <div className={FILTER_GROUP}>
+                {[
+                  { id: "weekend", label: "Este finde", desc: "Vie a Dom" },
+                  { id: "week", label: "Próximos 7 días", desc: "Semana entrante" },
+                  { id: "month", label: "Este mes", desc: "Mes en curso" },
+                ].map((opt) => {
+                  const isSelected = temporalPreset === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        setIsDatesOpen(false);
+                        handleSelectTemporal(opt.id as TemporalPreset);
+                      }}
+                      className={FILTER_ROW}
+                    >
+                      <span className="flex min-w-0 flex-col text-left">
+                        <span className={cn("text-[16px] leading-tight", isSelected ? "font-semibold text-accent" : "text-ink")}>
+                          {opt.label}
+                        </span>
+                        <span className="text-[13px] leading-tight text-ink-3">{opt.desc}</span>
+                      </span>
+                      {isSelected && <Check className="size-5 shrink-0 text-accent" strokeWidth={2.4} aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  aria-expanded={isDatesOpen}
+                  onClick={() => setIsDatesOpen((prev) => !prev)}
+                  className={FILTER_ROW}
+                >
+                  <span className="flex min-w-0 flex-col text-left">
+                    <span
+                      className={cn(
+                        "text-[16px] leading-tight",
+                        isCustomDateActive ? "font-semibold text-accent" : "text-ink",
+                      )}
+                    >
+                      Elegir fechas
+                    </span>
+                    <span className="text-[13px] leading-tight text-ink-3">Desde y hasta qué día</span>
+                  </span>
+                  <ChevronDown
+                    className={cn("size-5 shrink-0 text-ink-3 transition-transform duration-200", isDatesOpen && "rotate-180")}
+                    aria-hidden="true"
+                  />
+                </button>
+                {isDatesOpen && (
+                  <div className="flex flex-col gap-3 px-4 pt-1 pb-4 animate-fade-in">
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink-3">
+                        <span>Desde</span>
+                        <input
+                          type="date"
+                          value={draftFilters.startDate}
+                          onChange={(event) =>
+                            setDraftFilters((current) => ({ ...current, startDate: event.target.value }))
+                          }
+                          className="new-chat__field box-border block h-11 w-full min-w-0 appearance-none rounded-xl border-0 px-3 text-[15px] text-ink focus:outline-none"
+                        />
+                      </label>
+                      <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink-3">
+                        <span>Hasta</span>
+                        <input
+                          type="date"
+                          value={draftFilters.endDate}
+                          onChange={(event) =>
+                            setDraftFilters((current) => ({ ...current, endDate: event.target.value }))
+                          }
+                          className="new-chat__field box-border block h-11 w-full min-w-0 appearance-none rounded-xl border-0 px-3 text-[15px] text-ink focus:outline-none"
+                        />
+                      </label>
+                    </div>
+                    <button type="button" onClick={applyCustomDates} className={FILTER_PRIMARY}>
+                      Aplicar fechas
+                    </button>
+                  </div>
+                )}
+              </div>
 
-             {/* Selector de fechas manuales */}
-             <button
-               type="button"
-               onClick={() => setIsDatesOpen((prev) => !prev)}
-               className={cn(
-                 "flex w-full items-center justify-between rounded-control px-4 py-3 text-sm font-semibold transition-colors cursor-pointer border",
-                 isCustomDateActive || isDatesOpen
-                   ? "bg-accent/15 text-accent border-accent/40 font-bold"
-                   : "bg-surface-2 border-line text-ink hover:bg-surface-2/80",
-               )}
-             >
-               <div className="flex flex-col text-left">
-                 <span>Seleccionar fechas</span>
-                 <span className="text-[11px] font-normal text-ink-3">Elegir rango en el calendario</span>
-               </div>
-               <ChevronDown
-                 className={cn(
-                   "h-4 w-4 text-ink-2 transition-transform duration-200",
-                   isDatesOpen && "rotate-180",
-                 )}
-               />
-             </button>
+              {isDateActive && (
+                <button type="button" onClick={clearDateFilter} className={FILTER_SECONDARY}>
+                  <X className="size-4" aria-hidden="true" />
+                  Sacar el filtro de fecha
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  applyLocationFilter(cityQuery);
+                }}
+                className="new-chat__field flex h-11 shrink-0 items-center gap-2.5 rounded-full pl-3.5 pr-1.5"
+              >
+                <Search className="size-[18px] shrink-0 text-ink-3" aria-hidden="true" />
+                <input
+                  type="text"
+                  value={cityQuery}
+                  onChange={(e) => setCityQuery(e.target.value)}
+                  placeholder={country === "AR" ? "Buscar ciudad (ej. Palermo, Córdoba)" : "Buscar ciudad (ej. Montevideo, Punta del Este)"}
+                  aria-label="Buscar ciudad o zona"
+                  className="min-w-0 flex-1 bg-transparent text-[16px] text-ink placeholder:text-ink-3 focus:outline-none"
+                />
+                {cityQuery && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setCityQuery("");
+                      if (isLocationActive) {
+                        const next = { ...appliedFilters, location: "" };
+                        setDraftFilters(next);
+                        setAppliedFilters(next);
+                        void fetchEvents({
+                          filters: next,
+                          offset: 0,
+                          append: false,
+                          query: debouncedQuery,
+                        }).catch(() => undefined);
+                      }
+                    }}
+                    className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-3 hover:text-ink touch-manipulation"
+                    aria-label="Limpiar ubicación"
+                  >
+                    <X className="size-4 pointer-events-none" aria-hidden="true" />
+                  </button>
+                )}
+              </form>
 
-             {isDatesOpen && (
-               <div className="mt-2 rounded-control border border-line bg-bg p-3.5 space-y-3 animate-fade-in">
-                 <div className="grid grid-cols-2 gap-2">
-                   <label className="min-w-0 flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-ink-3">
-                     <span>Desde</span>
-                     <input
-                       type="date"
-                       value={draftFilters.startDate}
-                       onChange={(event) =>
-                         setDraftFilters((current) => ({ ...current, startDate: event.target.value }))
-                       }
-                       className="block w-full min-w-0 box-border appearance-none rounded-xl border border-line bg-surface-2 px-2.5 py-2 text-xs text-ink focus:border-accent focus:outline-none transition-colors"
-                     />
-                   </label>
-                   <label className="min-w-0 flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-ink-3">
-                     <span>Hasta</span>
-                     <input
-                       type="date"
-                       value={draftFilters.endDate}
-                       onChange={(event) =>
-                         setDraftFilters((current) => ({ ...current, endDate: event.target.value }))
-                       }
-                       className="block w-full min-w-0 box-border appearance-none rounded-xl border border-line bg-surface-2 px-2.5 py-2 text-xs text-ink focus:border-accent focus:outline-none transition-colors"
-                     />
-                   </label>
-                 </div>
-                 <button
-                   type="button"
-                   onClick={applyCustomDates}
-                   className="w-full rounded-control bg-accent py-2.5 text-xs font-bold uppercase tracking-wider text-on-accent hover:bg-accent-hover transition-colors cursor-pointer"
-                 >
-                   Aplicar fechas
-                 </button>
-               </div>
-             )}
+              {filteredCitySuggestions.length > 0 && (
+                <div className={FILTER_GROUP}>
+                  {filteredCitySuggestions.map((city) => {
+                    const isSelected = appliedFilters.location.toLowerCase() === city.toLowerCase();
+                    return (
+                      <button
+                        key={city}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => applyLocationFilter(city)}
+                        className={cn(FILTER_ROW, "min-h-[52px]")}
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <MapPin className={cn("size-[18px] shrink-0", isSelected ? "text-accent" : "text-ink-3")} aria-hidden="true" />
+                          <span className={cn("truncate text-[16px]", isSelected ? "font-semibold text-accent" : "text-ink")}>
+                            {city}
+                          </span>
+                        </span>
+                        {isSelected && <Check className="size-5 shrink-0 text-accent" strokeWidth={2.4} aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-             {isDateActive && (
-               <button
-                 type="button"
-                 onClick={clearDateFilter}
-                 className="mt-2 flex w-full items-center justify-center gap-2 rounded-control border border-line bg-surface-2 py-2.5 text-xs font-semibold text-ink-2 hover:bg-white/10 hover:text-ink transition-colors cursor-pointer"
-               >
-                 <span>Limpiar filtro de fecha</span>
-                 <X className="h-3.5 w-3.5" />
-               </button>
-             )}
-           </div>
-         ) : (
-           <div className="flex min-h-0 flex-1 flex-col gap-3 pt-1">
-             <form
-               onSubmit={(e) => {
-                 e.preventDefault();
-                 applyLocationFilter(cityQuery);
-               }}
-               className="flex shrink-0 items-center gap-2.5 rounded-control bg-bg px-3.5 py-2.5 border border-line focus-within:border-accent transition-colors"
-             >
-               <Search className="h-4 w-4 text-accent shrink-0" />
-               <input
-                 type="text"
-                 value={cityQuery}
-                 onChange={(e) => setCityQuery(e.target.value)}
-                 placeholder={country === "AR" ? "Buscar ciudad (ej. Palermo, Córdoba)..." : "Buscar ciudad (ej. Montevideo, Punta del Este)..."}
-                 className="w-full bg-transparent text-sm font-medium text-ink placeholder-ink-3 focus:outline-none"
-               />
-               {cityQuery && (
-                 <button
-                   type="button"
-                   onClick={(e) => {
-                     e.preventDefault();
-                     e.stopPropagation();
-                     setCityQuery("");
-                     if (isLocationActive) {
-                       const next = { ...appliedFilters, location: "" };
-                       setDraftFilters(next);
-                       setAppliedFilters(next);
-                       void fetchEvents({
-                         filters: next,
-                         offset: 0,
-                         append: false,
-                         query: debouncedQuery,
-                       }).catch(() => undefined);
-                     }
-                   }}
-                   className="p-1 text-ink-3 hover:text-ink cursor-pointer touch-manipulation"
-                   aria-label="Limpiar ubicación"
-                 >
-                   <X className="h-4 w-4 pointer-events-none" />
-                 </button>
-               )}
-             </form>
+              {cityQuery.trim() &&
+                !filteredCitySuggestions.some((c) => c.toLowerCase() === cityQuery.trim().toLowerCase()) && (
+                  <button type="button" onClick={() => applyLocationFilter(cityQuery)} className={FILTER_PRIMARY}>
+                    <Search className="size-[18px]" aria-hidden="true" />
+                    <span className="truncate">Buscar en &ldquo;{cityQuery.trim()}&rdquo;</span>
+                  </button>
+                )}
 
-             <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto hide-scrollbar">
-               {filteredCitySuggestions.map((city) => {
-                 const isSelected =
-                   appliedFilters.location.toLowerCase() === city.toLowerCase();
-                 return (
-                   <button
-                     key={city}
-                     type="button"
-                     onClick={() => applyLocationFilter(city)}
-                     className={cn(
-                       "flex w-full items-center justify-between rounded-control px-4 py-3 text-sm font-semibold transition-colors cursor-pointer border",
-                       isSelected
-                         ? "bg-accent/15 text-accent border-accent/40 font-bold"
-                         : "bg-surface-2 border-line text-ink hover:bg-surface-2/80",
-                     )}
-                   >
-                     <span className="flex items-center gap-2.5">
-                       <MapPin className={cn("h-4 w-4", isSelected ? "text-accent" : "text-ink-3")} />
-                       {city}
-                     </span>
-                     {isSelected && <Check className="h-4 w-4 text-accent" />}
-                   </button>
-                 );
-               })}
-             </div>
-
-             {cityQuery.trim() &&
-               !filteredCitySuggestions.some(
-                 (c) => c.toLowerCase() === cityQuery.trim().toLowerCase(),
-               ) && (
-                 <button
-                   type="button"
-                   onClick={() => applyLocationFilter(cityQuery)}
-                   className="w-full shrink-0 rounded-control bg-accent py-3 text-xs font-bold uppercase tracking-wider text-on-accent hover:bg-accent-hover transition-colors cursor-pointer"
-                 >
-                   Buscar en &ldquo;{cityQuery.trim()}&rdquo;
-                 </button>
-               )}
-
-             {isLocationActive && (
-               <button
-                 type="button"
-                 onClick={clearLocationFilter}
-                 className="flex w-full shrink-0 items-center justify-center gap-2 rounded-control border border-line bg-surface-2 py-2.5 text-xs font-semibold text-ink-2 hover:bg-white/10 hover:text-ink transition-colors cursor-pointer"
-               >
-                 <span>Limpiar filtro de ubicación</span>
-                 <X className="h-3.5 w-3.5" />
-               </button>
-             )}
-           </div>
-         )}
-       </BottomSheet>
+              {isLocationActive && (
+                <button type="button" onClick={clearLocationFilter} className={FILTER_SECONDARY}>
+                  <X className="size-4" aria-hidden="true" />
+                  Sacar el filtro de ubicación
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </GlassSheet>
 
        <OrganizerSheet open={organizersOpen} onClose={() => setOrganizersOpen(false)} />
        <EventContextMenu
