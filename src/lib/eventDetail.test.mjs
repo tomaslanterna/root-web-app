@@ -62,3 +62,10 @@ test("el lineup no se mueve cuando llegan las fichas: mismo orden y mismas clave
   assert.deepEqual(api.lineupArtists({ lineup, artists: [file("Nuevo"), file("Omar"), file("Z@P", true)] }).map((a) => a.name), ["Z@P", "Omar", "Nuevo"]);
   assert.equal(new Set(api.lineupArtists({ lineup: ["DJ", "DJ"] }).map((a) => a.key)).size, 2);
 });
+
+test("el lugar va en grande y la dirección aparte; sin coma, o con una parte vacía, queda entero", () => {
+  assert.deepEqual(api.placeParts("Hipódromo Nacional de Maroñas, José María Guerra 3540"), { name: "Hipódromo Nacional de Maroñas", address: "José María Guerra 3540" });
+  assert.deepEqual(api.placeParts(" Open Park "), { name: "Open Park", address: null });
+  assert.deepEqual(api.placeParts("Open Park,"), { name: "Open Park,", address: null });
+  assert.deepEqual(api.placeParts(""), { name: "", address: null });
+});

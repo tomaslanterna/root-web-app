@@ -76,14 +76,48 @@
   }
 }
 
-/* ---------- Paneles y filas ---------- */
-.event-panel {
-  overflow: hidden;
-  border-radius: 22px;
-  background: rgba(255, 255, 255, 0.045);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+/* ---------- Cuándo: dos círculos que se tocan ---------- */
+.event-when {
+  position: relative;
+  max-width: 420px;
+  container-type: inline-size;
+  color: #0a0a0d;
 }
 
+/* Cada mitad ocupa su círculo sin la parte que comparte. Los tamaños siguen al ancho del dibujo. */
+.event-when__side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 46%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8cqw;
+}
+
+.event-when__big {
+  font-size: 18.5cqw;
+  line-height: 0.82;
+  letter-spacing: -0.03em;
+}
+
+.event-when__big sup {
+  margin-left: 0.06em;
+  font-size: 0.4em;
+  line-height: 1;
+  vertical-align: 0.92em;
+  letter-spacing: 0;
+}
+
+.event-when__small {
+  font-size: max(12px, 3.8cqw);
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+/* ---------- Filas ---------- */
 .event-row {
   box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.1);
 }

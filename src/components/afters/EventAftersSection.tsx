@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Moon } from "lucide-react";
-import { Panel, PanelRow, SectionLabel } from "@/components/events/detail/DetailBits";
+import { Plus } from "lucide-react";
+import { Callout, SectionLabel, glassRoundInner } from "@/components/events/detail/DetailBits";
 import { cn } from "@/lib/utils";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { AfterCard, AftersLaneEnd } from "@/components/afters/AfterCard";
@@ -41,14 +41,18 @@ export function EventAftersSection({ event, afters, className }: { event: EventL
         </div>
       )}
 
-      <Panel>
-        <PanelRow
-          icon={Moon}
-          title={total > 0 ? "¿Hay otro after?" : "¿Hay after?"}
-          detail="Subilo y sumá gente"
-          onClick={() => requireKyc(() => router.push(`/afters/new?eventId=${encodeURIComponent(eventId)}`))}
-        />
-      </Panel>
+      <Callout title={total > 0 ? "¿Hay otro after?" : "¿Hay after?"} detail="Subilo y que la noche siga">
+        <span className="glass shrink-0 rounded-full">
+          <button
+            type="button"
+            aria-label="Subir un after"
+            onClick={() => requireKyc(() => router.push(`/afters/new?eventId=${encodeURIComponent(eventId)}`))}
+            className={glassRoundInner}
+          >
+            <Plus className="size-5" strokeWidth={2.2} aria-hidden="true" />
+          </button>
+        </span>
+      </Callout>
     </section>
   );
 }
