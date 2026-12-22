@@ -761,26 +761,6 @@ input[type="date"]::-webkit-date-and-time-value {
 
 
 
-/* Hojas que suben desde abajo en mobile ("Nueva crew", intereses musicales). */
-@media (max-width: 767px) {
-  .crew-sheet,
-  .bottom-sheet {
-    animation: root-sheet-up 300ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
-  }
-}
-@keyframes root-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .crew-sheet,
-  .bottom-sheet {
-    animation: none;
-  }
-}
-
-
 /* Títulos largos de header ("Configuración", "Comunidades", "Verificación"): 32 px cuando entran y se achican
    con el ancho de la pantalla en celulares angostos, en vez de cortarse o pisar los botones. */
 .header-title-fit {

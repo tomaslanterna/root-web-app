@@ -11,11 +11,13 @@ test("the location suggestions come from the backend for the shown country", () 
   assert.match(page, /if \(zone\) params\.zone = zone;\s+else params\.location = location;/);
 });
 
-test("the location list uses the whole bottom sheet instead of a fixed cap", () => {
-  const sheet = page.slice(page.indexOf("{/* BottomSheet de Filtros Móvil */}"));
-  assert.match(sheet, /bodyClassName="flex flex-col"/);
+test("los filtros del celular usan la hoja de vidrio y la lista de zonas no tiene un tope fijo", () => {
+  const sheet = page.slice(page.indexOf("{/* Filtros en el celular:"));
+  assert.match(sheet, /<GlassSheet\s+open=\{\(isWhenOpen \|\| isGenreOpen\) && !isWideScreen\}/);
+  // Los toques adentro de la hoja no cierran el filtro (el listener de "click afuera" mira esta ref).
+  assert.match(sheet, /<div ref=\{bottomSheetRef\}/);
   assert.doesNotMatch(sheet, /max-h-56/);
-  assert.match(sheet, /min-h-0 flex-1 space-y-1\.5 overflow-y-auto/);
+  assert.doesNotMatch(page, /BottomSheet/);
 });
 
 test("the voy! chip shows an x to clear it while selected", () => {

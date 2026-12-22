@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { Check } from "lucide-react";
-import { BottomSheet } from "@/components/ui/BottomSheet";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { useAuth } from "@/context/AuthContext";
 import { useEventCountry, useEventCountrySync } from "@/hooks/useEventCountry";
 import {
@@ -33,33 +33,32 @@ export function EventCountryPrompt() {
   const { needsChoice } = useEventCountry();
 
   return (
-    <BottomSheet
-      isOpen={needsChoice && !SKIP.test(pathname)}
+    <GlassSheet
+      open={needsChoice && !SKIP.test(pathname)}
       dismissible={false}
       onClose={() => undefined}
       title="¿De dónde querés ver eventos?"
       subtitle="Por ahora estamos en Uruguay y Argentina"
-      initialHeight={345}
-      minHeight={320}
-      bodyClassName="flex flex-col gap-4"
     >
-      <div className="flex flex-col gap-2.5">
-        {EVENT_COUNTRIES.map(({ code, name, flag }) => (
-          <button
-            key={code}
-            type="button"
-            onClick={() => chooseEventCountry(code)}
-            className="flex min-h-[60px] w-full items-center gap-3.5 rounded-card border border-line bg-surface-2 px-4 text-left text-[15px] font-semibold text-ink transition-colors hover:border-accent/40 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <span aria-hidden="true" className="text-2xl leading-none">{flag}</span>
-            {name}
-          </button>
-        ))}
+      <div className="flex flex-col gap-4 px-3 pt-1">
+        <div className="flex flex-col gap-2.5">
+          {EVENT_COUNTRIES.map(({ code, name, flag }) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => chooseEventCountry(code)}
+              className="flex min-h-[60px] w-full items-center gap-3.5 rounded-card border border-line bg-surface-2 px-4 text-left text-[15px] font-semibold text-ink transition-colors hover:border-accent/40 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <span aria-hidden="true" className="text-2xl leading-none">{flag}</span>
+              {name}
+            </button>
+          ))}
+        </div>
+        <p className="m-0 text-[13px] leading-relaxed text-ink-3">
+          {user ? "Lo podés cambiar cuando quieras en Configuración." : "Con tu cuenta lo podés cambiar cuando quieras en Configuración."}
+        </p>
       </div>
-      <p className="m-0 text-[13px] leading-relaxed text-ink-3">
-        {user ? "Lo podés cambiar cuando quieras en Configuración." : "Con tu cuenta lo podés cambiar cuando quieras en Configuración."}
-      </p>
-    </BottomSheet>
+    </GlassSheet>
   );
 }
 
@@ -80,40 +79,41 @@ export function EventCountrySettingsSheet({ isOpen, onClose }: { isOpen: boolean
   const { preference } = useEventCountry();
 
   return (
-    <BottomSheet
-      isOpen={isOpen}
+    <GlassSheet
+      open={isOpen}
       onClose={onClose}
       title="País de los eventos"
       subtitle="De dónde son los eventos que ves"
-      initialHeight={365}
     >
-      <div role="radiogroup" aria-label="País de los eventos" className="flex flex-col gap-2.5">
-        {OPTIONS.map(({ value, title, body }) => {
-          const selected = preference === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => {
-                setEventCountryPreference(value);
-                onClose();
-              }}
-              className={cn(
-                "flex min-h-[60px] w-full items-center justify-between gap-3 rounded-card border px-4 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                selected ? "border-accent/40 bg-accent/10" : "border-line bg-surface-2 hover:border-line-strong",
-              )}
-            >
-              <span>
-                <span className={cn("block text-[15px] font-semibold", selected ? "text-accent" : "text-ink")}>{title}</span>
-                {body && <span className="mt-0.5 block text-[13px] text-ink-2">{body}</span>}
-              </span>
-              {selected && <Check className="size-5 shrink-0 text-accent" aria-hidden="true" />}
-            </button>
-          );
-        })}
+      <div className="px-3 pt-1">
+        <div role="radiogroup" aria-label="País de los eventos" className="flex flex-col gap-2.5">
+          {OPTIONS.map(({ value, title, body }) => {
+            const selected = preference === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setEventCountryPreference(value);
+                  onClose();
+                }}
+                className={cn(
+                  "flex min-h-[60px] w-full items-center justify-between gap-3 rounded-card border px-4 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                  selected ? "border-accent/40 bg-accent/10" : "border-line bg-surface-2 hover:border-line-strong",
+                )}
+              >
+                <span>
+                  <span className={cn("block text-[15px] font-semibold", selected ? "text-accent" : "text-ink")}>{title}</span>
+                  {body && <span className="mt-0.5 block text-[13px] text-ink-2">{body}</span>}
+                </span>
+                {selected && <Check className="size-5 shrink-0 text-accent" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </BottomSheet>
+    </GlassSheet>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { CheckCircle2, Flag, MapPin, Send } from "lucide-react";
-import { ResponsiveSheet } from "@/components/ui/ResponsiveSheet";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { Button } from "@/components/ui/Button";
 import { TempCrewRequestCard } from "@/components/match/TempCrewCards";
 import { REPORT_REASONS } from "@/components/ui/ReportSheet";
@@ -65,26 +65,28 @@ export function AfterJoinSheet({
     </>
   );
   return (
-    <ResponsiveSheet isOpen={isOpen} onClose={onClose} title="Pedir entrar" footer={footer} initialHeight={560}>
-      <div className="flex flex-col gap-[18px]">
-        <p className="m-0 text-[15px] leading-normal text-ink-2">
-          <b className="text-ink">{after.host.name}</b> aprueba cada pedido. Cuando te acepta, ves la dirección exacta.
-        </p>
-        <div className="flex flex-col gap-2">
-          <label htmlFor={`${ids}-msg`} className="text-sm font-semibold">Mensaje para {hostName} (opcional)</label>
-          <textarea
-            id={`${ids}-msg`}
-            value={message}
-            rows={3}
-            maxLength={AFTER_MESSAGE_MAX}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="Ej: Salgo de la fiesta con una amiga."
-            className={`${fieldClass} py-3 resize-none leading-snug`}
-          />
-          <span className="text-xs text-ink-3">{hostName} ve tu perfil y este mensaje.</span>
+    <GlassSheet open={isOpen} onClose={onClose} title="Pedir entrar" footer={footer}>
+      <div className="flex flex-col gap-5 px-3 pt-2">
+        <div className="flex flex-col gap-[18px]">
+          <p className="m-0 text-[15px] leading-normal text-ink-2">
+            <b className="text-ink">{after.host.name}</b> aprueba cada pedido. Cuando te acepta, ves la dirección exacta.
+          </p>
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${ids}-msg`} className="text-sm font-semibold">Mensaje para {hostName} (opcional)</label>
+            <textarea
+              id={`${ids}-msg`}
+              value={message}
+              rows={3}
+              maxLength={AFTER_MESSAGE_MAX}
+              onChange={(e) => setMessage(e.target.value)}
+              placeholder="Ej: Salgo de la fiesta con una amiga."
+              className={`${fieldClass} py-3 resize-none leading-snug`}
+            />
+            <span className="text-xs text-ink-3">{hostName} ve tu perfil y este mensaje.</span>
+          </div>
         </div>
       </div>
-    </ResponsiveSheet>
+    </GlassSheet>
   );
 }
 
@@ -124,37 +126,39 @@ export function AfterReportSheet({
   );
 
   return (
-    <ResponsiveSheet isOpen={isOpen} onClose={onClose} title="Denunciar after" footer={footer} initialHeight={620}>
-      {sent || alreadySent ? (
-        <div className="py-4 flex flex-col items-center gap-3 text-center">
-          <CheckCircle2 className="size-10 text-accent" aria-hidden="true" />
-          <p className="m-0 text-[15px] text-ink-2">{alreadySent ? "Ya lo habías denunciado. Lo estamos revisando." : "Gracias. Lo vamos a revisar."}</p>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          <fieldset className="m-0 p-0 border-0 flex flex-col gap-2">
-            <legend className="text-sm font-semibold mb-2">¿Qué pasa con este after?</legend>
-            {REPORT_REASONS.map((option) => (
-              <label
-                key={option.value}
-                className={cn(
-                  "flex gap-3 items-start p-3 rounded-control border cursor-pointer",
-                  reason === option.value ? "border-accent bg-accent/[0.06]" : "border-line-strong bg-bg",
-                )}
-              >
-                <input type="radio" name={`${ids}-reason`} value={option.value} checked={reason === option.value} onChange={() => setReason(option.value)} className="mt-1 accent-[var(--color-accent)]" />
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-[15px] font-semibold">{option.label}</span>
-                  <span className="text-[13px] text-ink-2">{option.hint}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <label htmlFor={`${ids}-details`} className="text-sm font-semibold">Detalle {reason === "other" ? "" : "(opcional)"}</label>
-          <textarea id={`${ids}-details`} value={details} rows={3} maxLength={200} onChange={(e) => setDetails(e.target.value)} className={`${fieldClass} py-3 resize-none`} />
-        </div>
-      )}
-    </ResponsiveSheet>
+    <GlassSheet open={isOpen} onClose={onClose} title="Denunciar after" footer={footer}>
+      <div className="flex flex-col gap-5 px-3 pt-2">
+        {sent || alreadySent ? (
+          <div className="py-4 flex flex-col items-center gap-3 text-center">
+            <CheckCircle2 className="size-10 text-accent" aria-hidden="true" />
+            <p className="m-0 text-[15px] text-ink-2">{alreadySent ? "Ya lo habías denunciado. Lo estamos revisando." : "Gracias. Lo vamos a revisar."}</p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <fieldset className="m-0 p-0 border-0 flex flex-col gap-2">
+              <legend className="text-sm font-semibold mb-2">¿Qué pasa con este after?</legend>
+              {REPORT_REASONS.map((option) => (
+                <label
+                  key={option.value}
+                  className={cn(
+                    "flex gap-3 items-start p-3 rounded-control border cursor-pointer",
+                    reason === option.value ? "border-accent bg-accent/[0.06]" : "border-line-strong bg-bg",
+                  )}
+                >
+                  <input type="radio" name={`${ids}-reason`} value={option.value} checked={reason === option.value} onChange={() => setReason(option.value)} className="mt-1 accent-[var(--color-accent)]" />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="text-[15px] font-semibold">{option.label}</span>
+                    <span className="text-[13px] text-ink-2">{option.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <label htmlFor={`${ids}-details`} className="text-sm font-semibold">Detalle {reason === "other" ? "" : "(opcional)"}</label>
+            <textarea id={`${ids}-details`} value={details} rows={3} maxLength={200} onChange={(e) => setDetails(e.target.value)} className={`${fieldClass} py-3 resize-none`} />
+          </div>
+        )}
+      </div>
+    </GlassSheet>
   );
 }
 

@@ -6,6 +6,7 @@ import { useEventCountry } from "@/hooks/useEventCountry";
 import { INTERESTS_UPDATED } from "@/hooks/useInterests";
 import { eventsApi } from "@/services/events";
 import { useMutation } from "@/hooks/useMutation";
+import { featuredFromResponse } from "@/lib/sponsoredEvents";
 import type { EventCountry } from "@/lib/eventCountry";
 import type { Event } from "@/types/events";
 
@@ -13,7 +14,7 @@ import type { Event } from "@/types/events";
 let featuredCache: { userId: string; country: EventCountry; events: Event[] } | null = null;
 
 /**
- * Eventos marcados como destacados (isFeatured), independientes de los filtros del listado. Con sesión vienen
+ * Eventos marcados como destacados (isFeatured) y los patrocinados en su lugar fijo, independientes de los filtros del listado. Con sesión vienen
  * ordenados según los intereses musicales: se vuelven a pedir al iniciar sesión y al guardar intereses. Si cambia el
  * país, EventsPage monta la pantalla de nuevo: por eso acá no se mezclan los de uno y otro.
  */
@@ -24,7 +25,7 @@ export function useFeaturedEvents() {
   const load = useMutation<Event[], EventCountry>(async (requested) => {
     const response = await eventsApi.getFeaturedEvents(requested);
     const events: Event[] = response?.data ?? [];
-    const featured = events.filter((event) => event.isFeatured);
+    const featured = featuredFromResponse(events);
     featuredCache = { userId, country: requested, events: featured };
     return featured;
   });

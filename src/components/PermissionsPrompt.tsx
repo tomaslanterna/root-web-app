@@ -2,7 +2,7 @@
 
 import { Activity, Bell, Download, HeartPulse, Loader2, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
-import { BottomSheet } from "@/components/ui/BottomSheet";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { Button } from "@/components/ui/Button";
 import { useAppPermissions } from "@/hooks/useAppPermissions";
 import { openHealthConnectInstall, platform } from "@/lib/nativePermissions";
@@ -91,72 +91,71 @@ export function PermissionsSheet({
   const forParty = pending.some((kind) => PARTY_PERMISSIONS.includes(kind)) || showInstall;
 
   return (
-    <BottomSheet
-      isOpen
+    <GlassSheet
+      open
       dismissible={false}
       onClose={() => undefined}
       title={forParty ? "Prepará la app para la fiesta" : "Que no se te pase nada"}
       subtitle={rows > 1 ? "Te vamos a pedir estos permisos" : "Te vamos a pedir este permiso"}
-      initialHeight={rows > 3 ? 720 : rows > 2 ? (showInstall ? 680 : 620) : 500}
-      minHeight={440}
-      bodyClassName="flex flex-col gap-4"
     >
-      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-        {pending.map((kind) => {
-          const row = rowFor(kind, os);
-          return (
-            <li key={kind} className="flex items-start gap-3 rounded-card border border-line bg-surface-2 p-3.5">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
-                {row.icon}
+      <div className="flex flex-col gap-4 px-3 pt-1">
+        <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+          {pending.map((kind) => {
+            const row = rowFor(kind, os);
+            return (
+              <li key={kind} className="flex items-start gap-3 rounded-card border border-line bg-surface-2 p-3.5">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-accent/10 text-accent">
+                  {row.icon}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-semibold text-ink">{row.title}</span>
+                  <span className="mt-0.5 block text-sm leading-[1.45] text-ink-2">{row.body}</span>
+                </span>
+              </li>
+            );
+          })}
+          {showInstall && (
+            <li className="flex items-start gap-3 rounded-card border border-line bg-surface-2 p-3.5">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-white/5 text-ink-2">
+                <HeartPulse className="size-5" aria-hidden="true" />
               </span>
-              <span className="min-w-0">
-                <span className="block text-[15px] font-semibold text-ink">{row.title}</span>
-                <span className="mt-0.5 block text-sm leading-[1.45] text-ink-2">{row.body}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-ink">Health Connect</span>
+                <span className="mt-0.5 block text-sm leading-[1.45] text-ink-2">
+                  Para sumar los pasos de tu reloj necesitás la app Health Connect de Google. Sin ella contamos tus pasos
+                  con el teléfono.
+                </span>
+                <button
+                  type="button"
+                  onClick={onInstallHealthConnect}
+                  className="mt-2.5 inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-[13px] font-semibold text-ink hover:bg-white/5 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <Download className="size-4" aria-hidden="true" />
+                  Instalar Health Connect
+                </button>
               </span>
             </li>
-          );
-        })}
-        {showInstall && (
-          <li className="flex items-start gap-3 rounded-card border border-line bg-surface-2 p-3.5">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-white/5 text-ink-2">
-              <HeartPulse className="size-5" aria-hidden="true" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-semibold text-ink">Health Connect</span>
-              <span className="mt-0.5 block text-sm leading-[1.45] text-ink-2">
-                Para sumar los pasos de tu reloj necesitás la app Health Connect de Google. Sin ella contamos tus pasos
-                con el teléfono.
-              </span>
-              <button
-                type="button"
-                onClick={onInstallHealthConnect}
-                className="mt-2.5 inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-[13px] font-semibold text-ink hover:bg-white/5 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <Download className="size-4" aria-hidden="true" />
-                Instalar Health Connect
-              </button>
-            </span>
-          </li>
-        )}
-      </ul>
+          )}
+        </ul>
 
-      <p className="m-0 text-[13px] leading-relaxed text-ink-3">
-        {forParty
-          ? "Podés cambiarlos cuando quieras desde los Ajustes del teléfono. Sin ellos la app funciona igual, pero no cuenta tus pasos en la fiesta."
-          : "Podés cambiarlo cuando quieras desde los Ajustes del teléfono o de root."}
-      </p>
+        <p className="m-0 text-[13px] leading-relaxed text-ink-3">
+          {forParty
+            ? "Podés cambiarlos cuando quieras desde los Ajustes del teléfono. Sin ellos la app funciona igual, pero no cuenta tus pasos en la fiesta."
+            : "Podés cambiarlo cuando quieras desde los Ajustes del teléfono o de root."}
+        </p>
 
-      <div className="mt-auto flex flex-col gap-2">
-        <Button
-          type="button"
-          size="full"
-          disabled={isRequesting}
-          onClick={onContinue}
-          className="h-[52px] text-base"
-        >
-          {isRequesting ? <Loader2 className="size-5 animate-spin" aria-label="Pidiendo permisos" /> : "Continuar"}
-        </Button>
+        <div className="mt-auto flex flex-col gap-2">
+          <Button
+            type="button"
+            size="full"
+            disabled={isRequesting}
+            onClick={onContinue}
+            className="h-[52px] text-base"
+          >
+            {isRequesting ? <Loader2 className="size-5 animate-spin" aria-label="Pidiendo permisos" /> : "Continuar"}
+          </Button>
+        </div>
       </div>
-    </BottomSheet>
+    </GlassSheet>
   );
 }
