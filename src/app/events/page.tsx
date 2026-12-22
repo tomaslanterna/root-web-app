@@ -56,6 +56,7 @@
  import { useEventsView } from "@/hooks/useEventsView";
  import { useEventRsvp, type RsvpPatch } from "@/hooks/useEventRsvp";
  import { useHiddenEvents } from "@/hooks/useHiddenEvents";
+import { visibleFeatured as featuredToShow } from "@/lib/sponsoredEvents";
  import { groupEventsByDay, type EventsView } from "@/lib/eventDays";
  import { haptic } from "@/lib/haptics";
  import { showToast } from "@/lib/toast";
@@ -234,7 +235,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    // "No me interesa": se sacan de la home de esta cuenta (destacados incluidos).
    const { hidden: hiddenEvents, hide: hideEvent, unhide: unhideEvent } = useHiddenEvents();
    const visibleFeatured = useMemo(
-     () => featuredEvents.filter((event) => !hiddenEvents.has(event.id)),
+     () => featuredToShow(featuredEvents, hiddenEvents),
      [featuredEvents, hiddenEvents],
    );
 

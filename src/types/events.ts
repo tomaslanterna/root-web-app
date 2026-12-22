@@ -70,6 +70,11 @@ export interface Event {
   price?: number;
   isFree: boolean;
   isFeatured: boolean;
+  /**
+   * Lugar fijo en Destacados (1 = primero) de un evento patrocinado; sin el dato no lo es. El backend ya lo manda en
+   * ese lugar. Ver `src/lib/sponsoredEvents.ts`.
+   */
+  sponsoredPosition?: number | null;
   goingCount: number;
   notGoingCount: number;
   userRsvp?: EventRSVPStatus | null;
