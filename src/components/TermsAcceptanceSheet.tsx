@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileText, Loader2 } from "lucide-react";
-import { BottomSheet } from "@/components/ui/BottomSheet";
+import { Loader2 } from "lucide-react";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { useAcceptTerms } from "@/hooks/useAcceptTerms";
@@ -30,71 +30,69 @@ export function TermsAcceptanceSheet() {
   if (!open) return null;
 
   return (
-    <BottomSheet
-      isOpen
+    <GlassSheet
+      open
       dismissible={false}
       onClose={() => undefined}
-      icon={<FileText className="size-4" aria-hidden="true" />}
       title="Actualizamos los Términos"
       subtitle="Aceptalos para seguir usando root"
-      initialHeight={560}
-      minHeight={540}
-      bodyClassName="flex flex-col gap-4"
     >
-      <p className="m-0 text-[15px] leading-relaxed text-ink-2">
-        Para seguir usando root necesitamos que aceptes los Términos y Condiciones y la Política de privacidad. En
-        root no se tolera el contenido ofensivo ni el acoso: podés denunciar publicaciones, comentarios, mensajes y
-        cuentas, y bloquear a quien quieras.
-      </p>
-
-      <div className="flex flex-col divide-y divide-line rounded-card border border-line bg-surface-2 overflow-hidden">
-        <Link
-          href="/terms"
-          className="flex min-h-12 items-center justify-between px-4 text-[15px] font-semibold text-ink hover:bg-white/5"
-        >
-          Términos y Condiciones
-          <span aria-hidden="true" className="text-accent">
-            Ver
-          </span>
-        </Link>
-        <Link
-          href="/privacy"
-          className="flex min-h-12 items-center justify-between px-4 text-[15px] font-semibold text-ink hover:bg-white/5"
-        >
-          Política de privacidad
-          <span aria-hidden="true" className="text-accent">
-            Ver
-          </span>
-        </Link>
-      </div>
-
-      {error && (
-        <p role="alert" className="m-0 text-sm text-danger">
-          {error}
+      <div className="flex flex-col gap-4 px-3 pt-1">
+        <p className="m-0 text-[15px] leading-relaxed text-ink-2">
+          Para seguir usando root necesitamos que aceptes los Términos y Condiciones y la Política de privacidad. En
+          root no se tolera el contenido ofensivo ni el acoso: podés denunciar publicaciones, comentarios, mensajes y
+          cuentas, y bloquear a quien quieras.
         </p>
-      )}
 
-      <div className="mt-auto flex flex-col gap-2">
-        <Button
-          type="button"
-          size="full"
-          disabled={accept.isLoading}
-          onClick={() => void accept.mutate(undefined).catch(() => undefined)}
-          className="h-[52px] text-base"
-        >
-          {accept.isLoading ? <Loader2 className="size-5 animate-spin" aria-label="Guardando" /> : "Aceptar y continuar"}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="full"
-          disabled={accept.isLoading}
-          onClick={() => void logout()}
-          className="h-11 text-sm text-ink-2"
-        >
-          Cerrar sesión
-        </Button>
+        <div className="flex flex-col divide-y divide-line rounded-card border border-line bg-surface-2 overflow-hidden">
+          <Link
+            href="/terms"
+            className="flex min-h-12 items-center justify-between px-4 text-[15px] font-semibold text-ink hover:bg-white/5"
+          >
+            Términos y Condiciones
+            <span aria-hidden="true" className="text-accent">
+              Ver
+            </span>
+          </Link>
+          <Link
+            href="/privacy"
+            className="flex min-h-12 items-center justify-between px-4 text-[15px] font-semibold text-ink hover:bg-white/5"
+          >
+            Política de privacidad
+            <span aria-hidden="true" className="text-accent">
+              Ver
+            </span>
+          </Link>
+        </div>
+
+        {error && (
+          <p role="alert" className="m-0 text-sm text-danger">
+            {error}
+          </p>
+        )}
+
+        <div className="mt-auto flex flex-col gap-2">
+          <Button
+            type="button"
+            size="full"
+            disabled={accept.isLoading}
+            onClick={() => void accept.mutate(undefined).catch(() => undefined)}
+            className="h-[52px] text-base"
+          >
+            {accept.isLoading ? <Loader2 className="size-5 animate-spin" aria-label="Guardando" /> : "Aceptar y continuar"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="full"
+            disabled={accept.isLoading}
+            onClick={() => void logout()}
+            className="h-11 text-sm text-ink-2"
+          >
+            Cerrar sesión
+          </Button>
+        </div>
       </div>
-    </BottomSheet>
+    </GlassSheet>
   );
 }

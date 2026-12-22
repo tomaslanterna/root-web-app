@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, ChevronLeft, ImagePlus, Lock, MapPin, Minus, Plus, Ticket, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { ResponsiveSheet } from "@/components/ui/ResponsiveSheet";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { EventMiniCard } from "@/components/match/TempCrewCards";
 import { AfterCard } from "@/components/afters/AfterCard";
@@ -540,11 +540,11 @@ export function AfterForm({ initialEventId = null, editing = null }: AfterFormPr
         <Button size="lg" onClick={() => void submit()} disabled={save.isLoading} className="w-full">{submitLabel}</Button>
       </div>
 
-      <ResponsiveSheet
-        isOpen={isPickerOpen}
+      <GlassSheet
+        open={isPickerOpen}
         onClose={() => setIsPickerOpen(false)}
         title="¿Después de qué fiesta?"
-        initialHeight={620}
+        size="tall"
         footer={
           <Button
             size="full"
@@ -560,26 +560,28 @@ export function AfterForm({ initialEventId = null, editing = null }: AfterFormPr
           </Button>
         }
       >
-        <div className="flex flex-col gap-2">
-          {choices.upcomingStatus === "loading" && [0, 1, 2].map((i) => <div key={i} className="h-[76px] rounded-card bg-surface-2 animate-pulse" aria-hidden="true" />)}
-          {choices.upcomingStatus === "unavailable" && <p className="m-0 text-sm text-ink-2">No pudimos cargar las fiestas.</p>}
-          {choices.upcomingStatus === "ready" && choices.upcoming.length === 0 && <p className="m-0 text-sm text-ink-2">No hay fiestas próximas.</p>}
-          {choices.upcoming.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => {
-                setEvent(toPicked(option));
-                setEventTouched(true);
-                setIsPickerOpen(false);
-              }}
-              className={cn("rounded-card text-left focus-visible:outline-2 focus-visible:outline-accent", event?.id === option.id && "ring-2 ring-accent")}
-            >
-              <EventMiniCard event={{ id: option.id, title: option.title, date: option.date, location: option.location, cinematicBannerUrl: option.cinematicBannerUrl }} />
-            </button>
-          ))}
+        <div className="flex flex-col gap-5 px-3 pt-2">
+          <div className="flex flex-col gap-2">
+            {choices.upcomingStatus === "loading" && [0, 1, 2].map((i) => <div key={i} className="h-[76px] rounded-card bg-surface-2 animate-pulse" aria-hidden="true" />)}
+            {choices.upcomingStatus === "unavailable" && <p className="m-0 text-sm text-ink-2">No pudimos cargar las fiestas.</p>}
+            {choices.upcomingStatus === "ready" && choices.upcoming.length === 0 && <p className="m-0 text-sm text-ink-2">No hay fiestas próximas.</p>}
+            {choices.upcoming.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => {
+                  setEvent(toPicked(option));
+                  setEventTouched(true);
+                  setIsPickerOpen(false);
+                }}
+                className={cn("rounded-card text-left focus-visible:outline-2 focus-visible:outline-accent", event?.id === option.id && "ring-2 ring-accent")}
+              >
+                <EventMiniCard event={{ id: option.id, title: option.title, date: option.date, location: option.location, cinematicBannerUrl: option.cinematicBannerUrl }} />
+              </button>
+            ))}
+          </div>
         </div>
-      </ResponsiveSheet>
+      </GlassSheet>
     </div>
   );
 }

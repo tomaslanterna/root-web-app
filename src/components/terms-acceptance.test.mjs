@@ -53,15 +53,16 @@ test("la hoja no se puede descartar: solo aceptar o cerrar sesión", () => {
   for (const path of ["/events", "/events/123", "/profile/ana", "/termsx"]) assert.ok(!skip.test(path), path);
 });
 
-test("BottomSheet no dismissible: sin cierre por fondo, Escape, atrás ni arrastre (y ninguna hoja tiene X)", () => {
-  const sheet = read("./ui/BottomSheet.tsx");
+test("GlassSheet no dismissible: sin Cancelar, ni cierre por fondo, Escape, atrás ni arrastre", () => {
+  const sheet = read("./ui/GlassSheet.tsx");
   assert.match(sheet, /const requestClose = dismissible \? onClose : noop;/);
-  assert.match(sheet, /useNativeBackHandler\(isOpen, requestClose\)/);
-  assert.match(sheet, /onClick=\{requestClose\}/);
-  assert.doesNotMatch(sheet, /aria-label="Cerrar"/);
-  // Al soltar, una hoja no descartable vuelve a la altura comprimida en vez de cerrarse.
-  assert.match(sheet, /settleSheetHeight\(\{[\s\S]*?dismissible,/);
-  assert.match(read("./ui/bottomSheetGesture.ts"), /const closed = dismissible \? 0 : compactHeight;/);
+  assert.match(sheet, /useNativeBackHandler\(open, requestClose\)/);
+  assert.match(sheet, /if \(event\.key === "Escape"\) requestClose\(\);/);
+  assert.match(sheet, /className="new-chat__backdrop" aria-hidden="true" onClick=\{requestClose\}/);
+  assert.match(sheet, /if \(!dismissible\) return;/);
+  // Sin "Cancelar" ni X: solo el título.
+  assert.match(sheet, /\{bareHeader \|\| !dismissible \? null : \(/);
+  assert.match(read("./TermsAcceptanceSheet.tsx"), /<GlassSheet[\s\S]*?dismissible=\{false\}/);
 });
 
 test("la hoja está montada en el layout y la de géneros espera a los términos", () => {

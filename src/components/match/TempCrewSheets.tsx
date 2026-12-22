@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { Check, Lock, Minus, Plus, Send, Users } from "lucide-react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
-import { ResponsiveSheet } from "@/components/ui/ResponsiveSheet";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { Button } from "@/components/ui/Button";
 import { useMutation } from "@/hooks/useMutation";
 import { tempCrewsApi } from "@/services/tempCrews";
@@ -80,70 +80,72 @@ export function CreateTempCrewSheet({
   );
 
   return (
-    <ResponsiveSheet isOpen={isOpen} onClose={onClose} title="Crew temporal" footer={footer}>
-      <div className="flex flex-col gap-[18px]">
-        <EventMiniCard event={event} />
-        <div className="flex flex-col gap-2">
-          <label htmlFor={`${ids}-name`} className="text-sm font-semibold">Nombre de la crew</label>
-          <input
-            id={`${ids}-name`}
-            value={name}
-            maxLength={TEMP_CREW_NAME_MAX}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Ej: Los de la previa"
-            className={`${fieldClass} h-12`}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <span id={`${ids}-cap`} className="text-sm font-semibold">¿Cuántos lugares?</span>
-          <div role="group" aria-labelledby={`${ids}-cap`} className="flex items-center justify-between gap-3 p-1.5 rounded-control border border-line-strong bg-bg">
-            <button
-              type="button"
-              aria-label="Menos lugares"
-              disabled={capacity <= TEMP_CREW_MIN_CAPACITY}
-              onClick={() => setCapacity((c) => Math.max(TEMP_CREW_MIN_CAPACITY, c - 1))}
-              className="size-11 rounded-xl bg-surface-2 border border-line flex items-center justify-center disabled:opacity-40"
-            >
-              <Minus className="size-[18px]" aria-hidden="true" />
-            </button>
-            <span className="flex items-baseline gap-1.5" aria-live="polite">
-              <span className="num-mono text-[22px] font-semibold">{capacity}</span>
-              <span className="text-[13px] text-ink-2">personas</span>
-            </span>
-            <button
-              type="button"
-              aria-label="Más lugares"
-              disabled={capacity >= TEMP_CREW_MAX_CAPACITY}
-              onClick={() => setCapacity((c) => Math.min(TEMP_CREW_MAX_CAPACITY, c + 1))}
-              className="size-11 rounded-xl bg-surface-2 border border-line flex items-center justify-center disabled:opacity-40"
-            >
-              <Plus className="size-[18px]" aria-hidden="true" />
-            </button>
+    <GlassSheet open={isOpen} onClose={onClose} title="Crew temporal" footer={footer} size="tall">
+      <div className="flex flex-col gap-5 px-3 pt-2">
+        <div className="flex flex-col gap-[18px]">
+          <EventMiniCard event={event} />
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${ids}-name`} className="text-sm font-semibold">Nombre de la crew</label>
+            <input
+              id={`${ids}-name`}
+              value={name}
+              maxLength={TEMP_CREW_NAME_MAX}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ej: Los de la previa"
+              className={`${fieldClass} h-12`}
+            />
           </div>
-          <span className="text-xs text-ink-3">Contándote a vos. De {TEMP_CREW_MIN_CAPACITY} a {TEMP_CREW_MAX_CAPACITY}.</span>
-        </div>
-        <div className="flex flex-col gap-2">
-          <label htmlFor={`${ids}-plan`} className="text-sm font-semibold">Contá el plan</label>
-          <textarea
-            id={`${ids}-plan`}
-            value={plan}
-            rows={3}
-            maxLength={TEMP_CREW_PLAN_MAX}
-            onChange={(e) => setPlan(e.target.value)}
-            aria-describedby={`${ids}-plan-hint`}
-            placeholder="Ej: Previa en Pocitos desde las 22 y vamos juntos."
-            className={`${fieldClass} py-3 resize-none leading-snug`}
-          />
-          <span id={`${ids}-plan-hint`} className="text-xs text-ink-3">Lo ven quienes van al evento antes de pedir unirse.</span>
-        </div>
-        <div className="flex gap-3 items-start p-3.5 rounded-control bg-accent/[0.06] border border-accent/20">
-          <Lock className="size-[17px] text-accent shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="m-0 text-[13px] leading-normal text-ink-2">
-            <b className="text-ink">Vos aprobás cada solicitud.</b> La crew aparece en el evento y se archiva 24 h después de la fiesta.
-          </p>
+          <div className="flex flex-col gap-2">
+            <span id={`${ids}-cap`} className="text-sm font-semibold">¿Cuántos lugares?</span>
+            <div role="group" aria-labelledby={`${ids}-cap`} className="flex items-center justify-between gap-3 p-1.5 rounded-control border border-line-strong bg-bg">
+              <button
+                type="button"
+                aria-label="Menos lugares"
+                disabled={capacity <= TEMP_CREW_MIN_CAPACITY}
+                onClick={() => setCapacity((c) => Math.max(TEMP_CREW_MIN_CAPACITY, c - 1))}
+                className="size-11 rounded-xl bg-surface-2 border border-line flex items-center justify-center disabled:opacity-40"
+              >
+                <Minus className="size-[18px]" aria-hidden="true" />
+              </button>
+              <span className="flex items-baseline gap-1.5" aria-live="polite">
+                <span className="num-mono text-[22px] font-semibold">{capacity}</span>
+                <span className="text-[13px] text-ink-2">personas</span>
+              </span>
+              <button
+                type="button"
+                aria-label="Más lugares"
+                disabled={capacity >= TEMP_CREW_MAX_CAPACITY}
+                onClick={() => setCapacity((c) => Math.min(TEMP_CREW_MAX_CAPACITY, c + 1))}
+                className="size-11 rounded-xl bg-surface-2 border border-line flex items-center justify-center disabled:opacity-40"
+              >
+                <Plus className="size-[18px]" aria-hidden="true" />
+              </button>
+            </div>
+            <span className="text-xs text-ink-3">Contándote a vos. De {TEMP_CREW_MIN_CAPACITY} a {TEMP_CREW_MAX_CAPACITY}.</span>
+          </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${ids}-plan`} className="text-sm font-semibold">Contá el plan</label>
+            <textarea
+              id={`${ids}-plan`}
+              value={plan}
+              rows={3}
+              maxLength={TEMP_CREW_PLAN_MAX}
+              onChange={(e) => setPlan(e.target.value)}
+              aria-describedby={`${ids}-plan-hint`}
+              placeholder="Ej: Previa en Pocitos desde las 22 y vamos juntos."
+              className={`${fieldClass} py-3 resize-none leading-snug`}
+            />
+            <span id={`${ids}-plan-hint`} className="text-xs text-ink-3">Lo ven quienes van al evento antes de pedir unirse.</span>
+          </div>
+          <div className="flex gap-3 items-start p-3.5 rounded-control bg-accent/[0.06] border border-accent/20">
+            <Lock className="size-[17px] text-accent shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="m-0 text-[13px] leading-normal text-ink-2">
+              <b className="text-ink">Vos aprobás cada solicitud.</b> La crew aparece en el evento y se archiva 24 h después de la fiesta.
+            </p>
+          </div>
         </div>
       </div>
-    </ResponsiveSheet>
+    </GlassSheet>
   );
 }
 
@@ -183,41 +185,43 @@ export function JoinTempCrewSheet({
   );
 
   return (
-    <ResponsiveSheet isOpen={!!crew} onClose={onClose} title="Pedir unirme" footer={footer}>
-      {crew && (
-        <div className="flex flex-col gap-[18px]">
-          <div className="flex items-center gap-3">
-            <FacePile people={crew.membersPreview} size="size-9" />
-            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-              <span className="text-base font-semibold truncate">{crew.name}</span>
-              <span className="text-[13px] text-ink-2">
-                Creada por {crew.host.name} · <span className="num-mono">{crew.memberCount}/{crew.capacity}</span> lugares
+    <GlassSheet open={!!crew} onClose={onClose} title="Pedir unirme" footer={footer}>
+      <div className="flex flex-col gap-5 px-3 pt-2">
+        {crew && (
+          <div className="flex flex-col gap-[18px]">
+            <div className="flex items-center gap-3">
+              <FacePile people={crew.membersPreview} size="size-9" />
+              <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+                <span className="text-base font-semibold truncate">{crew.name}</span>
+                <span className="text-[13px] text-ink-2">
+                  Creada por {crew.host.name} · <span className="num-mono">{crew.memberCount}/{crew.capacity}</span> lugares
+                </span>
               </span>
-            </span>
+            </div>
+            <p className="m-0 px-3.5 py-3 rounded-control bg-surface-2 text-sm leading-normal text-ink-2">“{crew.plan}”</p>
+            <EventMiniCard event={crew.event} />
+            <div className="flex flex-col gap-2">
+              <label htmlFor={`${ids}-msg`} className="text-sm font-semibold">Mensaje para {hostName} (opcional)</label>
+              <textarea
+                id={`${ids}-msg`}
+                value={message}
+                rows={3}
+                maxLength={TEMP_CREW_MESSAGE_MAX}
+                onChange={(e) => setMessage(e.target.value)}
+                aria-describedby={`${ids}-msg-hint`}
+                placeholder="Ej: Voy solo, me sumo a la previa."
+                className={`${fieldClass} py-3 resize-none leading-snug`}
+              />
+              <span id={`${ids}-msg-hint`} className="text-xs text-ink-3">{hostName} ve tu perfil y este mensaje.</span>
+            </div>
+            <p className="m-0 flex gap-3 items-start text-[13px] leading-normal text-ink-2">
+              <Check className="size-[17px] text-accent shrink-0 mt-0.5" aria-hidden="true" />
+              <span>Te marcamos como <b className="text-ink">Voy</b> en el evento. Si te acepta, entrás al chat de la crew.</span>
+            </p>
           </div>
-          <p className="m-0 px-3.5 py-3 rounded-control bg-surface-2 text-sm leading-normal text-ink-2">“{crew.plan}”</p>
-          <EventMiniCard event={crew.event} />
-          <div className="flex flex-col gap-2">
-            <label htmlFor={`${ids}-msg`} className="text-sm font-semibold">Mensaje para {hostName} (opcional)</label>
-            <textarea
-              id={`${ids}-msg`}
-              value={message}
-              rows={3}
-              maxLength={TEMP_CREW_MESSAGE_MAX}
-              onChange={(e) => setMessage(e.target.value)}
-              aria-describedby={`${ids}-msg-hint`}
-              placeholder="Ej: Voy solo, me sumo a la previa."
-              className={`${fieldClass} py-3 resize-none leading-snug`}
-            />
-            <span id={`${ids}-msg-hint`} className="text-xs text-ink-3">{hostName} ve tu perfil y este mensaje.</span>
-          </div>
-          <p className="m-0 flex gap-3 items-start text-[13px] leading-normal text-ink-2">
-            <Check className="size-[17px] text-accent shrink-0 mt-0.5" aria-hidden="true" />
-            <span>Te marcamos como <b className="text-ink">Voy</b> en el evento. Si te acepta, entrás al chat de la crew.</span>
-          </p>
-        </div>
-      )}
-    </ResponsiveSheet>
+        )}
+      </div>
+    </GlassSheet>
   );
 }
 

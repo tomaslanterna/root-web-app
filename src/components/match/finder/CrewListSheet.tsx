@@ -32,12 +32,12 @@ interface CrewListSheetProps {
  * cercana; solo responde al arrastre vertical, así no pelea con el gesto de volver. La lista también la mueve, como las
  * hojas de iOS (Mathi, 18/12: "se debe poder agarrar la bottom sheet sola"): baja, cualquier arrastre vertical mueve
  * la hoja; alta, arrastrar para abajo con la lista arriba de todo la baja, y si no, la lista scrollea. Mientras se
- * agarra, la barrita se pinta de lima con un brillo, igual que en `BottomSheet`.
+ * agarra, la barrita se pinta de lima con un brillo, como tenían las hojas de antes.
  */
 export function CrewListSheet({ finder, entries, hint, docked, lowTop, highTop, high, onHighChange, onSelect }: CrewListSheetProps) {
   const offset = Math.max(0, lowTop - highTop);
   const [drag, setDrag] = useState<number | null>(null);
-  // Dedo apoyado en la manija o el encabezado: la barrita se pinta de lima, como en las demás hojas (`BottomSheet`).
+  // Dedo apoyado en la manija o el encabezado: la barrita se pinta de lima, como tenían las hojas de antes.
   const [grabbed, setGrabbed] = useState(false);
   const gesture = useRef<{ x: number; y: number; base: number; moved: boolean } | null>(null);
   const swallowClick = useRef(false);

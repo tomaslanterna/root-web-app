@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ChevronRight, Loader2, Users } from "lucide-react";
 import { useFollowedAttendees } from "@/hooks/useFollowedAttendees";
-import { BottomSheet } from "@/components/ui/BottomSheet";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { Avatar } from "@/components/ui/Avatar";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { loginHref } from "@/lib/loginDestination";
@@ -28,24 +28,15 @@ export function FollowedAttendeesModal({ eventId, isOpen, onClose, totalGoingCou
   const goingLabel = `${totalGoingCount} ${totalGoingCount === 1 ? "persona va" : "personas van"}`;
 
   return (
-    <BottomSheet
-      isOpen={isOpen}
+    <GlassSheet
+      open={isOpen}
       onClose={onClose}
-      hideHeader
-      ariaLabel="Personas que seguís y van al evento"
-      minHeight={320}
-      bodyClassName="px-0 pt-0"
+      title="Personas que seguís"
+      subtitle={
+        isLoggedIn && !isFirstLoad ? `${total} de las que seguís · ${goingLabel} en total` : `${goingLabel} en total`
+      }
     >
-      <header className="px-5 pb-4 pt-1">
-        <h3 className="m-0 text-xl font-semibold text-ink">Personas que seguís</h3>
-        <p className="m-0 mt-1 text-sm text-ink-2">
-          {isLoggedIn && !isFirstLoad
-            ? `${total} de las que seguís · ${goingLabel} en total`
-            : `${goingLabel} en total`}
-        </p>
-      </header>
-
-      <div className="px-3">
+      <div className="px-1">
         {!isLoggedIn ? (
           <div className="flex flex-col items-center gap-4 px-4 py-12 text-center">
             <p className="m-0 max-w-xs text-sm text-ink-2">Iniciá sesión para ver quiénes de las personas que seguís van.</p>
@@ -117,6 +108,6 @@ export function FollowedAttendeesModal({ eventId, isOpen, onClose, totalGoingCou
           </div>
         )}
       </div>
-    </BottomSheet>
+    </GlassSheet>
   );
 }

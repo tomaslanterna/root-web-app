@@ -39,7 +39,7 @@ import { Button } from '@/components/ui/Button';
 import { usePushNotifications } from '@/context/PushNotificationsContext';
 import { usersApi } from '@/services/users';
 import { cn } from '@/lib/utils';
-import { BottomSheet } from '@/components/ui/BottomSheet';
+import { GlassSheet } from '@/components/ui/GlassSheet';
 import { ProfilePhotoSheet } from '@/components/profile/ProfilePhotoSheet';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { useAccountDeletion } from '@/hooks/useAccountDeletion';
@@ -648,100 +648,99 @@ export default function SettingsPage() {
 
       <ProfilePhotoSheet isOpen={showEditModal} onClose={() => setShowEditModal(false)} />
 
-      {/* Upgrade BottomSheet */}
-      <BottomSheet
-        isOpen={showUpgradeModal}
+      {/* Upgrade a RRPP */}
+      <GlassSheet
+        open={showUpgradeModal}
         onClose={() => setShowUpgradeModal(false)}
-        icon={<Zap className="size-4 text-accent" />}
         title="Upgrade a RRPP"
         subtitle="Solicitud de cuenta y difusión para eventos"
-        ariaLabel="Solicitar upgrade a RRPP"
-        initialHeight={560}
       >
-        {upgradeSubmitted ? (
-          <div className="py-12 px-6 flex flex-col items-center justify-center text-center space-y-3">
-            <div className="size-14 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center text-accent">
-              <Check className="size-7" />
-            </div>
-            <h3 className="font-display text-xl font-bold text-ink">
-              ¡Solicitud enviada!
-            </h3>
-            <p className="text-sm text-ink-2 max-w-xs">
-              Recibimos tu solicitud de upgrade para RRPP. La revisaremos a la brevedad.
-            </p>
-          </div>
-        ) : (
-          <form onSubmit={handleUpgradeSubmit} className="p-4 sm:p-5 space-y-4">
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-ink-2">
-                Tipo de Cuenta
-              </label>
-              <div className="p-3.5 rounded-control bg-accent/10 border border-accent/35 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="label-mono px-2.5 py-1 rounded bg-accent text-on-accent font-black text-xs">
-                    RRPP
-                  </span>
-                  <span className="text-sm font-semibold text-ink">
-                    Relaciones Públicas
-                  </span>
-                </div>
-                <Check className="size-4 text-accent" />
+        <div className="px-3 pt-1">
+          {upgradeSubmitted ? (
+            <div className="py-12 px-6 flex flex-col items-center justify-center text-center space-y-3">
+              <div className="size-14 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center text-accent">
+                <Check className="size-7" />
               </div>
+              <h3 className="font-display text-xl font-bold text-ink">
+                ¡Solicitud enviada!
+              </h3>
+              <p className="text-sm text-ink-2 max-w-xs">
+                Recibimos tu solicitud de upgrade para RRPP. La revisaremos a la brevedad.
+              </p>
             </div>
+          ) : (
+            <form onSubmit={handleUpgradeSubmit} className="p-4 sm:p-5 space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-ink-2">
+                  Tipo de Cuenta
+                </label>
+                <div className="p-3.5 rounded-control bg-accent/10 border border-accent/35 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <span className="label-mono px-2.5 py-1 rounded bg-accent text-on-accent font-black text-xs">
+                      RRPP
+                    </span>
+                    <span className="text-sm font-semibold text-ink">
+                      Relaciones Públicas
+                    </span>
+                  </div>
+                  <Check className="size-4 text-accent" />
+                </div>
+              </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-ink-2">
-                Redes Sociales (Ej: IG, TikTok)
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="@tu_usuario"
-                value={socials}
-                onChange={(e) => setSocials(e.target.value)}
-                className="w-full bg-surface-2 border border-line rounded-control px-4 py-3 text-sm text-ink placeholder:text-ink-3 outline-none focus:border-accent transition-colors"
-              />
-            </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-ink-2">
+                  Redes Sociales (Ej: IG, TikTok)
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="@tu_usuario"
+                  value={socials}
+                  onChange={(e) => setSocials(e.target.value)}
+                  className="w-full bg-surface-2 border border-line rounded-control px-4 py-3 text-sm text-ink placeholder:text-ink-3 outline-none focus:border-accent transition-colors"
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-ink-2">
-                Contacto (WhatsApp / Teléfono)
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="+54 9 11..."
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                className="w-full bg-surface-2 border border-line rounded-control px-4 py-3 text-sm text-ink placeholder:text-ink-3 outline-none focus:border-accent transition-colors"
-              />
-            </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-ink-2">
+                  Contacto (WhatsApp / Teléfono)
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="+54 9 11..."
+                  value={contact}
+                  onChange={(e) => setContact(e.target.value)}
+                  className="w-full bg-surface-2 border border-line rounded-control px-4 py-3 text-sm text-ink placeholder:text-ink-3 outline-none focus:border-accent transition-colors"
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-ink-2">
-                Productora a la que pertenecés
-              </label>
-              <input
-                type="text"
-                placeholder="Opcional..."
-                value={productora}
-                onChange={(e) => setProductora(e.target.value)}
-                className="w-full bg-surface-2 border border-line rounded-control px-4 py-3 text-sm text-ink placeholder:text-ink-3 outline-none focus:border-accent transition-colors"
-              />
-            </div>
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-ink-2">
+                  Productora a la que pertenecés
+                </label>
+                <input
+                  type="text"
+                  placeholder="Opcional..."
+                  value={productora}
+                  onChange={(e) => setProductora(e.target.value)}
+                  className="w-full bg-surface-2 border border-line rounded-control px-4 py-3 text-sm text-ink placeholder:text-ink-3 outline-none focus:border-accent transition-colors"
+                />
+              </div>
 
-            <div className="pt-2 pb-6">
-              <Button
-                type="submit"
-                variant="primary"
-                className="w-full h-12 text-sm font-bold uppercase tracking-wider"
-              >
-                Solicitar Upgrade a RRPP
-              </Button>
-            </div>
-          </form>
-        )}
-      </BottomSheet>
+              <div className="pt-2 pb-6">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  className="w-full h-12 text-sm font-bold uppercase tracking-wider"
+                >
+                  Solicitar Upgrade a RRPP
+                </Button>
+              </div>
+            </form>
+          )}
+        </div>
+      </GlassSheet>
 
       <ConfirmModal
         isOpen={showDeleteModal}

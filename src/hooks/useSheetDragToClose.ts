@@ -6,7 +6,7 @@ import { useRef, useState, type CSSProperties, type TouchEvent } from "react";
 const DISMISS_DRAG = 110;
 
 /**
- * Hojas que se cierran deslizando hacia abajo desde la barrita o el encabezado (las que no usan BottomSheet).
+ * Hojas que se cierran deslizando hacia abajo desde la barrita o el encabezado (las que no usan GlassSheet).
  * `handleProps` va en la zona de agarre y `sheetStyle` en la hoja, que sigue al dedo y vuelve si no se bajó lo suficiente.
  */
 export function useSheetDragToClose(onClose: () => void) {

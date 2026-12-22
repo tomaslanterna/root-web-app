@@ -2,7 +2,7 @@
 
 import { ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { ResponsiveSheet } from "@/components/ui/ResponsiveSheet";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { Button } from "@/components/ui/Button";
 import { kycHref } from "@/lib/kycRedirect";
 
@@ -41,16 +41,18 @@ export function KycRequiredSheet({ isOpen, onClose, returnTo, closeOnVerify = tr
   );
 
   return (
-    <ResponsiveSheet isOpen={isOpen} onClose={onClose} title="Verificá tu identidad" footer={footer} initialHeight={420}>
-      <div className="flex gap-3.5 items-start">
-        <span className="size-11 shrink-0 rounded-control bg-accent/12 text-accent flex items-center justify-center">
-          <ShieldCheck className="size-[22px]" aria-hidden="true" />
-        </span>
-        <p className="m-0 text-[15px] leading-relaxed text-ink/90">
-          Para subir afters, sumarte o armar una crew temporal y mandarnos eventos necesitás tener tu identidad verificada.
-        </p>
+    <GlassSheet open={isOpen} onClose={onClose} title="Verificá tu identidad" footer={footer}>
+      <div className="flex flex-col gap-5 px-3 pt-2">
+        <div className="flex gap-3.5 items-start">
+          <span className="size-11 shrink-0 rounded-control bg-accent/12 text-accent flex items-center justify-center">
+            <ShieldCheck className="size-[22px]" aria-hidden="true" />
+          </span>
+          <p className="m-0 text-[15px] leading-relaxed text-ink/90">
+            Para subir afters, sumarte o armar una crew temporal y mandarnos eventos necesitás tener tu identidad verificada.
+          </p>
+        </div>
+        <p className="m-0 text-[13px] leading-normal text-ink-3">Tarda unos minutos: una selfie y tu documento. Después volvés acá.</p>
       </div>
-      <p className="m-0 text-[13px] leading-normal text-ink-3">Tarda unos minutos: una selfie y tu documento. Después volvés acá.</p>
-    </ResponsiveSheet>
+    </GlassSheet>
   );
 }
