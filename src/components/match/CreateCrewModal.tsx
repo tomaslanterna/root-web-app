@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Check, Globe, Loader2, Lock, Search, Users, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { TabIndicator } from "@/components/ui/TabIndicator";
+import { GlassSheet } from "@/components/ui/GlassSheet";
 import { initialsOf } from "@/components/match/CrewMonogram";
 import { searchApi } from "@/services/search";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
@@ -33,10 +34,6 @@ interface CreateCrewModalProps {
 
 const NAME_MAX = 30;
 const EVENTS_SHOWN = 12;
-/** Distancia (px) que hay que arrastrar la hoja hacia abajo para cerrarla. */
-const DISMISS_DRAG = 120;
-/** Duración del cierre (la hoja baja y el fondo se desvanece). */
-const CLOSE_MS = 240;
 
 const timeZone = "America/Montevideo";
 const weekdayFormat = new Intl.DateTimeFormat("es-AR", { weekday: "short", timeZone });
@@ -76,9 +73,9 @@ function CheckCircle({ checked, label, onToggle }: { checked: boolean; label: st
 }
 
 /**
- * Crear crew: hoja que sube desde abajo con una sola acción ("Crear crew", fija abajo y apagada hasta que
- * haya nombre). El nombre arma el monograma, Privada/Pública es un selector de dos opciones y amigos y
- * eventos se marcan con un tilde. Se cierra con la X, con Escape o arrastrando la hoja hacia abajo.
+ * Crear crew: la hoja de vidrio (GlassSheet, casi pantalla completa) con una sola acción ("Crear crew", fija abajo y
+ * apagada hasta que haya nombre). El nombre arma el monograma, Privada/Pública es un selector de dos opciones y amigos
+ * y eventos se marcan con un tilde. Se cierra con Cancelar, deslizando, tocando el fondo o con Escape.
  */
 export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: CreateCrewModalProps) {
   const [crewName, setCrewName] = useState("");
@@ -91,34 +88,15 @@ export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: Crea
   const [selectedEventIds, setSelectedEventIds] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [drag, setDrag] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dragStart = useRef<number | null>(null);
   const debounceTimeout = useRef<NodeJS.Timeout | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  /** Cierra deslizando la hoja hacia abajo (y desvaneciendo el fondo); después avisa a quien la abrió. */
-  const requestClose = () => {
-    if (closeTimer.current) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      onClose();
-      return;
-    }
-    setClosing(true);
-    closeTimer.current = setTimeout(() => {
-      closeTimer.current = null;
-      onClose();
-    }, CLOSE_MS);
-  };
-  const requestCloseRef = useRef(requestClose);
-  useEffect(() => {
-    requestCloseRef.current = requestClose;
-  });
-
-  useEffect(() => {
-    if (!isOpen) {
+  // Cada vez que se abre arranca de cero. Se ajusta durante el render, al abrir y no al cerrar: así no se vacía
+  // mientras la hoja baja.
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
       setCrewName("");
       setIsPublic(false);
       setSearchQuery("");
@@ -127,26 +105,8 @@ export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: Crea
       setSelectedEventIds([]);
       setError(null);
       setIsSubmitting(false);
-      setDrag(0);
-      setClosing(false);
-      return;
     }
-    // La hoja tapa la pantalla: la de abajo no scrollea mientras está abierta.
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") requestCloseRef.current();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = previous;
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [isOpen, onClose]);
-
-  useEffect(() => () => {
-    if (closeTimer.current) clearTimeout(closeTimer.current);
-  }, []);
+  }
 
   // Búsqueda de usuarios mientras se escribe.
   useEffect(() => {
@@ -178,8 +138,6 @@ export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: Crea
       if (debounceTimeout.current) clearTimeout(debounceTimeout.current);
     };
   }, [searchQuery]);
-
-  if (!isOpen) return null;
 
   const name = crewName.trim();
   const toggleFriend = (friend: FriendUser) =>
@@ -215,23 +173,6 @@ export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: Crea
     }
   };
 
-  // Arrastrar la hoja hacia abajo (desde la manija o el encabezado) la cierra.
-  const onDragStart = (event: React.TouchEvent) => {
-    dragStart.current = event.touches[0].clientY;
-    setDragging(true);
-  };
-  const onDragMove = (event: React.TouchEvent) => {
-    if (dragStart.current === null) return;
-    setDrag(Math.max(0, event.touches[0].clientY - dragStart.current));
-  };
-  const onDragEnd = () => {
-    if (dragStart.current === null) return;
-    dragStart.current = null;
-    setDragging(false);
-    if (drag > DISMISS_DRAG) requestClose();
-    else setDrag(0);
-  };
-
   const shownEvents = events.slice(0, EVENTS_SHOWN);
   const summary = [
     name,
@@ -246,46 +187,33 @@ export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: Crea
     "h-[52px] rounded-[14px] bg-bg border border-white/10 flex items-center gap-2.5 px-3.5 transition-[border-color,box-shadow] focus-within:border-accent focus-within:shadow-[0_0_0_3px_rgba(212,255,0,0.15)]";
 
   return (
-    <div className="fixed inset-0 z-[90] md:flex md:items-center md:justify-center md:p-6">
-      <div
-        className="absolute inset-0 bg-black/60 motion-safe:animate-fade-in transition-opacity duration-200 md:bg-black/45 md:backdrop-blur-lg"
-        style={{ opacity: closing ? 0 : 1 - Math.min(drag / 400, 0.6) }}
-        aria-hidden="true"
-        onClick={requestClose}
-      />
-
-      <form
-        onSubmit={handleCreate}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="create-crew-title"
-        className="crew-sheet absolute inset-x-0 bottom-0 top-14 flex flex-col overflow-hidden rounded-t-[28px] bg-surface shadow-[0_-1px_0_rgba(255,255,255,0.08)] md:relative md:inset-auto md:top-auto md:h-[min(820px,90dvh)] md:w-full md:max-w-lg md:rounded-[28px]"
-        style={{
-          // Sigue al dedo mientras se arrastra la barrita; al cerrar baja entera.
-          transform: closing ? "translateY(100%)" : drag ? `translateY(${drag}px)` : undefined,
-          opacity: closing ? 0.9 : undefined,
-          transition: dragging ? "none" : `transform ${closing ? CLOSE_MS : 220}ms cubic-bezier(0.32, 0.72, 0, 1), opacity ${CLOSE_MS}ms`,
-        }}
-      >
-        <div onTouchStart={onDragStart} onTouchMove={onDragMove} onTouchEnd={onDragEnd} className="shrink-0 touch-none">
-          <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-white/20 md:hidden" />
-          <div className="flex items-start gap-3 pl-5 pr-4 pt-3 pb-2 md:pt-5">
-            <div className="min-w-0 flex-1 pt-1.5">
-              <h2 id="create-crew-title" className="font-display m-0 text-2xl">Nueva crew</h2>
-              <p className="m-0 mt-1.5 text-sm leading-[1.45] text-ink-2">Armá tu equipo y compitan en pasos en cada fiesta.</p>
-            </div>
-            <button
-              type="button"
-              onClick={requestClose}
-              aria-label="Cerrar"
-              className="hidden md:flex size-11 shrink-0 rounded-full bg-surface-2 text-ink-2 items-center justify-center hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <X className="size-5" aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-2 pb-6 flex flex-col gap-6">
+    <GlassSheet
+      open={isOpen}
+      onClose={onClose}
+      size="tall"
+      title="Nueva crew"
+      subtitle="Armá tu equipo y compitan en pasos en cada fiesta."
+      footer={
+        <>
+          {/* Una sola acción, al alcance del pulgar. */}
+          {error && name && <p role="alert" className="m-0 text-center text-[13px] text-rose-400">{error}</p>}
+          {name && !error && <p className="m-0 truncate text-center text-[13px] text-ink-2">{summary}</p>}
+          <button
+            type="submit"
+            form="create-crew-form"
+            disabled={!name || isSubmitting}
+            className={cn(
+              "font-display h-14 rounded-2xl flex items-center justify-center gap-2 text-[15px] transition-[background-color,color,transform] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+              name ? "bg-accent text-on-accent" : "bg-white/[0.06] text-[#5A6068] cursor-not-allowed",
+            )}
+          >
+            {isSubmitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+            {isSubmitting ? "Creando…" : "Crear crew"}
+          </button>
+        </>
+      }
+    >
+        <form id="create-crew-form" onSubmit={handleCreate} className="px-3 pt-1 pb-3 flex flex-col gap-6">
           {/* Nombre: arma el monograma de la crew. */}
           <div>
             <label htmlFor="crew-name" className={label}>Nombre</label>
@@ -445,25 +373,7 @@ export function CreateCrewModal({ isOpen, onClose, events = [], onSubmit }: Crea
               </div>
             </div>
           )}
-        </div>
-
-        {/* Una sola acción, al alcance del pulgar. */}
-        <div className="shrink-0 bg-surface px-5 pt-3 pb-[calc(1rem+var(--root-safe-bottom))] shadow-[0_-1px_0_rgba(255,255,255,0.08)] flex flex-col gap-2.5">
-          {error && name && <p role="alert" className="m-0 text-center text-[13px] text-rose-400">{error}</p>}
-          {name && !error && <p className="m-0 truncate text-center text-[13px] text-ink-2">{summary}</p>}
-          <button
-            type="submit"
-            disabled={!name || isSubmitting}
-            className={cn(
-              "font-display h-14 rounded-2xl flex items-center justify-center gap-2 text-[15px] transition-[background-color,color,transform] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-              name ? "bg-accent text-on-accent" : "bg-surface-2 text-[#5A6068] cursor-not-allowed",
-            )}
-          >
-            {isSubmitting && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
-            {isSubmitting ? "Creando…" : "Crear crew"}
-          </button>
-        </div>
-      </form>
-    </div>
+        </form>
+    </GlassSheet>
   );
 }

@@ -15,7 +15,7 @@ test("RRPP and admins receive the create-community flow", () => {
   const permissions = fs.readFileSync(new URL("../../lib/communityPermissions.ts", import.meta.url), "utf8");
   assert.match(permissions, /\["RRPP", "ADMIN"\]/);
   assert.match(source, /const canCreate = canCreateCommunity\(user\)/);
-  assert.match(source, /\{showCreate && canCreate && \(/);
+  assert.match(source, /<GlassSheet\s+open=\{showCreate && canCreate\}/);
   assert.match(source, /useCreateCommunity/);
   assert.match(source, /aria-label="Crear comunidad"/);
   assert.match(source, /Vas a quedar como RRPP y primer integrante/);
