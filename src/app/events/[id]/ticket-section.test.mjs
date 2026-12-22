@@ -3,20 +3,27 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const page = fs.readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+const bar = fs.readFileSync(new URL("../../../components/events/detail/EventTicketBar.tsx", import.meta.url), "utf8");
+const exit = fs.readFileSync(new URL("../../../lib/ticketExit.ts", import.meta.url), "utf8");
 
-test("the tickets section and the buy button only render when the event has a ticket_url", () => {
-  assert.match(page, /const hasTicketUrl = Boolean\(event\.ticketUrl\?\.trim\(\)\)/);
-  const section = page.indexOf('id="tickets-section"');
-  const button = page.indexOf("Conseguir ticket");
-  const guard = page.lastIndexOf("{hasTicketUrl && (", section);
-  const wall = page.indexOf("{/* Muro */}");
-  assert.ok(guard !== -1 && section - guard < 80, "the section must open right inside the guard");
-  assert.ok(section < button && button < wall, "the button lives inside the section");
-  assert.ok(page.lastIndexOf(")}", wall) > button, "the guard must close after the button and before the wall");
+test("sin ticket_url la barra queda solo con Voy", () => {
+  assert.match(page, /const ticketUrl = event\.ticketUrl\?\.trim\(\) \|\| null/);
+  assert.match(page, /onGetTicket: ticketUrl \? \(goesDirect \? goToTicketera : \(\) => setIsTicketsOpen\(true\)\) : null/);
+  const onlyVoy = bar.slice(bar.indexOf("if (!onGetTicket)"), bar.indexOf("const voyButton"));
+  assert.match(onlyVoy, /voyLabel/);
+  assert.doesNotMatch(onlyVoy, /Conseguir ticket|price/);
 });
 
-test("the buy button opens the event's own ticket_url and never a generic search", () => {
-  assert.match(page, /event\?\.ticketUrl\?\.trim\(\)/);
-  assert.doesNotMatch(page, /passline\.com\/sitio/);
-  assert.doesNotMatch(page, /affiliateUrl/);
+test("se sale al ticket_url del evento, nunca a una búsqueda genérica, y siempre por openTicketera", () => {
+  assert.match(page, /openTicketera\(\{\s*url: ticketUrl,\s*eventId: event\.id,\s*origin: "ticketera"/);
+  assert.doesNotMatch(page, /window\.open|passline\.com\/sitio|affiliateUrl/);
+  assert.match(exit, /track\("ticket_exit"/);
+});
+
+test("es un solo scroll, en el orden del diseño", () => {
+  assert.doesNotMatch(page, /role="tab"/);
+  const order = ["<EventLineup", "<EventTempCrewsSection", ">La fiesta<", "<EventRRPPsSection", "<EventAftersSection", "<EventLiveRankingCard", ">Concepto<", "<EventRules", "<CommentSection"];
+  const at = order.map((piece) => page.indexOf(piece));
+  assert.ok(at.every((i) => i !== -1), "están todas las secciones");
+  assert.deepEqual(at, [...at].sort((a, b) => a - b));
 });

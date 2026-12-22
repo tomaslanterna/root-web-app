@@ -47,52 +47,55 @@ function FlyerQuickImage({ url, fit }: { url: string; fit: "object-contain" | "o
   );
 }
 
+/** El afiche ampliado y difuminado detrás de la portada. Decorativo; estilos en `detail/event-detail.css`. */
+export function EventFlyerGlow({ src, className }: { src: string; className?: string }) {
+  const quick = useQuickFlyer(src);
+  return (
+    <div aria-hidden="true" className={cn("event-glow", className)}>
+      <div className="event-glow__image">
+        {quick ? (
+          <Image src={quick} alt="" fill unoptimized loading="eager" className="object-cover" />
+        ) : (
+          <Image src={src} alt="" fill sizes="64px" className="object-cover" />
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
- * Flyer del detalle en celular y tablet: siempre entero, con su proporción real. Arranca debajo de la barra de
- * estado y de los botones Volver y Compartir, así nada lo tapa. Tocarlo lo abre en pantalla completa.
+ * Flyer del detalle en celular y tablet: entero, con su proporción real y sin nada encima. Mide el ancho menos 30px por
+ * lado y hasta 400px de alto; si es más alto se achica centrado. Tocarlo lo abre en pantalla completa.
  */
 export function EventFlyerHero({ src, title, ratio, failed, onError, className }: EventFlyerProps & { className?: string }) {
   const [open, setOpen] = useState(false);
   const quick = useQuickFlyer(src);
 
   return (
-    <div className={cn("pt-[var(--root-safe-top)] md:pt-0", className)}>
-      <div className="relative isolate overflow-hidden px-4 pt-[60px] pb-5 md:rounded-hero md:px-0 md:pt-5">
+    <div className={cn("px-[30px] pt-[calc(var(--event-top)+52px)] md:pt-5", className)}>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        disabled={failed}
+        aria-label={`Ver el flyer de ${title} en pantalla completa`}
+        className="relative mx-auto block w-[min(100%,calc(var(--flyer-r)*400px))] overflow-hidden rounded-[22px] bg-[#16161A] shadow-[0_24px_50px_rgba(0,0,0,0.5)] focus-visible:outline-2 focus-visible:outline-accent"
+        style={{ "--flyer-r": ratio, aspectRatio: ratio } as CSSProperties}
+      >
+        {!failed && quick && <FlyerQuickImage url={quick} fit="object-contain" />}
         {!failed && (
-          <>
-            <FlyerBackdrop src={src} quick={quick} className="-z-10 opacity-55" />
-            {/* Se funde con el fondo arriba (barra de estado) y abajo (título). */}
-            <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-b from-bg via-bg/30 to-bg" />
-          </>
+          <Image
+            src={src}
+            alt={`Flyer de ${title}`}
+            fill
+            loading="eager"
+            fetchPriority="high"
+            sizes={FLYER_SIZES}
+            className="object-contain"
+            onError={onError}
+          />
         )}
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          disabled={failed}
-          aria-label={`Ver el flyer de ${title} en pantalla completa`}
-          className={cn(
-            // Ocupa todo el ancho, alineado con el resto de la página, salvo los más altos que 3:4: se achican
-            // centrados para no empujar la fecha fuera de la pantalla. En tablet, hasta 520 px de alto.
-            "relative mx-auto block w-[min(100%,calc(var(--flyer-r)*133.34%))] md:w-[min(100%,calc(var(--flyer-r)*520px))] overflow-hidden rounded-card shadow-[0_16px_40px_rgba(0,0,0,0.55)] focus-visible:outline-2 focus-visible:outline-accent",
-            failed ? "bg-surface-2" : "bg-bg",
-          )}
-          style={{ "--flyer-r": ratio, aspectRatio: ratio } as CSSProperties}
-        >
-          {!failed && quick && <FlyerQuickImage url={quick} fit="object-contain" />}
-          {!failed && (
-            <Image
-              src={src}
-              alt={`Flyer de ${title}`}
-              fill
-              loading="eager"
-              fetchPriority="high"
-              sizes={FLYER_SIZES}
-              className="object-contain"
-              onError={onError}
-            />
-          )}
-        </button>
-      </div>
+        <span aria-hidden="true" className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_0.5px_rgba(255,255,255,0.12)]" />
+      </button>
       <FlyerViewer open={open} onClose={() => setOpen(false)} src={src} title={title} />
     </div>
   );

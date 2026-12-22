@@ -30,6 +30,8 @@ interface GlassSheetProps {
    * tocando el fondo, con Escape, con el botón atrás ni deslizando. `onClose` no se llama nunca.
    */
   dismissible?: boolean;
+  /** Texto del botón de la izquierda: "Cerrar" en las hojas que solo muestran información. */
+  closeLabel?: string;
   /** Botones fijos abajo (Confirmar, Enviar…): quedan a la vista mientras el contenido scrollea. */
   footer?: ReactNode;
 }
@@ -66,6 +68,7 @@ function SheetBody({
   className,
   bareHeader = false,
   dismissible = true,
+  closeLabel = "Cancelar",
   footer,
 }: GlassSheetProps) {
   const requestClose = dismissible ? onClose : noop;
@@ -147,7 +150,7 @@ function SheetBody({
                 onClick={onClose}
                 className="absolute left-0 -ml-2 flex h-11 items-center rounded-full px-2 text-[16px] leading-none text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent sm:hidden"
               >
-                Cancelar
+                {closeLabel}
               </button>
               <h2 id={titleId} className="m-0 text-[17px] font-semibold leading-none tracking-[-0.01em]">{title}</h2>
               <button

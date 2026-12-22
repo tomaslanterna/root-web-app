@@ -78,9 +78,8 @@ test("eventos: filtro Afters y CTA, sin la franja de esta noche ni afters en la 
   assert.doesNotMatch(grid, /After/);
 });
 
-test("el detalle del evento usa event.afters (sin otro request) y suma el chip", () => {
+test("el detalle del evento usa event.afters (sin otro request)", () => {
   assert.match(eventDetail, /<EventAftersSection event=\{event\} afters=\{event\.afters\}/);
-  assert.match(eventDetail, /href=\{`#\$\{AFTERS_ANCHOR\}`\}/);
   assert.doesNotMatch(eventDetail, /aftersApi/);
 });
 

@@ -1,0 +1,86 @@
+/* Detalle del evento (rediseño-evento/PROMPT.md): reflejo del afiche, header compacto y barra de entradas. */
+
+.event-detail {
+  /* Los botones flotantes quedan pegados a la barra de estado, o a 14px del borde donde no hay. */
+  --event-top: max(calc(var(--root-safe-top) + 4px), 14px);
+  --event-bar-bottom: max(22px, calc(var(--root-safe-bottom) - 12px));
+}
+
+/* ---------- Afiche difuminado detrás de la portada ---------- */
+.event-glow {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: -1;
+  width: 100vw;
+  height: 600px;
+  translate: -50% 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent);
+  mask-image: linear-gradient(180deg, #000 30%, transparent);
+}
+
+.event-glow__image {
+  position: absolute;
+  inset: -80px;
+  filter: blur(56px) saturate(1.6) brightness(0.5);
+  opacity: 0.7;
+}
+
+@media (min-width: 768px) {
+  /* El layout reserva 6rem arriba para la barra flotante. */
+  .event-glow {
+    top: -6rem;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .event-glow {
+    display: none;
+  }
+}
+
+/* ---------- Header compacto ---------- */
+.event-header__bg {
+  background: rgba(10, 10, 13, 0.72);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* ---------- Barra de entradas ---------- */
+.event-bar {
+  height: 68px;
+  border-radius: 34px;
+  background: rgba(30, 30, 33, 0.55);
+  -webkit-backdrop-filter: blur(22px) saturate(160%) brightness(0.8);
+  backdrop-filter: blur(22px) saturate(160%) brightness(0.8);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 34px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .event-header__bg {
+    background: #0a0a0d;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .event-bar {
+    background: #1e1e21;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ---------- Filas ---------- */
+.event-row {
+  box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.1);
+}
+
+.event-row:last-child {
+  box-shadow: none;
+}

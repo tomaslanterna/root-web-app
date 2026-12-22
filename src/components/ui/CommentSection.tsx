@@ -25,6 +25,8 @@ interface CommentSectionProps {
   endpointType?: "events" | "posts";
   reportCommunityId?: string;
   fixedInput?: boolean;
+  /** Título como etiqueta lima, igual que el resto de las secciones del detalle del evento. */
+  accentTitle?: boolean;
 }
 
 
@@ -54,6 +56,7 @@ export function CommentSection({
   endpointType = "events",
   reportCommunityId,
   fixedInput = false,
+  accentTitle = false,
 }: CommentSectionProps) {
   const router = useRouter();
   const { user } = useAuth();
@@ -148,10 +151,14 @@ export function CommentSection({
     <>
       <section className={`max-w-2xl mx-auto w-full ${className}`}>
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <h2 className="tech-label text-sm flex items-center gap-2 text-white">
-          <MessageCircle className="w-4 h-4 text-[#D4FF00]" /> {title}
-        </h2>
+      <div className={`flex items-center justify-between ${accentTitle ? "mb-4" : "mb-8"}`}>
+        {accentTitle ? (
+          <h2 className="m-0 font-display text-[12px] leading-none tracking-[0.02em] text-accent">{title}</h2>
+        ) : (
+          <h2 className="tech-label text-sm flex items-center gap-2 text-white">
+            <MessageCircle className="w-4 h-4 text-[#D4FF00]" /> {title}
+          </h2>
+        )}
         {/* Número y texto separados por un espacio, igual que el contador de "Me gusta". */}
         <span className="shrink-0 inline-flex items-baseline gap-1.5 whitespace-nowrap bg-[#D4FF00]/10 px-2.5 py-1 rounded-full border border-[#D4FF00]/20">
           <span className="num-display text-xs text-white">{total}</span>{" "}
