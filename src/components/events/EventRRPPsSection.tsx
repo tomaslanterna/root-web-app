@@ -5,7 +5,7 @@ import { ArrowUpRight, Loader2, MessageSquare, Ticket } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { GlassSheet } from "@/components/ui/GlassSheet";
 import { useDirectChat } from "@/hooks/useDirectChat";
-import { SectionLabel } from "@/components/events/detail/DetailBits";
+import { Panel, SectionLabel } from "@/components/events/detail/DetailBits";
 import { rrppTicketUrl } from "@/lib/rrppTicket";
 import { openTicketera } from "@/lib/ticketExit";
 import { cn } from "@/lib/utils";
@@ -30,9 +30,9 @@ export function EventRRPPsSection({ eventId, rrpps, ticketUrl, signupHref, onOpe
   return (
     <section aria-labelledby="event-rrpps-title" className={className}>
       <SectionLabel id="event-rrpps-title">RRPP oficiales</SectionLabel>
-      <div className="mt-1.5">
+      <Panel className="px-3.5">
         <RrppList rrpps={rrpps} ticketUrl={ticketUrl} eventId={eventId} variant="glass" onOpen={onOpen} />
-      </div>
+      </Panel>
       <p className="m-0 mt-1 text-[13px] text-[#8E8E93]">
         ¿Sos RRPP de esta fiesta?{" "}
         <Link

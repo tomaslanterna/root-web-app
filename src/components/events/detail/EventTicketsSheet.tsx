@@ -45,7 +45,7 @@ function Note({ children }: { children: string }) {
 
 /** Hoja "Entradas": lotes de la ticketera oficial y RRPP que venden con su link. */
 export function EventTicketsSheet(props: EventTicketsSheetProps) {
-  const { open, onClose, title, subtitle, flyer, rrpps } = props;
+  const { open, onClose, title, subtitle, flyer, rrpps, onGoToTicketera } = props;
   const [selected, setSelected] = useState<Tab>("ticketera");
   const hasRrpps = rrpps.length > 0;
   const tab: Tab = hasRrpps ? selected : "ticketera";
@@ -55,7 +55,25 @@ export function EventTicketsSheet(props: EventTicketsSheetProps) {
   ];
 
   return (
-    <GlassSheet open={open} onClose={onClose} title="Entradas" closeLabel="Cerrar">
+    <GlassSheet
+      open={open}
+      onClose={onClose}
+      title="Entradas"
+      closeLabel="Cerrar"
+      // Fijo abajo: con muchos lotes el botón quedaba fuera de la vista.
+      footer={
+        tab === "ticketera" && (
+          <button
+            type="button"
+            onClick={onGoToTicketera}
+            className="flex h-[54px] w-full items-center justify-center gap-2 rounded-full bg-accent text-[16px] font-bold text-[#0A0A0D] transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Ir a la ticketera
+            <ArrowUpRight className="size-[15px]" strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        )
+      }
+    >
       <div className="flex flex-col px-3 pb-3">
         <div className="flex items-center gap-3">
           <span className="relative size-11 shrink-0 overflow-hidden rounded-[10px] bg-[#16161A]">
@@ -93,7 +111,7 @@ export function EventTicketsSheet(props: EventTicketsSheetProps) {
           id={panelId}
           role={hasRrpps ? "tabpanel" : undefined}
           aria-labelledby={hasRrpps ? tabId(tab) : undefined}
-          className={cn("mt-2.5 flex flex-col", hasRrpps && "min-h-[340px]")}
+          className={cn("mt-2.5 flex flex-col", hasRrpps && (tab === "ticketera" ? "min-h-[270px]" : "min-h-[340px]"))}
         >
           {tab === "ticketera" ? <TicketeraPanel {...props} /> : <RrppPanel {...props} />}
         </div>
@@ -102,7 +120,7 @@ export function EventTicketsSheet(props: EventTicketsSheetProps) {
   );
 }
 
-function TicketeraPanel({ tiers, onGoToTicketera }: EventTicketsSheetProps) {
+function TicketeraPanel({ tiers }: EventTicketsSheetProps) {
   return (
     <>
       {tiers == null || tiers.length === 0 ? (
@@ -134,16 +152,8 @@ function TicketeraPanel({ tiers, onGoToTicketera }: EventTicketsSheetProps) {
           })}
         </ul>
       )}
-      <div className="mt-auto flex flex-col gap-4 pt-3.5">
+      <div className="mt-auto pt-3.5">
         <Note>La compra se hace en la ticketera oficial. Root no vende entradas ni cobra comisión.</Note>
-        <button
-          type="button"
-          onClick={onGoToTicketera}
-          className="flex h-[54px] w-full items-center justify-center gap-2 rounded-full bg-accent text-[16px] font-bold text-[#0A0A0D] transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          Ir a la ticketera
-          <ArrowUpRight className="size-[15px]" strokeWidth={2.4} aria-hidden="true" />
-        </button>
       </div>
     </>
   );

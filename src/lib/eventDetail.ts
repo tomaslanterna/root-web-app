@@ -87,7 +87,59 @@ export function barPrice(rows: readonly TierRow[], eventPrice: number | null | u
   return { caption: "Desde", value: `$ ${eventPrice.toLocaleString("es-AR")}` };
 }
 
+/**
+ * Qué decir de las entradas cuando el evento no tiene ticketera: en puerta (con su precio si se sabe), con los RRPP que
+ * cargaron su link, o gratis. Lo muestran la barra y la fila "Entradas".
+ */
+export function entryWithoutTicketera(event: { isFree?: boolean; price?: number | null }, rrppsSell: boolean) {
+  if (event.isFree || event.price === 0) return { caption: "Entrada", value: "Gratis", title: "Entrada gratis", detail: "No hace falta ticket" };
+  if (rrppsSell) return { caption: "Entradas", value: "Con RRPP", title: "Entradas con RRPP oficiales", detail: "Cada uno vende con su link" };
+  const price = event.price == null ? null : `$ ${event.price.toLocaleString("es-AR")}`;
+  return {
+    caption: price ? "En puerta" : "Entradas",
+    value: price ?? "En puerta",
+    title: "Entradas en puerta",
+    detail: price ? `${price} · se compran al llegar` : "Se compran al llegar",
+  };
+}
+
 /** Un solo destino (sin varios lotes y sin RRPP): "Conseguir ticket" va directo a la ticketera. Si no, abre la hoja. */
 export function ticketsGoDirect(tierCount: number, rrppCount: number): boolean {
   return tierCount <= 1 && rrppCount === 0;
+}
+
+export interface LineupInput {
+  /** Nombres: ya vienen en el listado de la home. */
+  lineup?: readonly string[] | null;
+  /** Fichas con foto: solo en el detalle. */
+  artists?: readonly { isHeadliner: boolean; artist?: { name?: string; avatarUrl?: string | null } }[] | null;
+}
+
+export interface LineupArtist {
+  key: string;
+  name: string;
+  avatarUrl?: string;
+  headliner: boolean;
+}
+
+/**
+ * Artistas de la portada, con el headliner primero. Con la vista previa solo se saben los nombres; cuando llegan las
+ * fichas se respeta ese mismo orden y la misma clave, así cada foto aparece en su lugar sin que la fila se mueva.
+ */
+export function lineupArtists({ lineup, artists }: LineupInput): LineupArtist[] {
+  const id = (name: string) => name.trim().toLowerCase();
+  const names = lineup ?? [];
+  const seen = new Map<string, number>();
+  const keyed = (name: string) => {
+    const count = seen.get(id(name)) ?? 0;
+    seen.set(id(name), count + 1);
+    return count ? `${id(name)}-${count}` : id(name);
+  };
+  if (!artists?.length) return names.map((name) => ({ key: keyed(name), name, headliner: false }));
+  const order = new Map(names.map((name, index) => [id(name), index]));
+  const place = (name: string) => order.get(id(name)) ?? names.length;
+  return artists
+    .map(({ artist, isHeadliner }) => ({ name: artist?.name || "DJ", avatarUrl: artist?.avatarUrl ?? undefined, headliner: isHeadliner }))
+    .sort((a, b) => Number(b.headliner) - Number(a.headliner) || place(a.name) - place(b.name))
+    .map((artist) => ({ key: keyed(artist.name), ...artist }));
 }
