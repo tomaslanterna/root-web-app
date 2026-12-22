@@ -11,7 +11,7 @@ interface EventTicketBarProps {
   onToggleGoing: () => void;
   /** null cuando no se sabe el precio. */
   price: { caption: string; value: string } | null;
-  /** null: sin link de entradas. Quedan Voy y, en `price`, cómo se entra ("Entradas en puerta"). */
+  /** null: sin link de entradas. La barra queda solo con Voy, a todo el ancho. */
   onGetTicket: (() => void) | null;
   /** La barra abre la hoja de entradas (varios lotes o RRPP) en vez de salir directo. */
   opensSheet: boolean;
@@ -29,12 +29,12 @@ export function EventTicketBar({ going, onToggleGoing, price, onGetTicket, opens
   );
 
   const priceBlock = price && (
-    <div className={cn("min-w-0", onGetTicket ? "flex-1 max-[345px]:hidden" : "shrink-0")}>
+    <div className={"min-w-0 flex-1 max-[345px]:hidden"}>
       <div className="text-[11px] leading-tight text-[#8E8E93]">{price.caption}</div>
       <div
         className={cn(
           "truncate font-bold leading-tight tracking-[-0.01em] tabular-nums text-[#F5F5F7]",
-          price.value.length > 11 ? "text-[12px]" : price.value.length > 8 && onGetTicket ? "text-[14px] max-[379px]:text-[13px]" : "text-[17px]",
+          price.value.length > 11 ? "text-[12px]" : price.value.length > 8 ? "text-[14px] max-[379px]:text-[13px]" : "text-[17px]",
         )}
       >
         {price.value}
@@ -44,8 +44,7 @@ export function EventTicketBar({ going, onToggleGoing, price, onGetTicket, opens
 
   if (!onGetTicket) {
     return (
-      <div className={cn("event-bar flex items-center gap-5 pr-2.5", price ? "pl-5" : "pl-2.5")}>
-        {priceBlock}
+      <div className="event-bar flex items-center px-2.5">
         <button
           type="button"
           aria-pressed={going}

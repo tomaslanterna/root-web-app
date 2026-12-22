@@ -76,45 +76,59 @@
   }
 }
 
-/* ---------- Cuándo: dos círculos que se tocan ---------- */
-.event-when {
+/* ---------- La fiesta: pase de vidrio estilo Apple Wallet ---------- */
+.party-ticket {
+  --cut: 132px; /* altura del troquel y de las muescas */
   position: relative;
-  max-width: 420px;
-  container-type: inline-size;
-  color: #0a0a0d;
+  max-width: 480px;
+  min-height: 252px;
 }
 
-/* Cada mitad ocupa su círculo sin la parte que comparte. Los tamaños siguen al ancho del dibujo. */
-.event-when__side {
+/* Resplandor lima detrás del pase. */
+.party-ticket::before {
+  content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 46%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1.8cqw;
+  inset: -18px;
+  background: radial-gradient(60% 50% at 50% 40%, rgba(212, 255, 0, 0.1), rgba(212, 255, 0, 0) 70%);
+  pointer-events: none;
 }
 
-.event-when__big {
-  font-size: 18.5cqw;
-  line-height: 0.82;
-  letter-spacing: -0.03em;
+/* La máscara va en la misma capa que el blur: en un contenedor aparte, el blur no vería el fondo de la página. */
+.party-ticket__glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 55%) top / 100% var(--cut) no-repeat,
+    linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.07));
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  -webkit-mask:
+    radial-gradient(circle 13px at 0 var(--cut), transparent 12.5px, #000 13px) left / 51% 100% no-repeat,
+    radial-gradient(circle 13px at 100% var(--cut), transparent 12.5px, #000 13px) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle 13px at 0 var(--cut), transparent 12.5px, #000 13px) left / 51% 100% no-repeat,
+    radial-gradient(circle 13px at 100% var(--cut), transparent 12.5px, #000 13px) right / 51% 100% no-repeat;
 }
 
-.event-when__big sup {
-  margin-left: 0.06em;
-  font-size: 0.4em;
+.party-ticket__perforation {
+  position: absolute;
+  top: calc(var(--cut) - 1px);
+  left: 22px;
+  right: 22px;
+  border-top: 1.5px dashed rgba(255, 255, 255, 0.18);
+}
+
+.party-ticket__big {
+  font-size: 44px;
   line-height: 1;
-  vertical-align: 0.92em;
-  letter-spacing: 0;
+  color: #f5f5f7;
 }
-
-.event-when__small {
-  font-size: max(12px, 3.8cqw);
-  font-weight: 600;
-  line-height: 1.1;
+@media (max-width: 345px) {
+  .party-ticket__big {
+    font-size: 34px;
+  }
 }
 
 /* ---------- Filas ---------- */

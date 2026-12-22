@@ -12,7 +12,6 @@ const tier = (over = {}) => ({ name: "Preventa", price: 120, currency: "USD", so
 test("la fecha lleva el día completo, en hora de Montevideo", () => {
   const date = new Date("2026-12-30T02:59:00Z"); // martes 29 a las 23:59 en Montevideo
   assert.equal(api.eventDayLabel(date), "Martes 29 dic");
-  assert.equal(api.eventLongDateLabel(date), "Martes 29 de diciembre");
 });
 
 test("precio de los lotes por moneda", () => {
@@ -42,13 +41,16 @@ test("directo a la ticketera solo con un destino", () => {
   assert.equal(api.ticketsGoDirect(1, 1), false);
 });
 
-test("sin ticketera: en puerta (con precio si se sabe), con RRPP o gratis", () => {
-  const text = (event, rrppsSell = false) => { const e = api.entryWithoutTicketera(event, rrppsSell); return `${e.caption} ${e.value}`; };
-  assert.equal(text({ isFree: false }), "Entradas En puerta");
-  assert.equal(text({ price: 950 }), "En puerta $ 950");
-  assert.equal(text({ isFree: false }, true), "Entradas Con RRPP");
-  assert.equal(text({ isFree: true }, true), "Entrada Gratis");
-  assert.equal(text({ price: 0 }), "Entrada Gratis");
+test("entradas en el pase: solo lo que cargó el organizador", () => {
+  const label = (event, options = {}) => api.ticketsLabel(event, { hasTicketera: false, price: null, rrppsSell: false, ...options });
+  assert.equal(label({ isFree: false }), null);
+  assert.equal(label({ price: 950 }), "$ 950 en puerta");
+  assert.equal(label({ isFree: true }, { rrppsSell: true }), "Gratis");
+  assert.equal(label({ price: 0 }), "Gratis");
+  assert.equal(label({}, { rrppsSell: true }), "Con RRPP");
+  assert.equal(label({}, { hasTicketera: true, price: { caption: "Desde", value: "US$ 120" } }), "Desde US$ 120");
+  assert.equal(label({}, { hasTicketera: true, price: { caption: "Entradas", value: "Agotado" } }), "Agotado");
+  assert.equal(label({}, { hasTicketera: true }), "En la ticketera");
 });
 
 test("el lineup no se mueve cuando llegan las fichas: mismo orden y mismas claves que los nombres", () => {
@@ -61,11 +63,4 @@ test("el lineup no se mueve cuando llegan las fichas: mismo orden y mismas clave
   // El headliner va primero y un artista que no está en los nombres queda al final.
   assert.deepEqual(api.lineupArtists({ lineup, artists: [file("Nuevo"), file("Omar"), file("Z@P", true)] }).map((a) => a.name), ["Z@P", "Omar", "Nuevo"]);
   assert.equal(new Set(api.lineupArtists({ lineup: ["DJ", "DJ"] }).map((a) => a.key)).size, 2);
-});
-
-test("el lugar va en grande y la dirección aparte; sin coma, o con una parte vacía, queda entero", () => {
-  assert.deepEqual(api.placeParts("Hipódromo Nacional de Maroñas, José María Guerra 3540"), { name: "Hipódromo Nacional de Maroñas", address: "José María Guerra 3540" });
-  assert.deepEqual(api.placeParts(" Open Park "), { name: "Open Park", address: null });
-  assert.deepEqual(api.placeParts("Open Park,"), { name: "Open Park,", address: null });
-  assert.deepEqual(api.placeParts(""), { name: "", address: null });
 });

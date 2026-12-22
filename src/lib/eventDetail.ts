@@ -6,35 +6,21 @@
 const TIME_ZONE = "America/Montevideo";
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-function dateParts(date: Date, month: "short" | "long") {
-  const parts = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month, timeZone: TIME_ZONE }).formatToParts(date);
+function dateParts(date: Date) {
+  const parts = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "short", timeZone: TIME_ZONE }).formatToParts(date);
   const get = (type: string) => parts.find((part) => part.type === type)?.value.replace(/\./g, "") ?? "";
   return { weekday: capitalize(get("weekday")), day: get("day"), month: get("month") };
 }
 
 /** "Martes 29 dic". El día va completo: "MAR" se confundía con marzo. */
 export function eventDayLabel(date: Date): string {
-  const { weekday, day, month } = dateParts(date, "short");
+  const { weekday, day, month } = dateParts(date);
   return `${weekday} ${day} ${month}`;
-}
-
-/** "Martes 29 de diciembre". */
-export function eventLongDateLabel(date: Date): string {
-  const { weekday, day, month } = dateParts(date, "long");
-  return `${weekday} ${day} de ${month}`;
 }
 
 /** El día suelto, para mostrarlo en grande: "Martes", "29", "dic". */
 export function eventDayParts(date: Date): { weekday: string; day: string; month: string } {
-  return dateParts(date, "short");
-}
-
-/** Lugar en dos partes: el nombre va en grande y la dirección, si viene después de una coma, debajo. */
-export function placeParts(place: string): { name: string; address: string | null } {
-  const comma = place.indexOf(",");
-  const name = comma > 0 ? place.slice(0, comma).trim() : "";
-  const address = place.slice(comma + 1).trim();
-  return name && address ? { name, address } : { name: place.trim(), address: null };
+  return dateParts(date);
 }
 
 export interface TierInput {
@@ -101,19 +87,20 @@ export function barPrice(rows: readonly TierRow[], eventPrice: number | null | u
 }
 
 /**
- * Qué decir de las entradas cuando el evento no tiene ticketera: en puerta (con su precio si se sabe), con los RRPP que
- * cargaron su link, o gratis. Lo muestran la barra y la fila "Entradas".
+ * "Entradas" en el pase de La fiesta: solo lo que cargó el organizador. Con ticketera, su precio; sin ella, gratis, con
+ * los RRPP que cargaron su link, o el precio en puerta. null si no se sabe nada: no se inventa "En puerta".
  */
-export function entryWithoutTicketera(event: { isFree?: boolean; price?: number | null }, rrppsSell: boolean) {
-  if (event.isFree || event.price === 0) return { caption: "Entrada", value: "Gratis", title: "Gratis", detail: "No hace falta ticket" };
-  if (rrppsSell) return { caption: "Entradas", value: "Con RRPP", title: "Con RRPP oficiales", detail: "Cada uno vende con su link" };
-  const price = event.price == null ? null : `$ ${event.price.toLocaleString("es-AR")}`;
-  return {
-    caption: price ? "En puerta" : "Entradas",
-    value: price ?? "En puerta",
-    title: "En puerta",
-    detail: price ? `${price} · se compran al llegar` : "Se compran al llegar",
-  };
+export function ticketsLabel(
+  event: { isFree?: boolean; price?: number | null },
+  options: { hasTicketera: boolean; price: { caption: string; value: string } | null; rrppsSell: boolean },
+): string | null {
+  if (options.hasTicketera) {
+    if (!options.price) return "En la ticketera";
+    return options.price.caption === "Desde" ? `Desde ${options.price.value}` : options.price.value;
+  }
+  if (event.isFree || event.price === 0) return "Gratis";
+  if (options.rrppsSell) return "Con RRPP";
+  return event.price == null ? null : `$ ${event.price.toLocaleString("es-AR")} en puerta`;
 }
 
 /** Un solo destino (sin varios lotes y sin RRPP): "Conseguir ticket" va directo a la ticketera. Si no, abre la hoja. */
