@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode,
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
+import { lockPageScroll } from "@/lib/pageScrollLock";
 
 const CLOSE_MS = 320;
 const DISMISS_DRAG = 90;
@@ -34,6 +35,10 @@ interface GlassSheetProps {
   closeLabel?: string;
   /** Botones fijos abajo (Confirmar, Enviar…): quedan a la vista mientras el contenido scrollea. */
   footer?: ReactNode;
+  /** Encabezado propio en lugar de "Cancelar" y el título (que queda para el lector de pantalla). También se arrastra. */
+  header?: ReactNode;
+  /** Capa decorativa detrás de todo el contenido, quieta al scrollear (p. ej. el color del flyer). */
+  backdrop?: ReactNode;
 }
 
 /**
@@ -66,16 +71,20 @@ function SheetBody({
   children,
   size = "fit",
   className,
-  bareHeader = false,
+  bareHeader: bare = false,
   dismissible = true,
   closeLabel = "Cancelar",
   footer,
+  header,
+  backdrop,
 }: GlassSheetProps) {
+  const bareHeader = bare || header != null;
   const requestClose = dismissible ? onClose : noop;
   const [visible, setVisible] = useState(false);
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
   const dragStart = useRef<number | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
   useNativeBackHandler(open, requestClose);
@@ -92,14 +101,25 @@ function SheetBody({
       if (event.key === "Escape") requestClose();
     };
     document.addEventListener("keydown", onKey);
-    const body = document.body.style;
-    const previous = { overflow: body.overflow };
-    body.overflow = "hidden";
+    const unlock = lockPageScroll();
     return () => {
       document.removeEventListener("keydown", onKey);
-      Object.assign(body, previous);
+      unlock();
     };
   }, [open, requestClose]);
+
+  // Si el contenido entra entero, deslizar sobre él no tiene nada que mover: sin esto iOS se lo pasa a la página de atrás.
+  useEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const update = () => {
+      box.style.touchAction = box.scrollHeight > box.clientHeight + 1 ? "" : "pan-x";
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(box);
+    for (const child of box.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, []);
 
   const dragHandlers = {
     onTouchStart: (event: TouchEvent) => {
@@ -131,6 +151,7 @@ function SheetBody({
         data-dragged={drag > 0 || undefined}
         style={drag > 0 ? ({ translate: `0 ${drag}px` } as CSSProperties) : undefined}
       >
+        {backdrop}
         <div {...dragHandlers} className="shrink-0 touch-none px-4 pt-2 sm:pt-4">
           {dismissible && (
             <span aria-hidden="true" className="mx-auto block h-[5px] w-9 rounded-full bg-white/25 sm:hidden" />
@@ -163,19 +184,21 @@ function SheetBody({
               </button>
             </div>
           )}
+          {header}
           {subtitle && !bareHeader && (
             <p className="m-0 -mt-1 pb-1 text-center text-[13px] leading-snug text-ink-3">{subtitle}</p>
           )}
         </div>
         <div
-          className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-2 ${
+          ref={scrollRef}
+          className={`new-chat__scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-2 ${
             footer ? "pb-3" : "pb-[calc(1rem+var(--root-safe-bottom))]"
           }`}
         >
           {children}
         </div>
         {footer && (
-          <div className="shrink-0 flex flex-col gap-2 border-t border-white/[0.08] px-4 pt-3 pb-[calc(1rem+var(--root-safe-bottom))]">
+          <div className="new-chat__footer shrink-0 flex touch-none flex-col gap-2 border-t border-white/[0.08] px-4 pt-3 pb-[calc(1rem+var(--root-safe-bottom))]">
             {footer}
           </div>
         )}

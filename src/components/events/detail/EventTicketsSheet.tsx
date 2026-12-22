@@ -5,10 +5,12 @@ import "@/components/events/home/home.css";
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, ChevronRight, Info } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Info, X } from "lucide-react";
 import { GlassSheet } from "@/components/ui/GlassSheet";
+import { FlyerColor } from "@/components/events/EventFlyer";
 import { RrppList } from "@/components/events/EventRRPPsSection";
 import { cn } from "@/lib/utils";
+import { SectionLabel } from "./DetailBits";
 import type { TierRow } from "@/lib/eventDetail";
 import type { EventRRPP } from "@/types/events";
 
@@ -36,14 +38,17 @@ const panelId = "event-tickets-panel";
 
 function Note({ children }: { children: string }) {
   return (
-    <p className="m-0 flex gap-2 text-[12.5px] leading-[1.45] text-[#8E8E93]">
+    <p className="m-0 flex gap-2 px-1 text-[12.5px] leading-[1.45] text-[#AEAEB2]">
       <Info className="mt-px size-[15px] shrink-0" aria-hidden="true" />
       <span>{children}</span>
     </p>
   );
 }
 
-/** Hoja "Entradas": lotes de la ticketera oficial y RRPP que venden con su link. */
+/**
+ * Hoja "Entradas": lotes de la ticketera oficial y RRPP que venden con su link. Mismo vidrio que el pase de La fiesta
+ * (Emil, 22/12): flota separada de los bordes como las hojas de iOS 26 y toma el color del flyer.
+ */
 export function EventTicketsSheet(props: EventTicketsSheetProps) {
   const { open, onClose, title, subtitle, flyer, rrpps, onGoToTicketera } = props;
   const [selected, setSelected] = useState<Tab>("ticketera");
@@ -59,7 +64,37 @@ export function EventTicketsSheet(props: EventTicketsSheetProps) {
       open={open}
       onClose={onClose}
       title="Entradas"
-      closeLabel="Cerrar"
+      className="tickets-sheet"
+      backdrop={
+        <div aria-hidden="true" className="tickets-sheet__light">
+          {flyer && (
+            <div className="tickets-sheet__flyer">
+              <FlyerColor src={flyer} />
+            </div>
+          )}
+        </div>
+      }
+      header={
+        <div className="flex items-center gap-3 pb-2 pl-1 pt-3.5">
+          <span className="relative size-12 shrink-0 overflow-hidden rounded-[12px] bg-[#16161A] shadow-[0_0_0_0.5px_rgba(255,255,255,0.2)]">
+            {flyer && <Image src={flyer} alt="" fill sizes="48px" className="object-cover" />}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
+            <span className="font-display truncate text-[14px] leading-tight text-[#F5F5F7]">{title}</span>
+            <span className="truncate text-[13px] leading-tight text-[#AEAEB2]">{subtitle}</span>
+          </span>
+          <div className="glass size-10 shrink-0 rounded-full">
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar"
+              className="relative flex size-full items-center justify-center rounded-full text-[#F5F5F7] before:absolute before:-inset-1 before:content-[''] focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <X className="size-[18px]" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      }
       // Fijo abajo: con muchos lotes el botón quedaba fuera de la vista.
       footer={
         tab === "ticketera" && (
@@ -74,19 +109,11 @@ export function EventTicketsSheet(props: EventTicketsSheetProps) {
         )
       }
     >
-      <div className="flex flex-col px-3 pb-3">
-        <div className="flex items-center gap-3">
-          <span className="relative size-11 shrink-0 overflow-hidden rounded-[10px] bg-[#16161A]">
-            {flyer && <Image src={flyer} alt="" fill sizes="44px" className="object-cover" />}
-          </span>
-          <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="font-display truncate text-[14px] leading-tight text-[#F5F5F7]">{title}</span>
-            <span className="truncate text-[13px] text-[#8E8E93]">{subtitle}</span>
-          </span>
-        </div>
+      <div className="flex flex-col px-2 pb-2">
+        <SectionLabel className="px-1">Entradas</SectionLabel>
 
         {hasRrpps && (
-          <div role="tablist" aria-label="Dónde comprar" className="view-switch mt-3.5 flex !h-[34px] !rounded-[10px]">
+          <div role="tablist" aria-label="Dónde comprar" className="view-switch tickets-switch mt-3 flex">
             {tabs.map(({ id, label }) => (
               <button
                 key={id}
@@ -111,7 +138,7 @@ export function EventTicketsSheet(props: EventTicketsSheetProps) {
           id={panelId}
           role={hasRrpps ? "tabpanel" : undefined}
           aria-labelledby={hasRrpps ? tabId(tab) : undefined}
-          className={cn("mt-2.5 flex flex-col", hasRrpps && (tab === "ticketera" ? "min-h-[270px]" : "min-h-[340px]"))}
+          className={cn("mt-3 flex flex-col", hasRrpps && (tab === "ticketera" ? "min-h-[270px]" : "min-h-[340px]"))}
         >
           {tab === "ticketera" ? <TicketeraPanel {...props} /> : <RrppPanel {...props} />}
         </div>
@@ -131,22 +158,30 @@ function TicketeraPanel({ tiers }: EventTicketsSheetProps) {
         </p>
       ) : (
         // Solo informativo: la compra se hace en la ticketera, así que los lotes no se eligen.
-        <ul aria-label="Lotes de entradas" className="m-0 list-none p-0">
+        <ul aria-label="Lotes de entradas" className="tier-strip">
           {tiers.map((tier) => {
             const soldOut = tier.status === "sold_out";
+            // "A la venta" va solo donde no hay precio: repetido en cada fila no decía nada.
+            const note = soldOut || tier.status === "limited" ? tier.statusLabel : null;
             return (
-              <li key={tier.id} className={cn("event-row flex min-h-[58px] items-center gap-3 px-0.5 py-2", soldOut && "opacity-45")}>
-                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <span className="text-[15px] font-semibold leading-tight text-[#F5F5F7]">{tier.name}</span>
-                  <span className={cn("font-display text-[9px] tracking-[0.04em]", soldOut ? "text-[#8E8E93]" : "text-accent")}>
-                    {tier.statusLabel}
+              <li key={tier.id} className="tier-strip__piece">
+                <div className={cn("relative flex min-h-[62px] items-center gap-4 px-5 py-3", soldOut && "opacity-55")}>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-[15px] font-semibold leading-tight text-[#F5F5F7]">{tier.name}</span>
+                    {note && (
+                      <span className={cn("font-display text-[10px] leading-tight tracking-[0.04em]", soldOut ? "text-[#AEAEB2]" : "text-accent")}>
+                        {note}
+                      </span>
+                    )}
                   </span>
-                </span>
-                {tier.priceLabel && (
-                  <span className={cn("shrink-0 text-[16px] font-bold tabular-nums", soldOut ? "text-[#F5F5F7] line-through" : "text-accent")}>
-                    {tier.priceLabel}
-                  </span>
-                )}
+                  {tier.priceLabel ? (
+                    <span className={cn("shrink-0 font-display text-[17px] tabular-nums text-[#F5F5F7]", soldOut && "line-through")}>
+                      {tier.priceLabel}
+                    </span>
+                  ) : (
+                    !note && <span className="shrink-0 text-[13px] text-[#AEAEB2]">{tier.statusLabel}</span>
+                  )}
+                </div>
               </li>
             );
           })}
@@ -162,7 +197,9 @@ function TicketeraPanel({ tiers }: EventTicketsSheetProps) {
 function RrppPanel({ rrpps, ticketUrl, eventId, signupHref, onOpenRrpp }: EventTicketsSheetProps) {
   return (
     <>
-      <RrppList rrpps={rrpps} ticketUrl={ticketUrl} eventId={eventId} variant="solid" onOpen={onOpenRrpp} />
+      <div className="tickets-panel">
+        <RrppList rrpps={rrpps} ticketUrl={ticketUrl} eventId={eventId} variant="solid" onOpen={onOpenRrpp} />
+      </div>
       <div className="pt-3.5">
         <Note>Cada RRPP tiene su propio link de venta. Si tenés dudas con entradas o listas, escribile antes de comprar.</Note>
       </div>
