@@ -49,7 +49,7 @@ export interface TierRow {
 const CURRENCY_SYMBOL: Record<string, string> = { USD: "US$", UYU: "$", ARS: "AR$" };
 const STATUS_LABEL: Record<TierStatus, string> = {
   sold_out: "Agotado",
-  limited: "A la venta · quedan pocas",
+  limited: "Quedan pocas",
   available: "A la venta",
 };
 
