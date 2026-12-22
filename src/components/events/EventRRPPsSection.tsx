@@ -73,8 +73,8 @@ export function RrppList({ eventId, rrpps, ticketUrl, variant, onOpen }: RrppLis
             aria-label={`Comprar con ${displayName}`}
             onClick={() => openTicketera({ url: ticket.url, eventId, origin: `rrpp:${rrpp.userId}` })}
             className={cn(
-              "relative flex h-[34px] items-center gap-1 rounded-full px-[13px] text-[13px] font-bold before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-              variant === "solid" ? "shrink-0 bg-accent text-[#0A0A0D] transition-transform active:scale-[0.97] motion-reduce:transition-none" : "text-accent",
+              "relative flex h-[34px] items-center gap-1 rounded-full px-[13px] text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+              variant === "solid" ? "liquid liquid--accent shrink-0 text-[#0A0A0D] after:absolute after:inset-x-0 after:-inset-y-[5px] after:content-[''] transition-transform active:scale-[0.97] motion-reduce:transition-none" : "text-accent before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-['']",
             )}
           >
             Comprar

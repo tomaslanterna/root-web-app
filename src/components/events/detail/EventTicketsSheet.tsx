@@ -38,7 +38,7 @@ const panelId = "event-tickets-panel";
 
 function Note({ children }: { children: string }) {
   return (
-    <p className="m-0 flex gap-2 px-1 text-[12.5px] leading-[1.45] text-[#AEAEB2]">
+    <p className="liquid m-0 flex gap-2.5 rounded-[18px] px-4 py-3 text-[12.5px] leading-[1.45] text-[#D1D1D6]">
       <Info className="mt-px size-[15px] shrink-0" aria-hidden="true" />
       <span>{children}</span>
     </p>
@@ -101,7 +101,7 @@ export function EventTicketsSheet(props: EventTicketsSheetProps) {
           <button
             type="button"
             onClick={onGoToTicketera}
-            className="flex h-[54px] w-full items-center justify-center gap-2 rounded-full bg-accent text-[16px] font-bold text-[#0A0A0D] transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="flex h-[54px] w-full items-center justify-center gap-2 rounded-full liquid liquid--accent text-[16px] font-bold text-[#0A0A0D] transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             Ir a la ticketera
             <ArrowUpRight className="size-[15px]" strokeWidth={2.4} aria-hidden="true" />
@@ -113,7 +113,7 @@ export function EventTicketsSheet(props: EventTicketsSheetProps) {
         <SectionLabel className="px-1">Entradas</SectionLabel>
 
         {hasRrpps && (
-          <div role="tablist" aria-label="Dónde comprar" className="view-switch tickets-switch mt-3 flex">
+          <div role="tablist" aria-label="Dónde comprar" className="view-switch tickets-switch liquid mt-3 flex">
             {tabs.map(({ id, label }) => (
               <button
                 key={id}
@@ -125,7 +125,7 @@ export function EventTicketsSheet(props: EventTicketsSheetProps) {
                 onClick={() => setSelected(id)}
                 className={cn(
                   "view-switch__option relative flex-1 text-[13px] font-semibold tabular-nums before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-[''] focus-visible:outline-2 focus-visible:outline-accent",
-                  tab !== id && "text-[#8E8E93]",
+                  tab !== id && "text-[#C7C7CC]",
                 )}
               >
                 {label}
@@ -151,37 +151,38 @@ function TicketeraPanel({ tiers }: EventTicketsSheetProps) {
   return (
     <>
       {tiers == null || tiers.length === 0 ? (
-        <p className="m-0 py-5 text-[15px] leading-snug text-[#8E8E93]">
+        <p className="m-0 py-5 text-[15px] leading-snug text-[#C7C7CC]">
           {tiers == null
             ? "Todavía no hay información de entradas oficiales para este evento."
             : "Estamos buscando las entradas oficiales de este evento."}
         </p>
       ) : (
         // Solo informativo: la compra se hace en la ticketera, así que los lotes no se eligen.
-        <ul aria-label="Lotes de entradas" className="tier-strip">
+        <ul aria-label="Lotes de entradas" className="m-0 flex list-none flex-col gap-2 p-0">
           {tiers.map((tier) => {
             const soldOut = tier.status === "sold_out";
             // "A la venta" va solo donde no hay precio: repetido en cada fila no decía nada.
             const note = soldOut || tier.status === "limited" ? tier.statusLabel : null;
             return (
-              <li key={tier.id} className="tier-strip__piece">
-                <div className={cn("relative flex min-h-[62px] items-center gap-4 px-5 py-3", soldOut && "opacity-55")}>
-                  <span className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="text-[15px] font-semibold leading-tight text-[#F5F5F7]">{tier.name}</span>
-                    {note && (
-                      <span className={cn("font-display text-[10px] leading-tight tracking-[0.04em]", soldOut ? "text-[#AEAEB2]" : "text-accent")}>
-                        {note}
-                      </span>
-                    )}
-                  </span>
+              <li key={tier.id} className={cn("tier-ticket", soldOut && "opacity-55")}>
+                <div aria-hidden="true" className="tier-ticket__glass liquid" />
+                <span className="relative flex min-w-0 flex-col gap-1 py-3 pl-[18px] pr-3">
+                  <span className="text-[15px] font-semibold leading-tight text-[#F5F5F7]">{tier.name}</span>
+                  {note && (
+                    <span className={cn("font-display text-[10px] leading-tight tracking-[0.04em]", soldOut ? "text-[#D1D1D6]" : "text-accent")}>
+                      {note}
+                    </span>
+                  )}
+                </span>
+                <span className="relative px-2 text-center">
                   {tier.priceLabel ? (
-                    <span className={cn("shrink-0 font-display text-[17px] tabular-nums text-[#F5F5F7]", soldOut && "line-through")}>
+                    <span className={cn("whitespace-nowrap font-display text-[16px] tabular-nums text-[#F5F5F7]", soldOut && "line-through")}>
                       {tier.priceLabel}
                     </span>
                   ) : (
-                    !note && <span className="shrink-0 text-[13px] text-[#AEAEB2]">{tier.statusLabel}</span>
+                    !note && <span className="text-[13px] font-medium text-[#D1D1D6]">{tier.statusLabel}</span>
                   )}
-                </div>
+                </span>
               </li>
             );
           })}
@@ -197,7 +198,7 @@ function TicketeraPanel({ tiers }: EventTicketsSheetProps) {
 function RrppPanel({ rrpps, ticketUrl, eventId, signupHref, onOpenRrpp }: EventTicketsSheetProps) {
   return (
     <>
-      <div className="tickets-panel">
+      <div className="liquid rounded-[22px] px-3.5 py-0.5">
         <RrppList rrpps={rrpps} ticketUrl={ticketUrl} eventId={eventId} variant="solid" onOpen={onOpenRrpp} />
       </div>
       <div className="pt-3.5">
@@ -206,14 +207,14 @@ function RrppPanel({ rrpps, ticketUrl, eventId, signupHref, onOpenRrpp }: EventT
       <div className="mt-auto pt-5">
         <Link
           href={signupHref}
-          className="flex h-14 items-center gap-2.5 rounded-[18px] bg-accent/[0.06] px-4 shadow-[inset_0_0_0_0.5px_rgba(212,255,0,0.35)] transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent"
+          className="flex h-14 items-center liquid gap-2.5 rounded-[18px] px-4 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-[14px] font-semibold text-[#F5F5F7]">¿Sos RRPP de esta fiesta?</span>
-            <span className="truncate text-[12.5px] text-[#8E8E93]">Sumá tu link de venta</span>
+            <span className="truncate text-[12.5px] text-[#C7C7CC]">Sumá tu link de venta</span>
           </span>
           <span className="text-[14px] font-semibold text-accent">Sumarme</span>
-          <ChevronRight className="size-3.5 shrink-0 text-[#8E8E93]" aria-hidden="true" />
+          <ChevronRight className="size-3.5 shrink-0 text-[#C7C7CC]" aria-hidden="true" />
         </Link>
       </div>
     </>
