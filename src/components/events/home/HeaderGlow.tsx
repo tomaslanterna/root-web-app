@@ -18,7 +18,7 @@ interface GlowLayer {
  * los filtros. Se pone una vez detrás de la página y otra dentro de cada bloque opaco. Un bloque que no está pegado arriba
  * pone en su estilo `--glow-top` = lo que está corrido (en negativo), para que las partes coincidan. Decorativo; en escritorio no va (ahí está la barra de arriba).
  *
- * Cuando cambia el primer destacado ("No me interesa"), el afiche nuevo entra con un fundido encima del anterior cuando
+ * Cuando cambia el primer destacado, el afiche nuevo entra con un fundido encima del anterior cuando
  * terminó de cargar, y recién ahí se saca el viejo: el color del fondo cambia sin pasar por negro.
  */
 export function HeaderGlow({ src, className }: { src: string | null; className?: string }) {

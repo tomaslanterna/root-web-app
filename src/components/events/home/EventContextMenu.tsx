@@ -4,7 +4,7 @@ import "./home.css";
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, EyeOff, Loader2, Plus, Share, Users } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Loader2, Plus, Share, Users } from "lucide-react";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
 import { useGoWithCrew } from "@/hooks/useGoWithCrew";
 import { eventPath } from "@/lib/eventPath";
@@ -27,12 +27,11 @@ interface EventContextMenuProps {
   isLoggedIn: boolean;
   onClose: () => void;
   setGoing: (event: Event, going: boolean) => Promise<boolean>;
-  onHide: (event: Event) => void;
 }
 
 /**
  * Menú de mantener apretado un evento, estilo iOS: el fondo se desenfoca, la tarjeta queda adelante en vidrio y arriba
- * (o abajo, si no entra) el menú de vidrio líquido con Voy con mi crew, Voy, Compartir y No me interesa.
+ * (o abajo, si no entra) el menú de vidrio líquido con Voy con mi crew, Voy y Compartir.
  */
 export function EventContextMenu(props: EventContextMenuProps) {
   const [shown, setShown] = React.useState<{ event: Event; anchor: DOMRect } | null>(null);
@@ -67,7 +66,6 @@ function MenuLayer({
   isLoggedIn,
   onClose,
   setGoing,
-  onHide,
 }: Omit<EventContextMenuProps, "event" | "anchor"> & { event: Event; anchor: DOMRect; open: boolean }) {
   const router = useRouter();
   const crewsState = useGoWithCrew();
@@ -220,18 +218,6 @@ function MenuLayer({
             <button type="button" role="menuitem" onClick={share} className={cn(itemClass, "min-h-[46px]")}>
               Compartir
               <Share className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                close();
-                onHide(event);
-              }}
-              className={cn(itemClass, "min-h-[46px]")}
-            >
-              No me interesa
-              <EyeOff className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
             </button>
           </>
         ) : (
