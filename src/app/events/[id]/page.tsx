@@ -367,6 +367,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
             place={place}
             mapsUrl={googleMapsUrl}
             tickets={tickets}
+            flyer={flyerFailed ? null : banner}
             className={section}
           />
 

@@ -3,6 +3,7 @@
 import "./event-detail.css";
 import { useState } from "react";
 import { GlassSheet } from "@/components/ui/GlassSheet";
+import { FlyerColor } from "@/components/events/EventFlyer";
 import { cn } from "@/lib/utils";
 import { SectionLabel } from "./DetailBits";
 
@@ -23,10 +24,12 @@ interface PartyTicketProps {
   mapsUrl: string;
   /** Cómo se consiguen las entradas; null si el organizador no cargó nada (la columna no sale). */
   tickets: string | null;
+  /** Da el color que se ve a través del vidrio. null si no cargó. */
+  flyer: string | null;
   className?: string;
 }
 
-const caption = "block font-display text-[10px] leading-[1.2] tracking-[0.04em] text-[#8E8E93]";
+const caption = "block font-display text-[10px] leading-[1.2] tracking-[0.04em] text-[#AEAEB2]";
 const value = "mt-0.5 block truncate text-[15px] font-semibold leading-[1.3] text-[#F5F5F7]";
 const topCaption = "font-display text-[11px] leading-[1.2] tracking-[0.04em] text-accent";
 /** El toque llega a 44px sin agrandar lo que se ve. */
@@ -36,12 +39,19 @@ const touch = "relative before:absolute before:inset-x-0 before:top-1/2 before:h
  * LA FIESTA: los datos para ir, en un pase de vidrio estilo Apple Wallet (Emil, 22/12, `PROMPT-la-fiesta.md`). root no
  * vende entradas: sin QR, sin código de barras y sin "admite 1", para que nadie lo tome por una.
  */
-export function PartyTicket({ day, rawDate, start, place, mapsUrl, tickets, className }: PartyTicketProps) {
+export function PartyTicket({ day, rawDate, start, place, mapsUrl, tickets, flyer, className }: PartyTicketProps) {
   const [rulesOpen, setRulesOpen] = useState(false);
   return (
     <section aria-labelledby="event-party" className={className}>
       <SectionLabel id="event-party">La fiesta</SectionLabel>
       <div className="party-ticket mt-3">
+        <div aria-hidden="true" className="party-ticket__light">
+          {flyer && (
+            <div className="party-ticket__flyer">
+              <FlyerColor src={flyer} />
+            </div>
+          )}
+        </div>
         <div aria-hidden="true" className="party-ticket__glass" />
         <div className="relative flex h-[132px] justify-between gap-3 px-[22px] pt-[22px]">
           {day ? (
@@ -49,7 +59,7 @@ export function PartyTicket({ day, rawDate, start, place, mapsUrl, tickets, clas
               <div className={topCaption}>{day.weekday}</div>
               <div className="mt-1.5 flex items-baseline gap-2">
                 <span className="party-ticket__big font-display">{day.day}</span>
-                <span className="text-[18px] text-[#8E8E93]">{day.month}</span>
+                <span className="text-[18px] text-[#AEAEB2]">{day.month}</span>
               </div>
             </div>
           ) : (
@@ -62,7 +72,7 @@ export function PartyTicket({ day, rawDate, start, place, mapsUrl, tickets, clas
             <div className="shrink-0 text-right">
               <div className={topCaption}>Puertas</div>
               <div className="party-ticket__big mt-1.5 font-display tabular-nums">{start}</div>
-              <div className="mt-1.5 text-[12px] leading-[1.3] text-[#8E8E93]">Puede cambiar</div>
+              <div className="mt-1.5 text-[12px] leading-[1.3] text-[#AEAEB2]">Puede cambiar</div>
             </div>
           )}
         </div>

@@ -84,32 +84,95 @@
   min-height: 252px;
 }
 
-/* Resplandor lima detrás del pase. */
-.party-ticket::before {
+/* Lo que se ve a través del vidrio: el color del flyer y un resplandor lima. Un vidrio sobre negro liso es una tarjeta gris;
+   el material de iOS toma el color de lo que tiene atrás. */
+.party-ticket__light {
+  position: absolute;
+  inset: -24px -20px;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 44px calc(100% - 44px), transparent) intersect, linear-gradient(transparent, #000 52px calc(100% - 52px), transparent);
+  mask: linear-gradient(90deg, transparent, #000 44px calc(100% - 44px), transparent) intersect, linear-gradient(transparent, #000 52px calc(100% - 52px), transparent);
+}
+.party-ticket__light::after {
   content: "";
   position: absolute;
-  inset: -18px;
-  background: radial-gradient(60% 50% at 50% 40%, rgba(212, 255, 0, 0.1), rgba(212, 255, 0, 0) 70%);
-  pointer-events: none;
+  inset: 0;
+  background: radial-gradient(60% 50% at 50% 40%, rgba(212, 255, 0, 0.05), rgba(212, 255, 0, 0) 70%);
+}
+.party-ticket__flyer {
+  position: absolute;
+  inset: -40px;
+  filter: blur(34px) saturate(1.15) brightness(0.34);
+  opacity: 0.6;
 }
 
-/* La máscara va en la misma capa que el blur: en un contenedor aparte, el blur no vería el fondo de la página. */
+/* Mismo material que `.glass` (globals.css), en grande y con muescas. La máscara va en la misma capa que el blur: en un
+   contenedor aparte, el blur no vería el fondo de la página. */
 .party-ticket__glass {
   position: absolute;
   inset: 0;
   border-radius: 24px;
   background:
-    radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 55%) top / 100% var(--cut) no-repeat,
-    linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.07));
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+    radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0) 55%) top / 100% var(--cut) no-repeat,
+    linear-gradient(160deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.03) 45%, rgba(255, 255, 255, 0.06));
+  -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.15);
+  backdrop-filter: blur(14px) saturate(170%) brightness(1.15);
+  box-shadow:
+    inset 0 2px 5px -1px rgba(255, 255, 255, 0.3),
+    inset 0 -2px 5px -1px rgba(255, 255, 255, 0.16),
+    inset 0 0 16px rgba(255, 255, 255, 0.07),
+    inset 0 -14px 20px -16px rgba(0, 0, 0, 0.5);
   -webkit-mask:
     radial-gradient(circle 13px at 0 var(--cut), transparent 12.5px, #000 13px) left / 51% 100% no-repeat,
     radial-gradient(circle 13px at 100% var(--cut), transparent 12.5px, #000 13px) right / 51% 100% no-repeat;
   mask:
     radial-gradient(circle 13px at 0 var(--cut), transparent 12.5px, #000 13px) left / 51% 100% no-repeat,
     radial-gradient(circle 13px at 100% var(--cut), transparent 12.5px, #000 13px) right / 51% 100% no-repeat;
+}
+
+/* Filo fino que brilla según el ángulo de la luz (arriba a la izquierda y abajo a la derecha), como el de `.glass`. */
+.party-ticket__glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.4),
+    rgba(255, 255, 255, 0.1) 18%,
+    rgba(255, 255, 255, 0.16) 28%,
+    rgba(255, 255, 255, 0.5) 36%,
+    rgba(255, 255, 255, 0.24) 48%,
+    rgba(255, 255, 255, 0.08) 64%,
+    rgba(255, 255, 255, 0.3) 78%,
+    rgba(255, 255, 255, 0.8) 86%,
+    rgba(255, 255, 255, 0.4)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* El filo sigue por las muescas: sin él parecen dos mordidas en vez de un corte en el vidrio. */
+.party-ticket__glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 0 var(--cut), transparent 12.6px, rgba(255, 255, 255, 0.38) 13.2px, rgba(255, 255, 255, 0.38) 13.8px, rgba(255, 255, 255, 0.06) 14.6px, transparent 19px),
+    radial-gradient(circle at 100% var(--cut), transparent 12.6px, rgba(255, 255, 255, 0.24) 13.2px, rgba(255, 255, 255, 0.24) 13.8px, rgba(255, 255, 255, 0.05) 14.6px, transparent 19px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .party-ticket__light {
+    display: none;
+  }
+  .party-ticket__glass {
+    background: #1e1e22;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 .party-ticket__perforation {
