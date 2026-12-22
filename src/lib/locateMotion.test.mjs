@@ -90,8 +90,9 @@ test("abierta gira más lento que concentrada", () => {
   const slowDone = (rot.slow - 0) / target;
   assert.ok(fastDone > 0.55, `concentrada: ${fastDone}`);
   assert.ok(slowDone < 0.25, `abierta: ${slowDone}`);
-  // Concentrada, todos los puntos con la O; abierta, cada uno se queda atrás según su `lag`.
-  close(m.particleRotation(rot, 0, 1), rot.fast);
+  // Abierta, cada uno se queda atrás según su `lag`.
+  // Concentrada, casi con la O, con un poco de arrastre para que se note que gira.
+  close(m.particleRotation(rot, 0, 1), rot.fast + (rot.slow - rot.fast) * m.TIGHT_DRAG, 1e-9);
   close(m.particleRotation(rot, 1, 1), rot.slow);
   const half = m.particleRotation(rot, 1, 0.6);
   assert.ok(half > Math.min(rot.fast, rot.slow) && half < Math.max(rot.fast, rot.slow));
@@ -108,4 +109,16 @@ test("con reducir movimiento el giro sigue al teléfono sin demora y sin girar s
   close(rot.slow, rot.target);
   const still = m.stepRotation(m.initialRotation(null), null, 1000, true);
   assert.equal(still.target, 0);
+});
+
+test("blendLook: la O sostenida se abre de a poco hacia recuperando la señal", () => {
+  const from = m.moodLook("ranging");
+  const to = m.moodLook("reconnecting");
+  assert.deepEqual(m.blendLook(from, to, 0), from);
+  assert.deepEqual(m.blendLook(from, to, 1), to);
+  close(m.blendLook(from, to, 0.5).scatter, (from.scatter + to.scatter) / 2);
+  assert.deepEqual(m.blendLook(from, to, 2), to);
+  // Se abre: más que concentrada, sin llegar al desorden de la señal débil.
+  const half = m.looseness(m.blendLook(from, to, 0.5).scatter);
+  assert.ok(half > 0 && half < 1, `${half}`);
 });

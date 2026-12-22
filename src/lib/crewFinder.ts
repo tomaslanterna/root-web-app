@@ -382,6 +382,10 @@ export interface UwbDiagnostics {
   connection?: string | null;
   /** La sesión está armada por la conexión anticipada (cerca y con root abierto), sin haber abierto Localizar. */
   prewarmed?: boolean;
+  /** Los últimos cortes de la señal con esta persona, el más nuevo primero (`formatUwbCut`). */
+  cuts?: string[];
+  /** La brújula: rumbo, cuánto hace que llegó y de dónde (`formatCompass`). */
+  compass?: string;
 }
 
 /** Un token que llegó por Bluetooth vale esto sin renovarse (el nativo lo reenvía cada 15 s mientras están cerca). */
@@ -504,18 +508,34 @@ export interface UwbPeerCandidate {
   searchingYou?: boolean;
   /** Distancia por GPS menos su error (m); null si alguno de los dos no tiene ubicación. */
   gpsMinDistance: number | null;
+  /**
+   * UWB ya midió con esta persona en esta visita: no se suelta por el ruido del GPS ni porque el backend tarde en
+   * decir que tiene root abierto (ver `pickUwbPeers`). Lo decide el hook: se despega al salir de la pantalla, si iOS
+   * invalida la sesión o si el otro la cerró y sigue sin root abierto un rato.
+   */
+  pinned?: boolean;
+  /** Última distancia UWB (m) y hace cuánto llegó (ms), si midió alguna vez en esta visita. */
+  uwbDistance?: number | null;
+  uwbAgeMs?: number | null;
 }
+
+/** Una lectura UWB así de reciente prueba que tiene root abierto, aunque el backend todavía no lo diga. */
+export const UWB_LIVE_MS = 60_000;
 
 /**
  * Con quién arma sesiones UWB este teléfono, en orden y con tope (`UWB_MAX_SESSIONS`):
  * 1. A quien buscás (Localizar abierto).
  * 2. Quien te está buscando.
- * 3. Quien te mandó su token sin que el backend diga si te busca (backend viejo): puede que sí.
- * 4. Conexión anticipada: quien tiene root abierto y está cerca por GPS (o no se sabe): primero las que ya están
+ * 3. Con quien UWB ya midió en esta visita (`pinned`): una vez conectado no se suelta (Mathi, 18/12: "Apple nunca se
+ *    desconecta"). Antes se soltaba si el backend tardaba en decir que tenía root abierto o si el GPS lo ponía a más
+ *    de 90 m, y al volver había que repetir todo el intercambio de tokens.
+ * 4. Quien te mandó su token sin que el backend diga si te busca (backend viejo): puede que sí.
+ * 5. Conexión anticipada: quien tiene root abierto y está cerca por GPS (o no se sabe): primero las que ya están
  *    armadas, después del más cerca al más lejos.
  *    Así, al abrir Localizar, UWB ya está midiendo y no hay que esperar el intercambio de tokens (Mathi, 18/12: "le
  *    cuesta tanto agarrar señal" en una casa, sin paredes). Nunca hacia un teléfono bloqueado (su batería).
- * Dentro de 2, 3 y 4, el más cercano antes; sin GPS, al final.
+ * Dentro de cada grupo, el más cercano antes; sin GPS, al final. Una lectura UWB de menos de `UWB_LIVE_MS` cuenta
+ * como root abierto y su distancia manda sobre la del GPS (que bajo techo puede decir 80 m estando a 3).
  */
 export function pickUwbPeers(input: {
   members: UwbPeerCandidate[];
@@ -525,15 +545,21 @@ export function pickUwbPeers(input: {
   max?: number;
 }): string[] {
   const { members, targetId, current, max = UWB_MAX_SESSIONS } = input;
+  const recentUwb = (m: UwbPeerCandidate) =>
+    typeof m.uwbAgeMs === "number" && m.uwbAgeMs <= UWB_LIVE_MS && typeof m.uwbDistance === "number" && Number.isFinite(m.uwbDistance);
+  const nearness = (m: UwbPeerCandidate): number | null => (recentUwb(m) ? (m.uwbDistance as number) : m.gpsMinDistance);
   const byDistance = (a: UwbPeerCandidate, b: UwbPeerCandidate) =>
-    (a.gpsMinDistance ?? Number.POSITIVE_INFINITY) - (b.gpsMinDistance ?? Number.POSITIVE_INFINITY);
+    (nearness(a) ?? Number.POSITIVE_INFINITY) - (nearness(b) ?? Number.POSITIVE_INFINITY);
+  const armedFirst = (a: UwbPeerCandidate, b: UwbPeerCandidate) =>
+    Number(current.has(b.userId)) - Number(current.has(a.userId)) || byDistance(a, b);
   const picked: string[] = [];
   const add = (list: UwbPeerCandidate[]) => {
     for (const m of list) if (picked.length < max && !picked.includes(m.userId)) picked.push(m.userId);
   };
-  const live = members.filter((m) => m.live);
+  const live = members.filter((m) => m.live || recentUwb(m));
   add(live.filter((m) => m.userId === targetId));
   add(live.filter((m) => m.uwbToken && m.searchingYou === true).sort(byDistance));
+  add(live.filter((m) => m.pinned).sort(armedFirst));
   add(live.filter((m) => m.uwbToken && m.searchingYou === undefined).sort(byDistance));
   // Las que ya están armadas van primero: con tres o más cerca, el ruido del GPS cambiaría el orden en cada pedido y
   // se armarían y desarmarían sesiones (cada vez con tokens nuevos) sin parar.
@@ -541,12 +567,75 @@ export function pickUwbPeers(input: {
     live
       .filter((m) => !m.lockedOnly)
       .filter((m) => {
-        if (m.gpsMinDistance === null) return true;
-        return m.gpsMinDistance <= (current.has(m.userId) ? UWB_PREWARM_KEEP_M : UWB_PREWARM_NEAR_M);
+        const near = nearness(m);
+        if (near === null) return true;
+        return near <= (current.has(m.userId) ? UWB_PREWARM_KEEP_M : UWB_PREWARM_NEAR_M);
       })
-      .sort((a, b) => Number(current.has(b.userId)) - Number(current.has(a.userId)) || byDistance(a, b)),
+      .sort(armedFirst),
   );
   return picked;
+}
+
+/**
+ * Qué hacer con una sesión que iOS suspendió y no retomó sola (con la página visible y pasado `waitMs`): si ese par ya
+ * midió, los tokens andan y alcanza con volver a correr la misma sesión con el mismo token, como dice Apple ("rerun").
+ * Solo si nunca midió se rearma con sesión y tokens nuevos ("rearm"), que obliga al otro a repetir el intercambio.
+ * Antes se rearmaba siempre, y un corte de unos segundos terminaba en volver a conectar de cero.
+ */
+export function suspendedRecovery(input: {
+  suspendedForMs: number;
+  waitMs: number;
+  measured: boolean;
+  visible: boolean;
+  /** iOS la suspende apenas arranca (Bluetooth apagado y parecidos): se espera aparte (`waitingForIos`). */
+  systemPaused: boolean;
+}): "wait" | "rerun" | "rearm" {
+  if (!input.visible || input.systemPaused || input.suspendedForMs < input.waitMs) return "wait";
+  return input.measured ? "rerun" : "rearm";
+}
+
+/** Sin lecturas UWB durante esto, con un par que ya medía, cuenta como un corte (para el diagnóstico "Cortes"). */
+export const UWB_CUT_MS = 2500;
+/** Cuántos cortes se guardan por amigo. */
+export const UWB_CUTS_KEPT = 8;
+
+/** Un corte de la señal UWB con alguien con quien ya medía. */
+export interface UwbCut {
+  /** La última lectura antes del corte (epoch ms). */
+  at: number;
+  /** Cuánto duró (ms); null mientras sigue cortado. */
+  durationMs: number | null;
+  /** Lo que avisó iOS mientras tanto ("timeout", "suspended", "retomada por iOS"…). */
+  ios: string[];
+  /** Lo que hizo root con la sesión mientras tanto ("retomada", "rearmada", "sin cámara"…). */
+  root: string[];
+  /** La página estuvo oculta (app en segundo plano o pantalla bloqueada) en algún momento del corte. */
+  hidden: boolean;
+}
+
+/** "hace 42 s · 4,2 s · iOS: suspended · página oculta · volvió sola". */
+export function formatUwbCut(cut: UwbCut, nowMs: number): string {
+  const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1).replace(".", ",")} s`;
+  const ago = Math.max(0, Math.round((nowMs - cut.at) / 1000));
+  const parts = [ago < 120 ? `hace ${ago} s` : `hace ${Math.round(ago / 60)} min`];
+  parts.push(cut.durationMs === null ? `sigue cortado (${seconds(nowMs - cut.at)})` : seconds(cut.durationMs));
+  const unique = (list: string[]) => list.filter((v, i) => list.indexOf(v) === i);
+  parts.push(cut.ios.length ? `iOS: ${unique(cut.ios).join(", ")}` : "iOS no avisó");
+  if (cut.root.length) parts.push(`root: ${unique(cut.root).join(", ")}`);
+  if (cut.hidden) parts.push("página oculta");
+  if (cut.durationMs !== null && !cut.root.length) parts.push("volvió sola");
+  return parts.join(" · ");
+}
+
+/**
+ * La brújula, para el diagnóstico: "212° · hace 0 s · del teléfono". Si no llega o quedó vieja, la O y el radar no giran
+ * con el teléfono (Mathi, 22/12): así se ve si es eso.
+ */
+export function formatCompass(heading: number | null, ageMs: number | null, native: boolean): string {
+  const source = native ? "del teléfono" : "del navegador";
+  if (heading === null || ageMs === null) return `sin datos (${source})`;
+  const ago = Math.max(0, Math.round(ageMs / 1000));
+  return `${Math.round(heading) % 360}° · ${ago < 120 ? `hace ${ago} s` : `hace ${Math.round(ago / 60)} min`} · ${source}`;
 }
 
 /** Un paso de la conexión UWB con alguien, para el diagnóstico ("su token +3,8 s"). */
@@ -677,14 +766,35 @@ export function radarRadius(meters: number, R: number): number {
 }
 
 /**
- * Lugares fijos de pantalla (grados, 0 = arriba, sin girar con la brújula) para quien no tiene dirección: dentro del
- * error del GPS, o con distancia UWB sin dirección. Evitan el eje de abajo, donde van las etiquetas de los anillos.
+ * Lugares fijos de pantalla (grados, 0 = arriba, sin girar con la brújula) para quien no tiene ninguna dirección, ni
+ * siquiera aproximada (UWB sin dirección y sin su ubicación por GPS). Evitan el eje de abajo, donde van las etiquetas
+ * de los anillos. Antes también iba acá quien estaba dentro del error del GPS, y al girar el teléfono la persona
+ * quedaba quieta en la pantalla (Mathi, 22/12: "hace perder muchísima confianza").
  */
 export const RADAR_PARK_ANGLES = [90, 270, 35, 325, 145, 215];
 
 export function parkSlot(index: number): number {
   const n = RADAR_PARK_ANGLES.length;
   return RADAR_PARK_ANGLES[((index % n) + n) % n];
+}
+
+/** Cuánto se mueve el rumbo aproximado (dentro del error del GPS) hacia cada lectura nueva. */
+export const ROUGH_BEARING_GAIN = 0.35;
+
+/**
+ * Rumbo aproximado de alguien que está dentro del error del GPS: con cada lectura nueva se acerca de a poco (por el
+ * lado más corto) en vez de saltar, porque dentro del error cada lectura apunta para cualquier lado. Va por rumbo (gira
+ * con la brújula como el resto del mapa) y la pantalla marca el margen alrededor tuyo, para no parecer exacto.
+ */
+export function smoothBearing(
+  prev: { raw: number; shown: number } | undefined,
+  raw: number,
+  gain = ROUGH_BEARING_GAIN,
+): { raw: number; shown: number } {
+  if (!prev) return { raw, shown: raw };
+  if (prev.raw === raw) return prev;
+  const delta = angleDelta(prev.shown, raw);
+  return { raw, shown: (((prev.shown + delta * gain) % 360) + 360) % 360 };
 }
 
 /**

@@ -21,6 +21,7 @@ import { PersonSheet } from "@/components/match/finder/PersonSheet";
 import { useFinderPermissions, type FinderPermissionsView } from "@/hooks/useFinderPermissions";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { FINDER_POLL_MS, hasFinderConsent, useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
+import { useKeepScreenAwake } from "@/hooks/useKeepScreenAwake";
 import {
   STALE_LOCATION_MS,
   distanceText,
@@ -149,6 +150,9 @@ export default function CrewFinderPage() {
   const target = targetId ? members.find((m) => m.userId === targetId) ?? null : null;
   const uwbSupported = !!finder.capabilities?.supported;
   const { readingFor, now } = finder;
+  // Pantalla prendida mientras buscás a alguien o alguien te busca: si se apaga sola, iOS corta UWB.
+  const someoneSearchingYou = members.some((m) => isSearchingYou(m, uwbSupported));
+  useKeepScreenAwake(finder.active && (!!target || someoneSearchingYou));
 
   const entries = useMemo(() => {
     const list: FinderEntry[] = members.map((member) => {

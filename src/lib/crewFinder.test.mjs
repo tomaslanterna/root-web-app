@@ -639,6 +639,73 @@ test("UWB se arma primero con quien buscás, después con quien te busca y antes
   assert.equal(f.UWB_MAX_SESSIONS, 2);
 });
 
+test("con quien UWB ya midió no se suelta: va antes de la anticipada y su distancia manda sobre la del GPS", () => {
+  const m = (userId, extra = {}) => ({ userId, live: true, uwbToken: null, gpsMinDistance: 20, ...extra });
+  const pick = (input) => [...f.pickUwbPeers(input)];
+  const armed = new Set(["p"]);
+  // El backend todavía no dice que tiene root abierto, pero UWB midió hace 20 s: se mantiene.
+  assert.deepEqual(pick({ members: [m("p", { live: false, pinned: true, uwbDistance: 4, uwbAgeMs: 20_000 })], targetId: null, current: armed }), ["p"]);
+  // Sin root abierto y sin lecturas hace más de un minuto: se suelta.
+  assert.deepEqual(pick({ members: [m("p", { live: false, pinned: true, uwbDistance: 4, uwbAgeMs: 70_000 })], targetId: null, current: armed }), []);
+  // El GPS lo pone a 150 m: ya midió, así que sigue (antes se soltaba pasados los 90 m).
+  assert.deepEqual(pick({ members: [m("p", { gpsMinDistance: 150, pinned: true, uwbDistance: 6, uwbAgeMs: 120_000 })], targetId: null, current: armed }), ["p"]);
+  // Sin haber medido en esta visita, una lectura UWB reciente igual manda sobre el GPS para la anticipada.
+  assert.deepEqual(pick({ members: [m("q", { gpsMinDistance: 150, uwbDistance: 6, uwbAgeMs: 5_000 })], targetId: null, current: new Set() }), ["q"]);
+  // Va después de quien buscás y de quien te busca, y antes de la anticipada (con el tope de 2).
+  assert.deepEqual(
+    pick({ members: [m("near", { gpsMinDistance: 1 }), m("p", { pinned: true, gpsMinDistance: 40 }), m("t")], targetId: "t", current: new Set() }),
+    ["t", "p"],
+  );
+  assert.deepEqual(
+    pick({
+      members: [m("p", { pinned: true }), m("s", { uwbToken: "T", searchingYou: true }), m("t")],
+      targetId: "t",
+      current: new Set(),
+    }),
+    ["t", "s"],
+  );
+  assert.equal(f.UWB_LIVE_MS, 60_000);
+});
+
+test("una sesión suspendida que ya midió se vuelve a correr con el mismo token; una que nunca midió se rearma", () => {
+  const base = { suspendedForMs: 7_000, waitMs: 6_000, measured: true, visible: true, systemPaused: false };
+  assert.equal(f.suspendedRecovery(base), "rerun");
+  assert.equal(f.suspendedRecovery({ ...base, measured: false }), "rearm");
+  assert.equal(f.suspendedRecovery({ ...base, suspendedForMs: 2_000 }), "wait");
+  // En segundo plano iOS suspende todo: se espera a volver.
+  assert.equal(f.suspendedRecovery({ ...base, visible: false }), "wait");
+  // Pausada por el sistema (Bluetooth apagado): tiene su propia espera.
+  assert.equal(f.suspendedRecovery({ ...base, systemPaused: true }), "wait");
+});
+
+test("los cortes de la señal dicen cuánto duraron, qué avisó iOS y qué hizo root", () => {
+  const cut = { at: 10_000, durationMs: 4_200, ios: ["timeout", "timeout"], root: [], hidden: false };
+  assert.equal(f.formatUwbCut(cut, 52_000), "hace 42 s · 4,2 s · iOS: timeout · volvió sola");
+  assert.equal(
+    f.formatUwbCut({ ...cut, ios: ["suspended"], root: ["retomada (mismo token)"], hidden: true }, 52_000),
+    "hace 42 s · 4,2 s · iOS: suspended · root: retomada (mismo token) · página oculta",
+  );
+  assert.equal(f.formatUwbCut({ ...cut, durationMs: null, ios: [] }, 16_000), "hace 6 s · sigue cortado (6,0 s) · iOS no avisó");
+});
+
+test("la brújula en el diagnóstico dice el rumbo, cuánto hace y de dónde viene", () => {
+  assert.equal(f.formatCompass(211.6, 400, true), "212° · hace 0 s · del teléfono");
+  assert.equal(f.formatCompass(359.7, 45_000, false), "0° · hace 45 s · del navegador");
+  assert.equal(f.formatCompass(null, null, true), "sin datos (del teléfono)");
+  assert.equal(f.formatCompass(10, 300_000, true), "10° · hace 5 min · del teléfono");
+});
+
+test("dentro del error del GPS el rumbo se acerca de a poco a cada lectura, por el lado más corto", () => {
+  const first = f.smoothBearing(undefined, 90);
+  assert.deepEqual({ ...first }, { raw: 90, shown: 90 });
+  // La misma lectura no cambia nada (mismo objeto: el radar no vuelve a renderizar).
+  assert.equal(f.smoothBearing(first, 90), first);
+  // Una lectura para el otro lado mueve un 35 %.
+  assert.equal(Math.round(f.smoothBearing(first, 190).shown), 125);
+  // Cruzando el norte va por el lado corto (350° → 10°: pasa por 0, no por 180).
+  assert.equal(Math.round(f.smoothBearing({ raw: 350, shown: 350 }, 10).shown), 357);
+});
+
 test("el registro de la conexión da los tiempos desde el primer paso", () => {
   assert.equal(f.formatConnectionLog([]), null);
   assert.equal(

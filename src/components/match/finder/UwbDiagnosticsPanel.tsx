@@ -79,6 +79,9 @@ export function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: 
   // Dónde se va el tiempo al conectar: cada paso con los segundos desde que abriste Localizar.
   if (d.connection) rows.push(["Conexión", d.connection]);
   if (d.history?.length) rows.push(["Eventos", d.history.join(" → ")]);
+  // Cada vez que se cortó la señal con alguien con quien ya medía: cuánto duró, qué dijo iOS y qué hizo root.
+  if (d.cuts?.length) rows.push(["Cortes", d.cuts.join("\n")]);
+  if (d.compass) rows.push(["Brújula", d.compass]);
   if (d.waitingForIosMs !== undefined) {
     rows.push(["Esperando a iOS", `${Math.round(d.waitingForIosMs / 1000)} s de 120 (sin rearmarla, para ver si la retoma sola)`]);
   }
@@ -92,7 +95,7 @@ export function UwbDiagnosticsPanel({ diagnostics: d, blocker }: { diagnostics: 
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-ink-3">{label}</dt>
-            <dd className="m-0 num-mono">{value}</dd>
+            <dd className="m-0 whitespace-pre-line num-mono">{value}</dd>
           </div>
         ))}
       </dl>
@@ -217,7 +220,7 @@ function BackgroundRows() {
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-ink-3">{label}</dt>
-            <dd className="m-0 num-mono">{value}</dd>
+            <dd className="m-0 whitespace-pre-line num-mono">{value}</dd>
           </div>
         ))}
       </dl>

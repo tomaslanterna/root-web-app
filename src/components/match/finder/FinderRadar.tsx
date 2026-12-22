@@ -16,6 +16,7 @@ import {
   joinNames,
   parkSlot,
   radarRadius,
+  smoothBearing,
   type FinderDistanceText,
   type FinderFix,
   type FinderMemberKind,
@@ -62,11 +63,32 @@ const UPRIGHT: CSSProperties = { transform: "rotate(calc(var(--radar-rot, 0) * 1
 
 interface Placement {
   entry: FinderEntry;
-  /** "world": por rumbo (gira con la brújula). "screen": fijo en pantalla (UWB con dirección o sin dirección). */
+  /** "world": por rumbo (gira con la brújula). "screen": fijo en pantalla (UWB con dirección, o sin ninguna dirección). */
   layer: "world" | "screen";
   x: number;
   y: number;
   halo: number | null;
+  /**
+   * La dirección es solo aproximada: dónde puede estar, alrededor tuyo. "area": dentro del error del GPS (un círculo
+   * de ese radio). "ring": distancia UWB exacta sin dirección (en algún lado de ese anillo).
+   */
+  around?: { kind: "area" | "ring"; r: number };
+}
+
+/** Rumbo aproximado de cada persona sin dirección confiable (`smoothBearing`). */
+type RoughBearings = Record<string, { raw: number; shown: number }>;
+
+/** Las personas sin dirección confiable y su rumbo por GPS crudo (el que después se suaviza). */
+function roughBearingTargets(entries: FinderEntry[], me: FinderFix | null): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!me) return out;
+  for (const { reading, member, distance } of entries) {
+    const loc = member.location;
+    if (!loc || reading.distance === null) continue;
+    const rough = reading.mode === "uwb" ? reading.angle === null : reading.mode === "gps" && !!distance?.within;
+    if (rough) out[member.userId] = bearingDegrees(me, { lat: loc.lat, lng: loc.lng });
+  }
+  return out;
 }
 
 interface FinderRadarProps {
@@ -95,12 +117,22 @@ function ringShadow(entry: FinderEntry): string {
 }
 
 /**
- * Dónde va cada persona. Con GPS, por rumbo y a su distancia; dentro del error del GPS no se sabe hacia dónde, así que
- * se "estaciona" en el borde de la zona cerca, en un lugar fijo de pantalla. Con UWB, la distancia exacta: si hay
- * brújula y dirección UWB, en esa dirección (relativa al teléfono, que con brújula es arriba); si no, por el rumbo del
- * GPS solo cuando el GPS lo puede decir (la distancia es al menos el doble de su error), y si no, estacionada.
+ * Dónde va cada persona. Con GPS, por rumbo y a su distancia. Dentro del error del GPS el rumbo es solo aproximado: va
+ * igual por rumbo (suavizado, `smoothBearing`), así gira con el teléfono como el resto del mapa, y el margen se pinta
+ * alrededor tuyo. Antes quedaba "estacionada" en un lugar fijo de pantalla y al girar el teléfono no se movía (Mathi,
+ * 22/12: "hace perder muchísima confianza"). Con UWB, la distancia exacta: si hay brújula y dirección UWB, en esa
+ * dirección (relativa al teléfono, que con brújula es arriba); si no, por el rumbo del GPS, con un anillo punteado a esa
+ * distancia cuando el GPS no alcanza para la dirección. Solo sin ninguna ubicación por GPS queda estacionada.
  */
-function placeEntries(entries: FinderEntry[], me: FinderFix, heading: number | null, now: number, R: number, box: number): Placement[] {
+function placeEntries(
+  entries: FinderEntry[],
+  me: FinderFix,
+  heading: number | null,
+  now: number,
+  R: number,
+  box: number,
+  rough: RoughBearings,
+): Placement[] {
   const zone = R * RADAR_ZONE_FRACTION;
   const placements: Placement[] = [];
   let parked = 0;
@@ -121,6 +153,10 @@ function placeEntries(entries: FinderEntry[], me: FinderFix, heading: number | n
       } else if (friend && reading.distance >= gpsUncertainty(me, friend, now) * GPS_DIRECTION_FACTOR) {
         const b = (bearingDegrees(me, friend) * Math.PI) / 180;
         placements.push({ entry, layer: "world", x: r * Math.sin(b), y: -r * Math.cos(b), halo: null });
+      } else if (friend && rough[member.userId]) {
+        // Distancia exacta, dirección solo por GPS: gira con el teléfono y el anillo dice "a esta distancia, por acá".
+        const b = (rough[member.userId].shown * Math.PI) / 180;
+        placements.push({ entry, layer: "world", x: r * Math.sin(b), y: -r * Math.cos(b), halo: null, around: { kind: "ring", r } });
       } else {
         park(entry, r);
       }
@@ -128,7 +164,24 @@ function placeEntries(entries: FinderEntry[], me: FinderFix, heading: number | n
     }
     if (!friend || reading.mode !== "gps") continue;
     if (entry.distance?.within) {
-      park(entry, zone * 0.86);
+      // Dentro del error del GPS: va por el rumbo aproximado (gira con el teléfono como todo el mapa, antes quedaba
+      // quieta en un lugar fijo) y el margen se pinta alrededor tuyo, para que no parezca una dirección exacta.
+      const guess = rough[member.userId];
+      if (!guess) {
+        park(entry, zone * 0.86);
+        continue;
+      }
+      const d = distanceMeters(me, friend);
+      const r = Math.min(radarRadius(d, R), zone * 0.86);
+      const b = (guess.shown * Math.PI) / 180;
+      placements.push({
+        entry,
+        layer: "world",
+        x: r * Math.sin(b),
+        y: -r * Math.cos(b),
+        halo: null,
+        around: reading.uncertainty !== null ? { kind: "area", r: Math.min(R, radarRadius(reading.uncertainty, R)) } : undefined,
+      });
       continue;
     }
     const d = distanceMeters(me, friend);
@@ -183,10 +236,26 @@ export function FinderRadar({
   // cacheComponents: al irse de la pantalla, el grupo abierto vuelve a cerrarse.
   useLayoutEffect(() => () => setFan(null), []);
 
+  // Rumbo aproximado de quien no tiene dirección confiable: se suaviza con cada lectura nueva (patrón de React para
+  // ajustar estado al renderizar, sin efectos). Así gira con el teléfono sin saltar de un lado al otro con el ruido.
+  const [rough, setRough] = useState<RoughBearings>({});
+  const targets = crew ? roughBearingTargets(entries, me) : {};
+  let nextRough: RoughBearings | null = null;
+  for (const [id, raw] of Object.entries(targets)) {
+    const step = smoothBearing(rough[id], raw);
+    if (step !== rough[id]) nextRough = { ...(nextRough ?? rough), [id]: step };
+  }
+  if (nextRough) setRough(nextRough);
+  const bearings = nextRough ?? rough;
+
   const S2 = box / 2;
   const R = Math.max(0, S2 - EDGE_PX);
   const zone = R * RADAR_ZONE_FRACTION;
-  const placements = crew && me && box > 0 ? placeEntries(entries, me, heading, now, R, box) : [];
+  const placements = crew && me && box > 0 ? placeEntries(entries, me, heading, now, R, box, bearings) : [];
+  // Margen del GPS alrededor tuyo (el más grande de quienes están dentro del error) y los anillos de distancia UWB sin
+  // dirección: dicen que la dirección es aproximada.
+  const areaR = Math.max(0, ...placements.map((p) => (p.around?.kind === "area" ? p.around.r : 0)));
+  const ringRs = placements.flatMap((p) => (p.around?.kind === "ring" ? [p.around.r] : []));
   const world = placements.filter((p) => p.layer === "world");
   const screen = placements.filter((p) => p.layer === "screen");
   // Solo se agrupan los que van por rumbo: la distancia entre dos de ellos no cambia al girar.
@@ -371,6 +440,27 @@ export function FinderRadar({
             />
           );
         })}
+      {areaR > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute rounded-full motion-safe:transition-all motion-safe:duration-700"
+          style={{
+            left: S2 - areaR,
+            top: S2 - areaR,
+            width: 2 * areaR,
+            height: 2 * areaR,
+            background: "radial-gradient(circle, rgba(242,243,239,0.13) 0%, rgba(242,243,239,0.10) 72%, rgba(242,243,239,0) 100%)",
+          }}
+        />
+      )}
+      {ringRs.map((r, i) => (
+        <span
+          key={`ring-${i}`}
+          aria-hidden="true"
+          className="pointer-events-none absolute rounded-full border-[1.5px] border-dashed border-accent/45 motion-safe:transition-all motion-safe:duration-700"
+          style={{ left: S2 - r, top: S2 - r, width: 2 * r, height: 2 * r }}
+        />
+      ))}
       {/*
         Haz: hacia dónde mirás (con brújula el radar gira con el teléfono, así que siempre apunta arriba). Fijo y
         difuminado (Mathi, 18/12); sin brújula no se ve.
@@ -440,7 +530,7 @@ export function FinderRadar({
 export function radarLegend(entries: FinderEntry[], me: FinderFix | null): { halo: boolean; exact: boolean } {
   if (!me) return { halo: false, exact: false };
   return {
-    halo: entries.some((e) => e.reading.mode === "gps" && e.reading.distance !== null && !!e.member.location && !e.distance?.within),
+    halo: entries.some((e) => e.reading.mode === "gps" && e.reading.distance !== null && !!e.member.location),
     exact: entries.some((e) => e.reading.mode === "uwb" && e.reading.distance !== null),
   };
 }

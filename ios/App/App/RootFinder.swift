@@ -60,6 +60,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         CAPPluginMethod(name: "stopNearby", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getBackgroundDiagnostics", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "resetBackgroundDiagnostics", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setKeepAwake", returnType: CAPPluginReturnPromise),
     ]
 
     /// Con el teléfono bloqueado (`RootFinderBackground.swift`): el nativo avisa al backend y mantiene las sesiones.
@@ -99,8 +100,11 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
 
     private static let edmTrial: TimeInterval = 10
     private static let edmRetry: TimeInterval = 25
-    /// Cuánto sigue la flecha (girando con el giroscopio) sin una lectura de dirección nueva.
-    private static let bearingHold: TimeInterval = 3
+    /// Cuánto sigue la flecha (girando con el giroscopio) sin una lectura de dirección nueva. 8 s, igual que el sostén de
+    /// la página (`UWB_HOLD_MS`): un corte corto (alguien que pasa por el medio) no la hace desaparecer (22/12; antes 3 s).
+    private static let bearingHold: TimeInterval = 8
+    /// Hasta cuánto una lectura nueva se promedia con el rumbo anterior; más vieja, el rumbo arranca de la lectura nueva.
+    private static let bearingFilterWindow: TimeInterval = 3
     /// Cuánto pesa cada lectura nueva en el rumbo filtrado (las lecturas UWB tiemblan 10–20°).
     private static let bearingGain = 0.35
     private static let outlierRad = 70 * Double.pi / 180
@@ -432,8 +436,19 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
         }
     }
 
+    /// Que la pantalla no se apague sola mientras se busca a la crew (Localizar abierto o alguien te busca): apagada, iOS
+    /// suspende UWB y se corta la señal. La página lo prende y lo apaga; `stopAll` también lo apaga.
+    @objc func setKeepAwake(_ call: CAPPluginCall) {
+        let enabled = call.getBool("enabled") ?? false
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = enabled
+            call.resolve(["enabled": enabled])
+        }
+    }
+
     @objc func stopAll(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = false
             for id in Array(self.peers.keys) { self.discard(id) }
             self.edmBroken.removeAll()
             self.headingManager.stopUpdatingHeading()
@@ -662,7 +677,7 @@ public class RootFinderPlugin: CAPPlugin, CAPBridgedPlugin, NISessionDelegate, C
     /// mueven la flecha y el temblor de 10–20° de cada lectura se promedia.
     private func updateBearing(_ peer: Peer, azimuth: Double, at now: TimeInterval) {
         let measured = wrapAngle(yaw - azimuth)
-        guard let current = peer.bearing, now - peer.bearingAt <= Self.bearingHold else {
+        guard let current = peer.bearing, now - peer.bearingAt <= Self.bearingFilterWindow else {
             peer.bearing = measured
             peer.bearingAt = now
             peer.outlier = nil
