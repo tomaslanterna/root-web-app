@@ -22,8 +22,8 @@ import { Poster, eventMeta } from "./EventHomeCards";
  * "No me interesa", estilo Tinder: el primero se desliza a la izquierda (sale volando girado y el siguiente pasa a ser el
  * primero, y con él cambia el reflejo del fondo); todos tienen además una X (la forma de hacerlo en escritorio).
  *
- * Los patrocinados (`sponsoredPosition`) tienen un lugar fijo: no se descartan (sin X ni deslizar) y en el lugar de la X
- * llevan "Patrocinado".
+ * Los patrocinados (`sponsoredPosition`) tienen un lugar fijo: no se descartan (sin X ni deslizar) y se ven como un
+ * destacado más, sin etiqueta (Tomás, 22/12).
  */
 export const FEATURED_CARD = { width: 224, height: 282, thumb: 52 } as const;
 
@@ -252,7 +252,7 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
       >
         <Link
           href={`${eventPath(event)}?origin=/events`}
-          aria-label={[event.title, dateLabel, meta, sponsored ? "Patrocinado" : ""].filter(Boolean).join(", ")}
+          aria-label={[event.title, dateLabel, meta].filter(Boolean).join(", ")}
           draggable={false}
           onClickCapture={(e) => {
             if (suppressClick.current || leaving) {
@@ -294,15 +294,7 @@ function FeaturedCard({ event, priority, swipeable, onDismiss }: FeaturedCardPro
           <EyeOff className="size-[15px]" strokeWidth={2.2} aria-hidden="true" />
           No me interesa
         </span>
-        {sponsored ? (
-          <span
-            aria-hidden="true"
-            className="home-glass-dark absolute top-2.5 right-2.5 h-[22px] px-2 rounded-full flex items-center text-[10px] font-semibold leading-none tracking-[0.02em] text-[#F5F5F7]/85 pointer-events-none"
-            style={{ opacity: "calc(1 - var(--p, 0) * 4)" }}
-          >
-            Patrocinado
-          </span>
-        ) : (
+        {!sponsored && (
           <button
             type="button"
             aria-label={`No me interesa: ${event.title}`}
