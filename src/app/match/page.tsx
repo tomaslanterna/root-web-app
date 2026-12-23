@@ -5,7 +5,7 @@ import React, { useLayoutEffect, useState } from "react";
 import { useMatch } from "@/context/MatchContext";
 import { useMatcherCatalog } from "@/hooks/useMatcherCatalog";
 import { CreateCrewModal } from "@/components/match/CreateCrewModal";
-import { ChevronRight, Loader2, LocateFixed, MessageSquare, Plus, Radar, Search } from "lucide-react";
+import { ChevronRight, LocateFixed, MessageSquare, Plus, Radar, Search } from "lucide-react";
 import Link from "next/link";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { SearchButton } from "@/components/ui/SearchButton";
@@ -27,6 +27,7 @@ import { eventPath } from "@/lib/eventPath";
 import { SwipeActionRow } from "@/components/match/SwipeActionRow";
 import { finderPath, type FindCrewChoice } from "@/lib/findMyCrew";
 import { FindCrewSheet } from "@/components/match/finder/FindCrewSheet";
+import { useScreenState } from "@/hooks/useScreenState";
 import { useNewBadge } from "@/hooks/useNewBadge";
 
 /** Crews temporales agrupadas por evento, en el orden en que llegan. */
@@ -66,7 +67,7 @@ function MatchScreen() {
   const router = useRouter();
   const { squads, isLoadingSquads, squadsError, refreshSquads } = useMatch();
 
-  const [activeTab, setActiveTab] = useState<"squads" | "crews">("squads");
+  const [activeTab, setActiveTab] = useScreenState<"squads" | "crews">(`crews-tab:${user?.id ?? ""}`, "squads");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [searchCrewsQuery, setSearchCrewsQuery] = useState("");
   // Hoja "¿A qué crew buscás?" del radar del header. Se cierra al irse de la pantalla (cacheComponents la guarda).

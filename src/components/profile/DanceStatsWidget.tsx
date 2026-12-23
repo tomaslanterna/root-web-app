@@ -6,6 +6,8 @@ import { ArrowUpRight, Loader2 } from "lucide-react";
 import { DancerFigureIcon } from "@/components/ui/DancerIcon";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/context/AuthContext";
+import { loadScreenData, readScreenData } from "@/lib/screenData";
 
 interface DanceSession {
   id: string;
@@ -16,16 +18,19 @@ interface DanceSession {
 }
 
 export function DanceStatsWidget() {
-  const [sessions, setSessions] = useState<DanceSession[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { user } = useAuth();
+  const cacheKey = `dance-sessions:${user?.id ?? ""}`;
+  // Lo último que se vio, para no mostrar el círculo de carga cada vez que se vuelve a Crews.
+  const [sessions, setSessions] = useState<DanceSession[]>(() => readScreenData<DanceSession[]>(cacheKey) ?? []);
+  const [isLoading, setIsLoading] = useState(() => readScreenData(cacheKey) === undefined);
   const scrollRef = useRef<HTMLDivElement>(null);
   const isDragging = useRef(false);
   const startX = useRef(0);
   const scrollLeft = useRef(0);
 
   useEffect(() => {
-    api.get("/v1/dance/sessions")
-      .then((res) => {
+    loadScreenData(cacheKey, () =>
+      api.get("/v1/dance/sessions").then((res) => {
         const rawSessions = res.data?.data || [];
         // Agrupar los pasos por eventId
         const aggregatedMap = new Map<string, DanceSession>();
@@ -47,11 +52,13 @@ export function DanceStatsWidget() {
         const sorted = Array.from(aggregatedMap.values()).filter((session) => session.stepsCount > 0).sort(
           (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
         );
-        setSessions(sorted);
-      })
+        return sorted;
+      }),
+    )
+      .then(setSessions)
       .catch((err) => console.error("Error fetching sessions for widget:", err))
       .finally(() => setIsLoading(false));
-  }, []);
+  }, [cacheKey]);
 
   // Siempre mantener el scroll hacia la derecha (mostrando lo más reciente) por defecto
   useEffect(() => {

@@ -11,6 +11,7 @@ import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
 import { Button } from "@/components/ui/Button";
 import { SearchButton } from "@/components/ui/SearchButton";
 import { useAuth } from "@/context/AuthContext";
+import { useScreenState } from "@/hooks/useScreenState";
 import { useCommunityDirectory, useCreateCommunity } from "@/hooks/useCommunities";
 import type { CommunityFilters, CreateCommunityInput } from "@/types/communities";
 import { TabIndicator } from "@/components/ui/TabIndicator";
@@ -45,15 +46,15 @@ export default function CommunitiesPage() {
 function CommunitiesScreen() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
-  const [scope, setScope] = useState<"mine" | "explore">("explore");
+  const [scope, setScope] = useScreenState<"mine" | "explore">(`communities-tab:${user?.id ?? ""}`, "explore");
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<CreateCommunityInput>(emptyCommunity);
-  const { communities, meta, loadedScope, load, isLoading, error } = useCommunityDirectory();
+  const { communities, meta, loadedScope, load, isLoading, error } = useCommunityDirectory(scope);
   // Crear comunidades es de los RRPP (y ADMIN): quien la crea queda como dueño y la gestiona. El resto no ve el banner ni la hoja.
   const canCreate = canCreateCommunity(user);
 
   // Sin la respuesta de esta pestaña se muestra el esqueleto: si no, el estado vacío aparecía un instante al entrar.
-  const isPending = loadedScope !== scope || (isLoading && communities.length === 0);
+  const isPending = loadedScope !== scope;
 
   useEffect(() => {
     if (!user) return;
@@ -123,7 +124,7 @@ function CommunitiesScreen() {
           <div role="tablist" aria-label="Comunidades" className="relative flex min-w-0 gap-5">
             <TabIndicator variant="underline" />
             {(["explore", "mine"] as const).map((tab) => (
-              <button key={tab} type="button" role="tab" aria-selected={scope === tab} disabled={isLoading} onClick={() => setScope(tab)} className={`relative h-11 whitespace-nowrap text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${scope === tab ? "text-ink" : "text-ink-3 hover:text-ink-2"}`}>
+              <button key={tab} type="button" role="tab" aria-selected={scope === tab} onClick={() => setScope(tab)} className={`relative h-11 whitespace-nowrap text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${scope === tab ? "text-ink" : "text-ink-3 hover:text-ink-2"}`}>
                 {tab === "mine" ? "Mis comunidades" : "Descubrir"}
               </button>
             ))}

@@ -1,6 +1,7 @@
  "use client";
 
  import { TabScreen } from "@/components/TabScreen";
+import { loadScreenData } from "@/lib/screenData";
 import { type CSSProperties, FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
  import { useRouter } from "next/navigation";
  import {
@@ -118,6 +119,28 @@ const FILTER_SECONDARY =
  /** La lista que llegó es igual a la que ya está en pantalla (mismos eventos con los mismos datos). */
 const sameEvents = (current: Event[], next: Event[]) =>
   current.length === next.length && JSON.stringify(current) === JSON.stringify(next);
+/**
+ * La pantalla tal como se dejó, con filtros, búsqueda y todo lo cargado. Next guarda 3 pantallas: con más pestañas, al
+ * volver a Eventos se arma de nuevo y arranca de acá (Mathi, 23/12). Es una sola: al cambiar de país se pisa y la
+ * pantalla empieza de cero.
+ */
+interface KeptEventsScreen {
+  userId: string;
+  country: EventCountry | null;
+  events: Event[];
+  hasMore: boolean;
+  draftFilters: EventFilters;
+  appliedFilters: EventFilters;
+  temporalPreset: TemporalPreset;
+  searchQuery: string;
+  debouncedQuery: string;
+  showGoingOnly: boolean;
+  showAfters: boolean;
+  sortBy: "date" | "popular";
+  cityQuery: string;
+}
+let keptScreen: KeptEventsScreen | null = null;
+
 const snapshotFor = (userId: string | undefined, country: EventCountry | null) =>
    eventsSnapshot && eventsSnapshot.userId === (userId ?? "") && eventsSnapshot.country === country
      ? eventsSnapshot
@@ -203,30 +226,33 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    const { user, isLoading: isLoadingSession } = useAuth();
    const { linkCountry } = useEventCountry();
    const inbox = useEventsInbox();
-   const [events, setEvents] = useState<Event[]>(() => snapshotFor(user?.id, country)?.events ?? []);
-   const [draftFilters, setDraftFilters] = useState<EventFilters>({ ...emptyFilters });
-   const [appliedFilters, setAppliedFilters] = useState<EventFilters>({ ...emptyFilters });
-   const [temporalPreset, setTemporalPreset] = useState<TemporalPreset>("all");
-   const [searchQuery, setSearchQuery] = useState("");
-   const [debouncedQuery, setDebouncedQuery] = useState("");
-   const [hasMore, setHasMore] = useState(() => snapshotFor(user?.id, country)?.hasMore ?? false);
-   const [hasLoaded, setHasLoaded] = useState(() => !!snapshotFor(user?.id, country));
+   const [kept] = useState(() =>
+     keptScreen && keptScreen.userId === (user?.id ?? "") && keptScreen.country === country ? keptScreen : null,
+   );
+   const [events, setEvents] = useState<Event[]>(() => kept?.events ?? snapshotFor(user?.id, country)?.events ?? []);
+   const [draftFilters, setDraftFilters] = useState<EventFilters>(kept?.draftFilters ?? { ...emptyFilters });
+   const [appliedFilters, setAppliedFilters] = useState<EventFilters>(kept?.appliedFilters ?? { ...emptyFilters });
+   const [temporalPreset, setTemporalPreset] = useState<TemporalPreset>(kept?.temporalPreset ?? "all");
+   const [searchQuery, setSearchQuery] = useState(kept?.searchQuery ?? "");
+   const [debouncedQuery, setDebouncedQuery] = useState(kept?.debouncedQuery ?? "");
+   const [hasMore, setHasMore] = useState(() => kept?.hasMore ?? snapshotFor(user?.id, country)?.hasMore ?? false);
+   const [hasLoaded, setHasLoaded] = useState(() => !!kept || !!snapshotFor(user?.id, country));
    const [showFilters, setShowFilters] = useState(false);
    const [viewMode, setViewMode] = useEventsView();
-   const [showGoingOnly, setShowGoingOnly] = useState(false);
+   const [showGoingOnly, setShowGoingOnly] = useState(kept?.showGoingOnly ?? false);
    // Filtro Afters: muestra solo afters (agrupados por noche), nunca mezclados con la grilla de eventos.
-   const [showAfters, setShowAfters] = useState(false);
+   const [showAfters, setShowAfters] = useState(kept?.showAfters ?? false);
    // Vista Mes: arriba van solo el header y los filtros, sin destacados ni tarjeta de organizadores.
    const isMonthView = viewMode === "calendar" && !showAfters;
    // Tarjeta "¿Organizás un evento?": no se muestra en afters, en la Vista Mes ni mientras hay una búsqueda.
    const showSubmitBanner = !showAfters && !isMonthView && !debouncedQuery;
    const [organizersOpen, setOrganizersOpen] = useState(false);
    const openOrganizers = () => setOrganizersOpen(true);
-   const [sortBy, setSortBy] = useState<"date" | "popular">("date");
+   const [sortBy, setSortBy] = useState<"date" | "popular">(kept?.sortBy ?? "date");
    const [isWhenOpen, setIsWhenOpen] = useState(false);
    const [isGenreOpen, setIsGenreOpen] = useState(false);
    const [activeSheetType, setActiveSheetType] = useState<"when" | "location">("when");
-   const [cityQuery, setCityQuery] = useState("");
+   const [cityQuery, setCityQuery] = useState(kept?.cityQuery ?? "");
    const [isDatesOpen, setIsDatesOpen] = useState(false);
    const filtersContainerRef = useRef<HTMLDivElement>(null);
    const bottomSheetRef = useRef<HTMLDivElement>(null);
@@ -253,7 +279,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    const submitBannerRef = useRef<HTMLDivElement>(null);
    const submitBannerInnerRef = useRef<HTMLDivElement>(null);
    const liveBannerRef = useRef<HTMLDivElement>(null);
-   const lastFetchedQueryRef = useRef("");
+   const lastFetchedQueryRef = useRef(kept?.debouncedQuery ?? "");
    const lastLoadRef = useRef("");
    // Zonas con eventos en este país: se piden recién al abrir un filtro que las usa.
    const zones = useEventZones(country, isGenreOpen || showFilters);
@@ -325,7 +351,10 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
        measure();
        update();
      };
-     remeasure();
+     // Al volver a esta pestaña el efecto corre de nuevo con el bloque a medio plegar. No se despliega para medir (los
+     // altos salen igual plegado): el navegador lo tomaba como contenido nuevo arriba y corría la lista hasta 120px.
+     measure();
+     update();
      window.addEventListener("scroll", schedule, { passive: true });
      window.addEventListener("resize", remeasure);
      // La fiesta del día aparece cuando responde el backend, sin scroll de por medio.
@@ -410,10 +439,8 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      async (variables) => {
        const { filters, offset, query, limit } = variables;
        lastLoadRef.current = loadKey(variables);
-       const response = await eventsApi.getEvents(
-         toQueryParams(filters, offset, query, limit, country, knownEventZones(country)),
-       );
-       return response;
+       const params = toQueryParams(filters, offset, query, limit, country, knownEventZones(country));
+       return loadScreenData(`events-request:${user?.id ?? ""}:${JSON.stringify(params)}`, () => eventsApi.getEvents(params));
      },
      {
        onSuccess: (response, variables) => {
@@ -442,6 +469,12 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    const listRef = useRef({ filters: emptyFilters, query: "", count: 0 });
    useLayoutEffect(() => {
      listRef.current = { filters: appliedFilters, query: debouncedQuery, count: events.length };
+     if (hasLoaded) {
+       keptScreen = {
+         userId: user?.id ?? "", country, events, hasMore, draftFilters, appliedFilters, temporalPreset,
+         searchQuery, debouncedQuery, showGoingOnly, showAfters, sortBy, cityQuery,
+       };
+     }
    });
 
    useEffect(() => {
@@ -474,7 +507,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      shownBefore.current = true;
      const pending = pendingScroll;
      if (!pending) return;
-     if (!revealed && !(pending.unfiltered && snapshotFor(user?.id, country))) {
+     if (!revealed && !kept && !(pending.unfiltered && snapshotFor(user?.id, country))) {
        pendingScroll = null;
        return;
      }

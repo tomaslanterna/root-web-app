@@ -7,6 +7,7 @@ import { INTERESTS_UPDATED } from "@/hooks/useInterests";
 import { eventsApi } from "@/services/events";
 import { useMutation } from "@/hooks/useMutation";
 import { featuredFromResponse } from "@/lib/sponsoredEvents";
+import { loadScreenData } from "@/lib/screenData";
 import type { EventCountry } from "@/lib/eventCountry";
 import type { Event } from "@/types/events";
 
@@ -23,7 +24,7 @@ export function useFeaturedEvents() {
   const userId = user?.id ?? "";
   const { country } = useEventCountry();
   const load = useMutation<Event[], EventCountry>(async (requested) => {
-    const response = await eventsApi.getFeaturedEvents(requested);
+    const response = await loadScreenData(`featured-request:${userId}:${requested}`, () => eventsApi.getFeaturedEvents(requested));
     const events: Event[] = response?.data ?? [];
     const featured = featuredFromResponse(events);
     featuredCache = { userId, country: requested, events: featured };
