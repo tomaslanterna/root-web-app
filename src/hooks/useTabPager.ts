@@ -51,6 +51,8 @@ const DECODE_MAX_MS = 150;
 /** Los bordes son del gesto de volver del navegador o de Android; en la app de iPhone no hay uno y el gesto arranca ahí. */
 const EDGE_PX = 24;
 const SKELETON = ".animate-pulse, .animate-spin";
+/** Filas que se deslizan hacia la izquierda para hacer algo (`SwipeActionRow`): ese lado es suyo, el otro cambia de pestaña. */
+const SWIPE_LEFT = "[data-swipe-left]";
 /** Donde el gesto no empieza: campos, sliders y la propia barra. */
 const NO_SWIPE = 'input,textarea,select,nav,[contenteditable="true"],[data-no-swipe],[role="slider"]';
 
@@ -459,7 +461,7 @@ export function useTabPager(tabs: string[], current: number) {
         if (!start.checked) {
           const intent = swipeIntent(dx, dy, dx < 0 ? -1 : 1);
           if (intent === "pending") return;
-          if (intent === "cancel" || isSwipeBlocked(node, start.target)) {
+          if (intent === "cancel" || (step === 1 && start.target?.closest(SWIPE_LEFT)) || isSwipeBlocked(node, start.target)) {
             start = null;
             return;
           }
