@@ -325,8 +325,7 @@ export default function CrewDetailPage() {
     }
   };
 
-  const handleOpenAddEvent = async () => {
-    setIsAddEventOpen((prev) => !prev);
+  const loadAvailableEvents = async () => {
     const wanted = country ?? DEFAULT_EVENT_COUNTRY;
     if (availableEvents.length === 0 || availableCountry !== wanted) {
       try {
@@ -338,6 +337,26 @@ export default function CrewDetailPage() {
       }
     }
   };
+
+  const handleOpenAddEvent = () => {
+    setIsAddEventOpen((prev) => !prev);
+    return loadAvailableEvents();
+  };
+
+  // "Asociar fiesta" de la pestaña Crews llega con ?asociar=1: abre la lista de eventos para elegir y limpia la URL.
+  const canAddEvent = !isLoading && !!user && !!crew && crew.type !== "temporary";
+  useEffect(() => {
+    if (!canAddEvent || new URLSearchParams(window.location.search).get("asociar") !== "1") return;
+    // Al volver a una crew ya abierta, los datos se vuelven a pedir en este mismo momento: se espera a que estén.
+    const timer = window.setTimeout(() => {
+      window.history.replaceState(null, "", window.location.pathname);
+      setIsAddEventOpen(true);
+      void loadAvailableEvents();
+      document.getElementById("crew-events")?.scrollIntoView({ block: "start" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAddEvent]);
 
   const handleAssociateEvent = async (eventId: string) => {
     if (!id) return;
@@ -765,7 +784,7 @@ export default function CrewDetailPage() {
             {!temp && (
             <section aria-labelledby="crew-events" className="mt-7">
               <div className="flex items-center justify-between gap-3 mb-2.5">
-                <h2 id="crew-events" className="label-mono text-ink-2 m-0">Eventos de la crew</h2>
+                <h2 id="crew-events" className="scroll-mt-28 label-mono text-ink-2 m-0">Eventos de la crew</h2>
                 {user && !temp && (
                   <button
                     type="button"

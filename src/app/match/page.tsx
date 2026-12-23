@@ -5,21 +5,28 @@ import React, { useLayoutEffect, useState } from "react";
 import { useMatch } from "@/context/MatchContext";
 import { useMatcherCatalog } from "@/hooks/useMatcherCatalog";
 import { CreateCrewModal } from "@/components/match/CreateCrewModal";
-import { ChevronRight, LocateFixed, MessageSquare, Plus, Radar, Search } from "lucide-react";
+import { ChevronRight, LocateFixed, MessageSquare, Plus, Radar, Search, Users } from "lucide-react";
 import Link from "next/link";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { SearchButton } from "@/components/ui/SearchButton";
 import { DanceStatsWidget } from "@/components/profile/DanceStatsWidget";
 import { Avatar } from "@/components/ui/Avatar";
-import { cn } from "@/lib/utils";
+import { cn, isValidImageUrl } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
 import { DiscoBallIcon } from "@/components/ui/DancerIcon";
 import { MatchSkeleton } from "@/components/match/MatchSkeleton";
 import { useRouter } from "next/navigation";
-import { TabIndicator } from "@/components/ui/TabIndicator";
+import { CrewCard } from "@/components/match/CrewCard";
+import { HeaderGlow } from "@/components/events/home/HeaderGlow";
+import { DayHeader } from "@/components/events/home/ViewSwitch";
+import { useEventCountry } from "@/hooks/useEventCountry";
+import { mainCrewRank } from "@/lib/crewCards";
+import { readScreenData } from "@/lib/screenData";
+import { featuredFromResponse } from "@/lib/sponsoredEvents";
+import type { Event } from "@/types/events";
 import { useDiscoverTempCrews, useMyTempCrews } from "@/hooks/useTempCrews";
 import { EventMiniCard, TempCrewCard, TemporalTag, formatTempCrewEventDate } from "@/components/match/TempCrewCards";
 import { JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
@@ -43,12 +50,12 @@ function groupByEvent(crews: TempCrewSummary[]) {
 }
 
 /** Una crew tuya: deslizarla hacia la izquierda abre la búsqueda de sus integrantes en la fiesta. */
-function FindMembersRow({ crewId, children }: { crewId: string; children: React.ReactNode }) {
+function FindMembersRow({ crewId, className = "lg:rounded-card", children }: { crewId: string; className?: string; children: React.ReactNode }) {
   const router = useRouter();
   const path = finderPath(crewId);
   return (
     <SwipeActionRow
-      className="lg:rounded-card"
+      className={className}
       icon={<LocateFixed className="size-5" />}
       label="Encontrar miembros"
       onStart={() => router.prefetch(path)}
@@ -96,6 +103,15 @@ function MatchScreen() {
     createCrew,
     joinPublicCrew,
   } = useMatcherCatalog();
+  // El mismo reflejo de la home: su primer destacado. Si ya se abrió, sale de su respuesta guardada; si no, de los eventos
+  // que esta pantalla ya carga. No pide nada.
+  const { country } = useEventCountry();
+  const homeFeatured = country ? readScreenData<{ data?: Event[] }>(`featured-request:${user?.id ?? ""}:${country}`)?.data : undefined;
+  const glowEvent = featuredFromResponse(homeFeatured ?? [])[0] ?? featuredFromResponse(events)[0] ?? events[0];
+  const glowUrl = glowEvent?.cinematicBannerUrl;
+  const glowImage = isValidImageUrl(glowUrl) ? glowUrl.trim() : null;
+  const [glowSrc, setGlowSrc] = useState(glowImage);
+  if (glowImage && glowImage !== glowSrc) setGlowSrc(glowImage);
   const [joiningCrewId, setJoiningCrewId] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const myTempCrews = useMyTempCrews(!!user);
@@ -189,9 +205,10 @@ function MatchScreen() {
 
   return (
     <div className="flex flex-col min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line lg:static lg:border-b-0 lg:bg-transparent">
-        <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3 lg:max-w-none lg:px-0 lg:pt-2 lg:pb-6">
-          <h1 className="font-display text-[32px] m-0 lg:text-[44px]">Crews</h1>
+      <header className="sticky top-0 z-30 w-full bg-bg border-b-[0.5px] border-white/10 lg:static lg:border-b-0 lg:bg-transparent">
+        <HeaderGlow src={glowSrc} className="-z-10" />
+        <div className="w-full max-w-2xl mx-auto pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3 lg:max-w-none lg:px-0 lg:pt-2 lg:pb-6">
+          <h1 className="font-display text-[30px] m-0 lg:text-[44px]">Crews</h1>
           {/* Escritorio: búsqueda y mensajes ya están en la barra flotante; acá va la acción principal. */}
           <button
             data-dsk
@@ -208,7 +225,7 @@ function MatchScreen() {
               markFinderSeen();
               setFindSheetOpen(true);
             }}
-            aria-label={finderIsNew ? "Encontrar a mi crew (new)" : "Encontrar a mi crew"}
+            aria-label={finderIsNew ? "Radar (nuevo)" : "Radar"}
             className={HEADER_ACTION}
           >
             <Radar className={HEADER_ACTION_ICON} aria-hidden="true" />
@@ -224,7 +241,7 @@ function MatchScreen() {
           <SearchButton />
           <Link
             href="/chat"
-            aria-label="Mensajes de crews"
+            aria-label="Mensajes"
             className={HEADER_ACTION}
           >
             <MessageSquare className={HEADER_ACTION_ICON} aria-hidden="true" />
@@ -233,13 +250,18 @@ function MatchScreen() {
         </div>
       </header>
 
-      <div className="w-full max-w-2xl mx-auto px-4 pt-4 lg:max-w-none lg:px-0 lg:pt-0 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8 lg:items-start">
-        <div className="mb-4 lg:mb-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-start lg:sticky lg:top-28">
-          <DanceStatsWidget />
+      {/* La parte del reflejo que queda detrás del contenido. */}
+      <div aria-hidden="true" data-viewport-fixed="" className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[300px] md:hidden">
+        <HeaderGlow src={glowSrc} />
+      </div>
+
+      <div className="relative z-[1] w-full max-w-2xl mx-auto px-5 pt-[18px] lg:max-w-none lg:px-0 lg:pt-0 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8 lg:items-start">
+        <div className="mb-5 lg:mb-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-start lg:sticky lg:top-28">
+          <DanceStatsWidget crewRank={mainCrewRank(permanentCrews)} />
         </div>
 
-        <div role="tablist" aria-label="Crews" className="relative flex p-[2px] rounded-lg bg-surface border border-line lg:col-start-1 lg:row-start-1 lg:self-start">
-          <TabIndicator variant="pill" />
+        {/* El selector de la home (Afiches / Agenda / Mes). */}
+        <div role="tablist" aria-label="Crews" className="crews-switch view-switch flex items-stretch lg:col-start-1 lg:row-start-1 lg:self-start">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -248,8 +270,9 @@ function MatchScreen() {
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "relative z-[1] flex-1 h-7 rounded-[6px] text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent",
-                activeTab === tab.id ? "text-bg" : "text-ink-2 hover:text-ink",
+                "view-switch__option relative flex flex-1 items-center justify-center text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-accent",
+                "before:absolute before:-inset-y-[7px] before:inset-x-0 before:content-['']",
+                activeTab !== tab.id && "text-[#8E8E93] hover:text-[#F5F5F7]",
               )}
             >
               {tab.label}
@@ -259,20 +282,25 @@ function MatchScreen() {
 
         {activeTab === "squads" && (
           <div className="animate-fade-in lg:col-start-1 lg:row-start-2">
-            <div className="mt-4 px-3.5 py-3 rounded-2xl bg-black text-white border-[1.5px] border-white grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
-              <span className="font-display text-base whitespace-nowrap">Armá tu crew</span>
+            {/* Sin crews: la tarjeta de "¿Organizás un evento?". Con crews, el botón de vidrio va al final. */}
+            {totalMyCrews === 0 && (
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(true)}
-                aria-label="Crear crew"
-                className="col-start-2 row-span-2 row-start-1 self-center shrink-0 h-10 px-3 rounded-xl bg-white text-black text-[13px] font-semibold flex items-center gap-1 whitespace-nowrap hover:bg-ink active:scale-[0.97] transition-[background-color,transform] focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2"
+                aria-label="Armá tu crew"
+                aria-haspopup="dialog"
+                className="org-cta mt-5 flex cursor-pointer items-center gap-3 px-3 text-left transition-transform active:scale-[0.99] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear
+                <span className="org-cta__icon flex shrink-0 items-center justify-center" aria-hidden="true">
+                  <Users className="size-[19px]" strokeWidth={2.2} />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-px">
+                  <span className="truncate text-[15px] font-semibold leading-tight text-[#F5F5F7]">Armá tu crew</span>
+                  <span className="truncate text-[13px] leading-tight text-[#8E8E93]">De 2 a 10 amigos, a competir</span>
+                </span>
+                <span className="liquid-btn inline-flex shrink-0 items-center justify-center" aria-hidden="true">Crear</span>
               </button>
-              <span className="col-start-1 text-sm font-medium leading-snug text-white">
-                De 2 a 10 personas a competir
-              </span>
-            </div>
+            )}
 
             {squadsError && (
               <button
@@ -292,32 +320,13 @@ function MatchScreen() {
               <>
                 {permanentCrews.length > 0 && (
                   <section aria-labelledby="crews-mine" className="mt-7">
-                    <h2 id="crews-mine" className="label-mono text-ink-2 m-0 mb-2.5">
-                      Tus crews · {permanentCrews.length}
-                    </h2>
-                    <div className="flex flex-col rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06] lg:grid lg:grid-cols-2 lg:gap-3 lg:divide-y-0 lg:overflow-visible lg:bg-transparent lg:border-0">
+                    <DayHeader id="crews-mine" label="Tus crews" detail={String(permanentCrews.length)} />
+                    <div className="mt-3 flex flex-col gap-3 lg:grid lg:grid-cols-2">
                       {permanentCrews.map((crew) => (
                         // Tocar una crew tuya abre su chat, como un grupo de WhatsApp; el detalle y el ranking
                         // están a un toque desde el encabezado del chat.
-                        <FindMembersRow key={crew.id} crewId={crew.id}>
-                        <Link
-                          href={`/chat/squad/${crew.id}`}
-                          className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors lg:p-4 lg:rounded-card lg:bg-surface lg:border lg:border-line"
-                        >
-                          <CrewMonogram name={crew.name} />
-                          <span className="flex-1 min-w-0 flex flex-col gap-[3px]">
-                            <span className="text-base font-semibold truncate">{crew.name}</span>
-                            <span className="text-[13px] text-ink-2 truncate">
-                              {crew.memberCount} integrantes{crew.location ? ` · ${crew.location}` : ""}
-                            </span>
-                          </span>
-                          <span className="flex flex-col items-end gap-0.5 shrink-0">
-                            <span className="num-mono text-[15px] font-semibold text-accent">
-                              {crew.topSteps.toLocaleString("es-AR")}
-                            </span>
-                            <span className="label-mono text-ink-3">pasos top</span>
-                          </span>
-                        </Link>
+                        <FindMembersRow key={crew.id} crewId={crew.id} className="rounded-[20px]">
+                          <CrewCard crew={crew} userId={user.id} />
                         </FindMembersRow>
                       ))}
                     </div>
@@ -327,7 +336,7 @@ function MatchScreen() {
                 {tempCrewsMine.length > 0 && (
                   <section aria-labelledby="crews-temp" className="mt-7">
                     <div className="flex items-baseline justify-between gap-3 mb-2.5">
-                      <h2 id="crews-temp" className="label-mono text-ink-2 m-0">Temporales · {tempCrewsMine.length}</h2>
+                      <DayHeader id="crews-temp" label="Temporales" detail={String(tempCrewsMine.length)} />
                       <span className="text-xs text-ink-3">Duran hasta el evento</span>
                     </div>
                     <div className="flex flex-col rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06] lg:grid lg:grid-cols-2 lg:gap-3 lg:divide-y-0 lg:overflow-visible lg:bg-transparent lg:border-0">
@@ -390,7 +399,7 @@ function MatchScreen() {
                 {userSquads.length > 0 && (
                   <section aria-labelledby="crews-squads" className="mt-7">
                     <div className="flex items-baseline justify-between mb-2.5">
-                      <h2 id="crews-squads" className="label-mono text-ink-2 m-0">Squads de eventos</h2>
+                      <DayHeader id="crews-squads" label="Squads de eventos" detail="" />
                       <span className="label-mono text-ink-3">Por match</span>
                     </div>
                     <div className="flex flex-col gap-3">
@@ -448,6 +457,18 @@ function MatchScreen() {
                     </div>
                   </section>
                 )}
+
+                <div className="relative mt-[22px] flex justify-center">
+                  <span aria-hidden="true" className="crew-glass-glow pointer-events-none absolute left-1/2 top-1/2 h-[66px] w-[200px] -translate-x-1/2 -translate-y-1/2" />
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateModalOpen(true)}
+                    aria-haspopup="dialog"
+                    className="crew-glass-btn flex items-center gap-2 text-[15px] font-semibold transition-transform active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Armá otra crew
+                  </button>
+                </div>
               </>
             )}
           </div>

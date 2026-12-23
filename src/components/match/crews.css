@@ -1,0 +1,127 @@
+/* Pestaña Crews (rediseño del 23/12, rediseño-crews/PROMPT.md). El vidrio va solo en el header, "Tus pasos",
+   "Armá otra crew" y la barra de abajo; las tarjetas de cada crew son sólidas. */
+
+/* ---------- Tus pasos: el vidrio del pase del evento, sobre un resplandor lima ---------- */
+.steps-card-wrap {
+  position: relative;
+}
+.steps-card-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -18px;
+  background: radial-gradient(60% 50% at 50% 50%, rgba(212, 255, 0, 0.12), rgba(212, 255, 0, 0) 70%);
+  pointer-events: none;
+}
+
+.steps-card {
+  position: relative;
+  display: block;
+  height: 150px;
+  border-radius: 24px;
+  overflow: hidden;
+  color: #f5f5f7;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.07));
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.steps-card__go {
+  background: linear-gradient(160deg, #e6ff5c, #c6ee00);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 14px rgba(212, 255, 0, 0.3);
+  color: #0a0a0d;
+}
+
+/* ---------- Selector: el de la home (la opción activa de `aria-selected` es la de las hojas de vidrio) ---------- */
+.crews-switch.view-switch {
+  height: 34px;
+  border-radius: 10px;
+}
+.crews-switch .view-switch__option {
+  border-radius: 8px;
+}
+.crews-switch .view-switch__option[aria-selected="true"] {
+  background: #3a3a3f;
+}
+
+/* ---------- Tarjeta de una crew ---------- */
+.crew-card {
+  position: relative;
+  border-radius: 20px;
+  background: #131316;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.crew-mosaic {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5px;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0a0a0d;
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+}
+/* Con menos de 4 integrantes las fotos llenan el cuadro. */
+.crew-mosaic[data-count="1"] {
+  grid-template-columns: 1fr;
+}
+.crew-mosaic[data-count="3"] > :first-child {
+  grid-row: span 2;
+}
+
+/* ---------- "+ Armá otra crew" ---------- */
+.crew-glass-btn {
+  position: relative;
+  isolation: isolate;
+  height: 46px;
+  padding: 0 22px;
+  border: 1.5px solid transparent;
+  border-radius: 23px;
+  color: #d4ff00;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04) 50%, rgba(212, 255, 0, 0.06)) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.14) 55%, rgba(212, 255, 0, 0.35)) border-box;
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+/* Reflejo curvo. */
+.crew-glass-btn::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 2px;
+  height: 18px;
+  border-radius: 12px 12px 8px 8px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+/* Resplandor lima detrás. */
+.crew-glass-glow {
+  background: radial-gradient(closest-side, rgba(212, 255, 0, 0.16), rgba(212, 255, 0, 0));
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .steps-card-wrap::before,
+  .crew-glass-glow,
+  .crew-glass-btn::after {
+    display: none;
+  }
+  .steps-card,
+  .crew-glass-btn {
+    background: #1e1e22;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .crew-glass-btn {
+    border-color: rgba(212, 255, 0, 0.35);
+  }
+}

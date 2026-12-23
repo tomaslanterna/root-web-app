@@ -30,6 +30,10 @@ export interface PermanentCrew {
   members?: PermanentCrewMember[];
   leaderboardAllTime?: PermanentCrewMember[];
   events?: any[];
+  /** Quien más pasos tiene en la crew. `GET /v1/crews` todavía no lo manda (pedido al backend, 23/12). */
+  topMember?: { userId: string; username: string; steps: number };
+  /** Próxima fiesta asociada; null = no hay ninguna. `GET /v1/crews` todavía no la manda (pedido al backend, 23/12). */
+  nextEvent?: { id: string; slug?: string | null; title: string; date: string } | null;
 }
 
 export const DEFAULT_ARGENTINA_CREWS: PermanentCrew[] = [];
