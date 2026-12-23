@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import "@/components/match/crews.css";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Loader2 } from "lucide-react";
 import { DancerFigureIcon } from "@/components/ui/DancerIcon";
@@ -8,6 +9,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { loadScreenData, readScreenData } from "@/lib/screenData";
+import { formatSteps } from "@/lib/crewRanking";
 
 interface DanceSession {
   id: string;
@@ -17,16 +19,22 @@ interface DanceSession {
   startTime: string;
 }
 
-export function DanceStatsWidget() {
+/** "sáb 12/12". */
+function shortDate(raw: string): string {
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return "";
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("es-UY", { ...options, timeZone: "America/Montevideo" }).format(date).replace(/\./g, "");
+  return `${part({ weekday: "short" })} ${Number(part({ day: "numeric" }))}/${Number(part({ month: "numeric" }))}`;
+}
+
+/** Tarjeta "Tus pasos" de Crews. `crewRank`: tu puesto en tu crew principal, si se sabe. */
+export function DanceStatsWidget({ crewRank }: { crewRank?: { rank: number; crewName: string } | null }) {
   const { user } = useAuth();
   const cacheKey = `dance-sessions:${user?.id ?? ""}`;
   // Lo último que se vio, para no mostrar el círculo de carga cada vez que se vuelve a Crews.
   const [sessions, setSessions] = useState<DanceSession[]>(() => readScreenData<DanceSession[]>(cacheKey) ?? []);
   const [isLoading, setIsLoading] = useState(() => readScreenData(cacheKey) === undefined);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const isDragging = useRef(false);
-  const startX = useRef(0);
-  const scrollLeft = useRef(0);
 
   useEffect(() => {
     loadScreenData(cacheKey, () =>
@@ -60,149 +68,54 @@ export function DanceStatsWidget() {
       .finally(() => setIsLoading(false));
   }, [cacheKey]);
 
-  // Siempre mantener el scroll hacia la derecha (mostrando lo más reciente) por defecto
-  useEffect(() => {
-    if (isLoading || sessions.length === 0 || !scrollRef.current) return;
-    const el = scrollRef.current;
-    let userHasScrolled = false;
-
-    const onScroll = () => {
-      // Si el usuario hace scroll hacia la izquierda, respetamos su interacción
-      if (el.scrollLeft < el.scrollWidth - el.clientWidth - 10) {
-        userHasScrolled = true;
-      }
-    };
-
-    const scrollToRight = () => {
-      if (!userHasScrolled) {
-        el.scrollLeft = el.scrollWidth - el.clientWidth;
-      }
-    };
-
-    scrollToRight();
-    const frame = requestAnimationFrame(scrollToRight);
-    const timer = setTimeout(scrollToRight, 60);
-
-    const observer = new ResizeObserver(() => {
-      scrollToRight();
-    });
-    observer.observe(el);
-
-    el.addEventListener("scroll", onScroll, { passive: true });
-
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-      observer.disconnect();
-      el.removeEventListener("scroll", onScroll);
-    };
-  }, [isLoading, sessions]);
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (!scrollRef.current) return;
-    isDragging.current = true;
-    startX.current = e.pageX - scrollRef.current.offsetLeft;
-    scrollLeft.current = scrollRef.current.scrollLeft;
-  };
-
-  const handleMouseLeaveOrUp = () => {
-    isDragging.current = false;
-  };
-
-  const handleMouseMove = (e: React.MouseEvent) => {
-    if (!isDragging.current || !scrollRef.current) return;
-    e.preventDefault();
-    const x = e.pageX - scrollRef.current.offsetLeft;
-    const walk = (x - startX.current) * 1.5;
-    scrollRef.current.scrollLeft = scrollLeft.current - walk;
-  };
-
-  if (isLoading) {
-    return (
-      <div className="w-full h-28 flex items-center justify-center rounded-[24px] bg-surface border border-line">
-        <Loader2 className="size-5 animate-spin text-ink-3" aria-label="Cargando estadísticas" />
-      </div>
-    );
-  }
-
-  if (sessions.length === 0) {
-    return (
-      <Link
-        href="/dance-ranker"
-        className="w-full p-[18px] flex items-center gap-3 rounded-[24px] bg-surface border border-line hover:bg-surface-2 transition-colors"
-      >
-        <DancerFigureIcon className="size-5 shrink-0 text-accent" aria-hidden="true" />
-        <span className="flex-1 flex flex-col gap-0.5">
-          <span className="num-display text-sm uppercase">Pasos de baile</span>
-          <span className="text-sm text-ink-2">Todavía no hay registros</span>
-        </span>
-        <ArrowUpRight className="size-5 text-ink-2" aria-hidden="true" />
-      </Link>
-    );
-  }
-
+  const last = sessions[sessions.length - 1];
   const totalSteps = sessions.reduce((acc, s) => acc + s.stepsCount, 0);
-  const maxSteps = Math.max(...sessions.map((s) => s.stepsCount), 1);
-  const label = (title: string) => title.replace("Noche de ", "").replace(" en ", " ");
 
   return (
-    <div
-      className="w-full p-[18px] flex flex-col gap-3.5 rounded-[24px] bg-accent text-on-accent shadow-[0_12px_40px_rgba(212,255,0,0.16)]"
-    >
+    <div className="steps-card-wrap">
       <Link
         href="/dance-ranker"
-        aria-label={`Pasos de baile: ${totalSteps.toLocaleString("es-UY")} pasos en tus ${sessions.length} fiestas. Ver estadísticas`}
-        className="flex items-start justify-between gap-3 group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-xl"
+        aria-label={last ? `Tus pasos: ${formatSteps(totalSteps)}. Ver Dance Stats` : "Tus pasos. Ver Dance Stats"}
+        className="steps-card transition-transform active:scale-[0.99] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        <div className="flex flex-col gap-1">
-          <span className="flex items-center gap-1.5">
-            <DancerFigureIcon className="size-4" aria-hidden="true" />
-            <span className="num-display text-sm uppercase">Pasos de baile</span>
-          </span>
-          <span className="pl-[22px] flex items-baseline gap-1.5">
-            <span className="num-display text-[28px]">{totalSteps.toLocaleString("en-US")}</span>
-            <span className="num-display text-base text-[#2A2F12]">pasos</span>
-          </span>
-        </div>
-        <span aria-hidden="true" className="size-9 shrink-0 rounded-full bg-bg text-accent flex items-center justify-center group-hover:scale-105 transition-transform">
-          <ArrowUpRight className="size-[18px]" strokeWidth={2.2} />
+        <span className="absolute left-5 top-[18px] flex items-center gap-[7px] font-display text-[11px] leading-[15px] tracking-[0.04em] text-accent">
+          <DancerFigureIcon className="size-[15px]" strokeWidth={2.2} aria-hidden="true" />
+          Tus pasos
         </span>
+        <span aria-hidden="true" className="steps-card__go absolute right-4 top-4 flex size-10 items-center justify-center rounded-full">
+          <ArrowUpRight className="size-[18px]" strokeWidth={2.6} />
+        </span>
+        {isLoading ? (
+          <Loader2 className="absolute left-5 top-[60px] size-5 animate-spin text-[#8E8E93]" aria-label="Cargando estadísticas" />
+        ) : (
+          <>
+            <span className="absolute left-5 top-11 flex items-baseline gap-2">
+              <span className={cn("font-display leading-none tabular-nums", totalSteps >= 1_000_000 ? "text-[40px]" : "text-[52px]")}>
+                {formatSteps(totalSteps)}
+              </span>
+              <span className="text-[15px] text-[#8E8E93]">pasos</span>
+            </span>
+            {/* Una línea; con nombres largos pasa a dos, sin mover la tarjeta. */}
+            <span className="absolute bottom-2 left-5 right-4 top-[100px] flex items-center">
+              <span className="line-clamp-2 text-[13px] leading-[18px] tracking-[-0.015em] text-[#8E8E93]">
+                {last ? (
+                  <>
+                    Última fiesta · <span className="font-semibold text-[#F5F5F7]">{last.eventTitle}</span>{"\u00a0· "}
+                    <span className="whitespace-nowrap">{shortDate(last.startTime)}</span>
+                    {crewRank && (
+                      <>
+                        {"\u00a0· "}<span className="font-semibold text-[#F5F5F7]">{crewRank.rank}.º</span> en {crewRank.crewName}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  "Todavía no hay registros"
+                )}
+              </span>
+            </span>
+          </>
+        )}
       </Link>
-
-      <div
-        ref={scrollRef}
-        onMouseDown={handleMouseDown}
-        onMouseLeave={handleMouseLeaveOrUp}
-        onMouseUp={handleMouseLeaveOrUp}
-        onMouseMove={handleMouseMove}
-        aria-label="Sesiones de baile recientes"
-        className="overflow-x-auto hide-scrollbar scrollbar-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-2 px-2 overscroll-x-contain touch-pan-x cursor-grab active:cursor-grabbing select-none"
-      >
-        <div className="h-24 flex items-end gap-2.5 min-w-max pb-0.5">
-          {sessions.map((session) => {
-            const strong = session.stepsCount > maxSteps * 0.7;
-            return (
-              <div
-                key={session.eventId}
-                className="w-16 shrink-0 h-full flex flex-col items-center justify-end gap-1.5"
-              >
-                <div
-                  className={cn(
-                    "w-full rounded-lg flex justify-center pt-1.5",
-                    strong ? "bg-bg" : "bg-bg/15",
-                  )}
-                  style={{ height: Math.max(28, Math.round((session.stepsCount / maxSteps) * 76)) }}
-                >
-                  <span className={cn("num-display text-xs", strong ? "text-accent" : "text-on-accent")}>
-                    {(session.stepsCount / 1000).toFixed(1)}k
-                  </span>
-                </div>
-                <span className="num-display text-xs max-w-full truncate text-center">{label(session.eventTitle)}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 }
