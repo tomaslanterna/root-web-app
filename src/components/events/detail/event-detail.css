@@ -7,18 +7,21 @@
 }
 
 /* ---------- Afiche difuminado detrás de la portada ---------- */
+/* Sigue `--glow-over` por encima de la pantalla: al tirar para actualizar, el contenido baja hasta 80px (PullToRefresh)
+   y en ese hueco se ve el mismo color en vez de una franja negra. */
 .event-glow {
+  --glow-over: 100px;
   position: absolute;
-  top: 0;
+  top: calc(-1 * var(--glow-over));
   left: 50%;
   z-index: -1;
   width: 100vw;
-  height: 600px;
+  height: calc(600px + var(--glow-over));
   translate: -50% 0;
   overflow: hidden;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent);
-  mask-image: linear-gradient(180deg, #000 30%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(var(--glow-over) + 180px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(var(--glow-over) + 180px), transparent);
 }
 
 .event-glow__image {
@@ -31,7 +34,7 @@
 @media (min-width: 768px) {
   /* El layout reserva 6rem arriba para la barra flotante. */
   .event-glow {
-    top: -6rem;
+    top: calc(-6rem - var(--glow-over));
   }
 }
 
