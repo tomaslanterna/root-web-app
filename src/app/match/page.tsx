@@ -8,6 +8,7 @@ import { CreateCrewModal } from "@/components/match/CreateCrewModal";
 import { ChevronRight, LocateFixed, MessageSquare, Plus, Radar, Search } from "lucide-react";
 import Link from "next/link";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
+import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { SearchButton } from "@/components/ui/SearchButton";
 import { DanceStatsWidget } from "@/components/profile/DanceStatsWidget";
 import { Avatar } from "@/components/ui/Avatar";
@@ -200,7 +201,7 @@ function MatchScreen() {
           >
             <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear crew
           </button>
-          <div className="flex items-center gap-2 lg:hidden">
+          <HeaderCapsule className="lg:hidden">
           <button
             type="button"
             onClick={() => {
@@ -208,13 +209,13 @@ function MatchScreen() {
               setFindSheetOpen(true);
             }}
             aria-label={finderIsNew ? "Encontrar a mi crew (new)" : "Encontrar a mi crew"}
-            className="relative size-11 shrink-0 rounded-control bg-surface border border-line text-accent flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+            className={HEADER_ACTION}
           >
-            <Radar className="size-5" aria-hidden="true" />
+            <Radar className={HEADER_ACTION_ICON} aria-hidden="true" />
             {finderIsNew && (
               <span
                 aria-hidden="true"
-                className="absolute -top-1.5 -left-1.5 num-display uppercase text-[10px] leading-none text-on-accent bg-accent px-1.5 py-[3px] rounded-md shadow-[0_0_0_2px_var(--color-bg)] motion-safe:animate-fade-in"
+                className="absolute -top-3 -left-2.5 num-display uppercase text-[10px] leading-none text-on-accent bg-accent px-1.5 py-[3px] rounded-md shadow-[0_0_0_2px_var(--color-bg)] motion-safe:animate-fade-in"
               >
                 New
               </span>
@@ -224,11 +225,11 @@ function MatchScreen() {
           <Link
             href="/chat"
             aria-label="Mensajes de crews"
-            className="size-11 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+            className={HEADER_ACTION}
           >
-            <MessageSquare className="size-5" aria-hidden="true" />
+            <MessageSquare className={HEADER_ACTION_ICON} aria-hidden="true" />
           </Link>
-          </div>
+          </HeaderCapsule>
         </div>
       </header>
 

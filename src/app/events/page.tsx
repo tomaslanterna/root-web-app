@@ -27,6 +27,7 @@ import { type CSSProperties, FormEvent, useCallback, useEffect, useLayoutEffect,
  import { Button } from "@/components/ui/Button";
  import { RootLoader } from "@/components/ui/RootLoader";
  import { RootLogo } from "@/components/ui/RootLogo";
+import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
  import { SearchButton } from "@/components/ui/SearchButton";
  import { GlassSheet } from "@/components/ui/GlassSheet";
  import { useFeaturedEvents } from "@/hooks/useFeaturedEvents";
@@ -91,10 +92,6 @@ function dayGroupStyle(viewMode: string, count: number, index: number): CSSPrope
   const estimate = 44 + (viewMode === "list" ? count * 84 : Math.ceil(count / 2) * 280);
   return { contentVisibility: "auto", containIntrinsicSize: `auto ${estimate}px` };
 }
-
-/** Botón de 42×38 de la cápsula del header (área táctil de 44px de alto). */
-const HEADER_ACTION =
-  "relative size-auto w-[42px] h-[38px] rounded-[19px] bg-transparent border-0 text-accent hover:bg-white/10 before:absolute before:inset-x-0 before:-inset-y-[3px] before:content-['']";
 
 const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3";
 
@@ -902,27 +899,25 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
              <RootLogo size={30} />
            </h1>
 
-           {/* Buscar y mensajes en una sola cápsula de vidrio. El contenedor mide 44px para no cambiar el alto del header. */}
-           <div className="h-11 flex items-center shrink-0">
-             <div className="glass flex items-center h-10 px-[3px] rounded-[20px]">
-               <SearchButton className={HEADER_ACTION} iconClassName="size-[19px]" />
-               <button
-                 type="button"
-                 aria-label={user ? "Mensajes" : "Mensajes (iniciá sesión)"}
-                 onClick={(event) => {
-                   event.stopPropagation();
-                   if (!user) {
-                     router.push("/login");
-                     return;
-                   }
-                   openInbox();
-                 }}
-                 className={cn("shrink-0 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-accent transition-colors", HEADER_ACTION)}
-               >
-                 <MessageSquare className="size-[19px]" aria-hidden="true" />
-               </button>
-             </div>
-           </div>
+           {/* Buscar y mensajes en una sola cápsula de vidrio. */}
+           <HeaderCapsule>
+             <SearchButton />
+             <button
+               type="button"
+               aria-label={user ? "Mensajes" : "Mensajes (iniciá sesión)"}
+               onClick={(event) => {
+                 event.stopPropagation();
+                 if (!user) {
+                   router.push("/login");
+                   return;
+                 }
+                 openInbox();
+               }}
+               className={HEADER_ACTION}
+             >
+               <MessageSquare className={HEADER_ACTION_ICON} aria-hidden="true" />
+             </button>
+           </HeaderCapsule>
          </div>
        </header>
 

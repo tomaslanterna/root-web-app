@@ -11,6 +11,7 @@ import { CommunityList } from "@/components/communities/CommunityList";
 import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
 import { Button } from "@/components/ui/Button";
 import { RootLogo } from "@/components/ui/RootLogo";
+import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { SearchButton } from "@/components/ui/SearchButton";
 import { HeaderGlow } from "@/components/events/home/HeaderGlow";
 import { useAuth } from "@/context/AuthContext";
@@ -20,13 +21,9 @@ import type { CommunityFilters, CreateCommunityInput } from "@/types/communities
 import { GlassSheet } from "@/components/ui/GlassSheet";
 import { canCreateCommunity } from "@/lib/communityPermissions";
 import { getCommunityCoverSources } from "@/lib/communityCovers";
-import { cn, isValidImageUrl } from "@/lib/utils";
+import { isValidImageUrl } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
-
-/** Botones de la cápsula de vidrio, iguales a los de la home. */
-const HEADER_ACTION =
-  "relative size-auto w-[42px] h-[38px] rounded-[19px] bg-transparent border-0 text-accent hover:bg-white/10 before:absolute before:inset-x-0 before:-inset-y-[3px] before:content-['']";
 
 function createCommunityErrorMessage(error: unknown): string {
   const response = (error as AxiosError<{ message?: string }> | undefined)?.response;
@@ -113,19 +110,17 @@ function CommunitiesScreen() {
         <HeaderGlow src={glowSrc} className="-z-10" />
         <div className="flex w-full items-center justify-between gap-3 px-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
           <RootLogo size={30} />
-          <div className="flex h-11 shrink-0 items-center">
-            <div className="glass flex h-10 items-center rounded-[20px] px-[3px]">
-              <SearchButton className={HEADER_ACTION} iconClassName="size-[19px]" />
-              <Link
-                href="/chat?from=events"
-                aria-label="Mensajes"
-                onClick={(event) => event.stopPropagation()}
-                className={cn("flex shrink-0 items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-accent", HEADER_ACTION)}
-              >
-                <MessageSquare className="size-[19px]" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
+          <HeaderCapsule>
+            <SearchButton />
+            <Link
+              href="/chat?from=events"
+              aria-label="Mensajes"
+              onClick={(event) => event.stopPropagation()}
+              className={HEADER_ACTION}
+            >
+              <MessageSquare className={HEADER_ACTION_ICON} aria-hidden="true" />
+            </Link>
+          </HeaderCapsule>
         </div>
       </header>
 
