@@ -72,7 +72,10 @@ export default function CommunitiesPage() {
 
   // El reflejo de arriba sale de la primera portada, como en la home sale del primer destacado.
   const firstCover = communities[0] ? getCommunityCoverSources(communities[0].coverImageUrl, communities[0].category)[0] : null;
-  const glowSrc = isValidImageUrl(firstCover) ? firstCover : null;
+  const coverSrc = isValidImageUrl(firstCover) ? firstCover : null;
+  // Como en la home, el reflejo no se apaga: con la lista vacía o cargando queda el último.
+  const [glowSrc, setGlowSrc] = useState(coverSrc);
+  if (coverSrc && coverSrc !== glowSrc) setGlowSrc(coverSrc);
 
   const handleOpenCreate = () => setShowCreate(true);
 
