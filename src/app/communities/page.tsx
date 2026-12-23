@@ -4,21 +4,29 @@ import { TabScreen } from "@/components/TabScreen";
 import { FormEvent, useEffect, useState } from "react";
 import type { AxiosError } from "axios";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, Users } from "lucide-react";
+import { Loader2, MessageSquare, Users } from "lucide-react";
+import Link from "next/link";
 import { CommunitiesEmptyState } from "@/components/communities/CommunitiesEmptyState";
 import { CommunityList } from "@/components/communities/CommunityList";
 import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
 import { Button } from "@/components/ui/Button";
+import { RootLogo } from "@/components/ui/RootLogo";
 import { SearchButton } from "@/components/ui/SearchButton";
+import { HeaderGlow } from "@/components/events/home/HeaderGlow";
 import { useAuth } from "@/context/AuthContext";
 import { useScreenState } from "@/hooks/useScreenState";
 import { useCommunityDirectory, useCreateCommunity } from "@/hooks/useCommunities";
 import type { CommunityFilters, CreateCommunityInput } from "@/types/communities";
-import { TabIndicator } from "@/components/ui/TabIndicator";
 import { GlassSheet } from "@/components/ui/GlassSheet";
 import { canCreateCommunity } from "@/lib/communityPermissions";
+import { getCommunityCoverSources } from "@/lib/communityCovers";
+import { cn, isValidImageUrl } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
+
+/** Botones de la cápsula de vidrio, iguales a los de la home. */
+const HEADER_ACTION =
+  "relative size-auto w-[42px] h-[38px] rounded-[19px] bg-transparent border-0 text-accent hover:bg-white/10 before:absolute before:inset-x-0 before:-inset-y-[3px] before:content-['']";
 
 function createCommunityErrorMessage(error: unknown): string {
   const response = (error as AxiosError<{ message?: string }> | undefined)?.response;
@@ -72,6 +80,13 @@ function CommunitiesScreen() {
     router.push(`/communities/${community.slug || community.id}?origin=%2Fcommunities`);
   });
 
+  // El reflejo de arriba sale de la primera portada, como en la home sale del primer destacado.
+  const firstCover = communities[0] ? getCommunityCoverSources(communities[0].coverImageUrl, communities[0].category)[0] : null;
+  const coverSrc = isValidImageUrl(firstCover) ? firstCover : null;
+  // Como en la home, el reflejo no se apaga: con la lista vacía o cargando queda el último.
+  const [glowSrc, setGlowSrc] = useState(coverSrc);
+  if (coverSrc && coverSrc !== glowSrc) setGlowSrc(coverSrc);
+
   const handleOpenCreate = () => setShowCreate(true);
 
   const loadMore = () => {
@@ -90,46 +105,70 @@ function CommunitiesScreen() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
-      <header className="sticky top-0 z-30 border-b border-line bg-bg">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 pb-4 pt-[calc(0.75rem+var(--root-safe-top))] md:px-8 md:pt-6">
-          <div className="min-w-0">
-            <h1 className="m-0 font-display header-title-fit">Comunidades</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <SearchButton />
+      {/* Mismo encabezado que la home: logo y la cápsula de vidrio. Desde md ya está la barra de arriba (BottomNav). */}
+      <header
+        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        className="sticky top-0 z-40 w-full border-b border-line bg-bg md:hidden"
+      >
+        <HeaderGlow src={glowSrc} className="-z-10" />
+        <div className="flex w-full items-center justify-between gap-3 px-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
+          <RootLogo size={30} />
+          <div className="flex h-11 shrink-0 items-center">
+            <div className="glass flex h-10 items-center rounded-[20px] px-[3px]">
+              <SearchButton className={HEADER_ACTION} iconClassName="size-[19px]" />
+              <Link
+                href="/chat?from=events"
+                aria-label="Mensajes"
+                onClick={(event) => event.stopPropagation()}
+                className={cn("flex shrink-0 items-center justify-center transition-colors focus-visible:outline-2 focus-visible:outline-accent", HEADER_ACTION)}
+              >
+                <MessageSquare className="size-[19px]" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 pt-5 md:px-8">
-        {/* Banner para crear comunidad idéntico al de /match (solo RRPP y ADMIN). Siempre visible, en las dos pestañas. */}
+      {/* La parte del reflejo que queda detrás del contenido. */}
+      <div aria-hidden="true" data-viewport-fixed="" className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[300px] md:hidden">
+        <HeaderGlow src={glowSrc} />
+      </div>
+
+      <main className="relative z-[1] mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 md:px-6">
+        <h1 className="m-0 pb-1 pt-4 font-display text-[22px] leading-none tracking-[0.02em] text-[#F5F5F7]">Comunidades</h1>
+
+        {/* Crear comunidad (solo RRPP y ADMIN), con la tarjeta de organizadores de la home. Siempre visible, en las dos pestañas. */}
         {canCreate && (
-          <div className="px-3.5 py-3 rounded-2xl bg-black text-white border-[1.5px] border-white grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
-            <span className="font-display text-base whitespace-nowrap">Armá tu comunidad</span>
-            <button
-              type="button"
-              onClick={handleOpenCreate}
-              aria-label="Crear comunidad"
-              className="col-start-2 row-span-2 row-start-1 self-center shrink-0 h-10 px-3 rounded-xl bg-white text-black text-[13px] font-semibold flex items-center gap-1 whitespace-nowrap hover:bg-ink active:scale-[0.97] transition-[background-color,transform] focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2 cursor-pointer"
-            >
-              <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear
-            </button>
-            <span className="col-start-1 text-sm font-medium leading-snug text-white">
-              Tu espacio para conectar y compartir
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            aria-label="Crear comunidad"
+            aria-haspopup="dialog"
+            className="org-cta mt-3.5 flex shrink-0 cursor-pointer items-center gap-3 px-3 text-left transition-transform active:scale-[0.99] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <span className="org-cta__icon flex shrink-0 items-center justify-center" aria-hidden="true">
+              <Users className="size-[19px]" strokeWidth={2.2} />
             </span>
-          </div>
+            <span className="flex min-w-0 flex-1 flex-col gap-px">
+              <span className="truncate text-[15px] font-semibold leading-tight text-[#F5F5F7]">Armá tu comunidad</span>
+              <span className="truncate text-[13px] leading-tight text-[#8E8E93]">Juntá a tu gente</span>
+            </span>
+            <span className="liquid-btn inline-flex shrink-0 items-center justify-center" aria-hidden="true">Crear</span>
+          </button>
         )}
 
-        <div className="flex items-end justify-between gap-4 border-b border-line">
-          <div role="tablist" aria-label="Comunidades" className="relative flex min-w-0 gap-5">
-            <TabIndicator variant="underline" />
+        {/* Los chips de vidrio de la home: el elegido va en lima. */}
+        <div className="flex items-center justify-between gap-3 pb-5 pt-3.5">
+          <div role="tablist" aria-label="Comunidades" className="flex min-w-0 items-center gap-2">
             {(["explore", "mine"] as const).map((tab) => (
-              <button key={tab} type="button" role="tab" aria-selected={scope === tab} onClick={() => setScope(tab)} className={`relative h-11 whitespace-nowrap text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${scope === tab ? "text-ink" : "text-ink-3 hover:text-ink-2"}`}>
-                {tab === "mine" ? "Mis comunidades" : "Descubrir"}
-              </button>
+              <div key={tab} role="presentation" data-active={scope === tab || undefined} className="home-chip glass">
+                <button type="button" role="tab" aria-selected={scope === tab} onClick={() => setScope(tab)} className="inline-flex items-center whitespace-nowrap px-3 focus-visible:outline-2 focus-visible:outline-accent">
+                  {tab === "mine" ? "Mis comunidades" : "Descubrir"}
+                </button>
+              </div>
             ))}
           </div>
-          {!isPending && !error && meta.total > 0 && <span className="label-mono mb-3 shrink-0 text-ink-3">{meta.total} {meta.total === 1 ? "comunidad" : "comunidades"}</span>}
+          {!isPending && !error && meta.total > 0 && <span className="shrink-0 text-[13px] tabular-nums text-[#8E8E93] max-[380px]:hidden">{meta.total} {meta.total === 1 ? "comunidad" : "comunidades"}</span>}
         </div>
 
         {error && communities.length === 0 ? (
@@ -147,7 +186,7 @@ function CommunitiesScreen() {
         )}
 
         {meta.hasMore && (
-          <div className="flex justify-center pt-2">
+          <div className="flex justify-center pt-5">
             <Button variant="secondary" onClick={loadMore} disabled={isLoading}>
               {isLoading && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
               Ver más

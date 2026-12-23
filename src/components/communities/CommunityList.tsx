@@ -14,7 +14,7 @@ export function CommunityList({ communities, isLoading, empty }: CommunityListPr
     return (
       <div className="grid gap-3.5 md:grid-cols-2 lg:grid-cols-3 md:gap-5">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-[280px] rounded-[18px] border border-line bg-surface animate-pulse" />
+          <div key={i} className="h-[272px] rounded-[18px] bg-[#16161A] animate-pulse" />
         ))}
       </div>
     );
