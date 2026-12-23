@@ -146,12 +146,14 @@ export function MatchProvider({ children }: { children: React.ReactNode }) {
 
   const squadsError = loadError || swipeError ? "No pudimos cargar o actualizar tus crews. Intentá nuevamente." : undefined;
   // Estable entre renders: los consumidores solo se vuelven a dibujar cuando cambia algo de lo que exponen.
+  // Solo la primera carga: cada vez que se vuelve a la app se piden de nuevo y no tiene que aparecer el esqueleto.
+  const isFirstLoad = isLoadingSquads && snapshot?.userId !== userId;
   const value = useMemo(() => ({
     vibeProfile, updateVibeProfile, swipedEventIds, swipeEvent, resetSwipes, squads,
-    isLoadingSquads, squadsError, refreshSquads, activeMatchedSquad, setActiveMatchedSquad, matchedEvent,
+    isLoadingSquads: isFirstLoad, squadsError, refreshSquads, activeMatchedSquad, setActiveMatchedSquad, matchedEvent,
     isMatchModalOpen, closeMatchModal, isPreferencesOpen, setIsPreferencesOpen,
   }), [
-    vibeProfile, updateVibeProfile, swipedEventIds, swipeEvent, resetSwipes, squads, isLoadingSquads, squadsError,
+    vibeProfile, updateVibeProfile, swipedEventIds, swipeEvent, resetSwipes, squads, isFirstLoad, squadsError,
     refreshSquads, activeMatchedSquad, matchedEvent, isMatchModalOpen, closeMatchModal, isPreferencesOpen,
   ]);
 

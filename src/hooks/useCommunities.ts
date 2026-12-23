@@ -2,7 +2,9 @@
 
 import { useCallback, useRef, useState } from "react";
 import { useMutation } from "@/hooks/useMutation";
+import { useAuth } from "@/context/AuthContext";
 import { useEventCountry } from "@/hooks/useEventCountry";
+import { loadScreenData, readScreenData, writeScreenData } from "@/lib/screenData";
 import { compressImageToJpeg } from "@/lib/compressImage";
 import {
   createCommunityAnnouncement,
@@ -60,22 +62,51 @@ const EMPTY_META: PaginationMeta = {
   hasMore: false,
 };
 
-export function useCommunityDirectory() {
+/** Lo que hay en pantalla de cada pestaña del directorio, con las páginas de "Ver más". */
+interface DirectorySnapshot {
+  communities: Community[];
+  meta: PaginationMeta;
+}
+
+/**
+ * Directorio de comunidades. Al volver a la pestaña se vuelve a pedir, pero sin vaciar lo que ya se veía: `scope` es la
+ * pestaña con la que arranca, para mostrar desde el primer cuadro lo último que se cargó.
+ */
+export function useCommunityDirectory(scope: CommunityFilters["scope"]) {
+  const { user } = useAuth();
+  const userId = user?.id ?? "";
+  const snapshotKey = useCallback((of: CommunityFilters["scope"]) => `communities:${userId}:${of ?? ""}`, [userId]);
+  const [initial] = useState(() => readScreenData<DirectorySnapshot>(snapshotKey(scope)));
   const sequence = useRef(0);
-  const [communities, setCommunities] = useState<Community[]>([]);
-  const [meta, setMeta] = useState<PaginationMeta>(EMPTY_META);
+  const [communities, setCommunities] = useState<Community[]>(initial?.communities ?? []);
+  const [meta, setMeta] = useState<PaginationMeta>(initial?.meta ?? EMPTY_META);
   /** Pestaña de la última respuesta: distingue "no hay comunidades" de "todavía no llegó la lista". */
-  const [loadedScope, setLoadedScope] = useState<CommunityFilters["scope"] | null>(null);
+  const [loadedScope, setLoadedScope] = useState<CommunityFilters["scope"] | null>(initial ? scope : null);
 
   const mutation = useMutation<CommunitiesResponse, DirectoryRequest>(
-    ({ filters }) => getCommunities(filters),
+    ({ filters }) =>
+      loadScreenData(`communities-request:${userId}:${JSON.stringify(filters)}`, () => getCommunities(filters)),
     {
       onSuccess: (response, variables) => {
         if (variables.sequence !== sequence.current) return;
-        setCommunities((current) =>
-          variables.append ? [...current, ...response.data] : response.data,
-        );
-        setMeta(response.meta ?? { ...EMPTY_META, total: response.data?.length ?? 0 });
+        const key = snapshotKey(variables.filters.scope);
+        const page = response.data ?? [];
+        const shown = readScreenData<DirectorySnapshot>(key);
+        const pageMeta = response.meta ?? { ...EMPTY_META, total: page.length };
+        const ids = new Set(page.map((community) => community.id));
+        const others = (shown?.communities ?? []).filter((community) => !ids.has(community.id));
+        let next: DirectorySnapshot;
+        if (variables.append) {
+          next = { communities: [...others, ...page], meta: pageMeta };
+        } else if (shown && pageMeta.hasMore && shown.communities.length > page.length) {
+          // Se refresca la primera página: lo que se había traído con "Ver más" sigue, si no se perdería el scroll.
+          next = { communities: [...page, ...others], meta: { ...shown.meta, total: pageMeta.total } };
+        } else {
+          next = { communities: page, meta: pageMeta };
+        }
+        writeScreenData(key, next);
+        setCommunities(next.communities);
+        setMeta(next.meta);
         setLoadedScope(variables.filters.scope);
       },
     },
@@ -85,10 +116,16 @@ export function useCommunityDirectory() {
 
   const load = useCallback(
     (filters: CommunityFilters, append = false) => {
-      if (!append) { sequence.current++; setCommunities([]); setMeta(EMPTY_META); }
+      if (!append) {
+        sequence.current++;
+        const shown = readScreenData<DirectorySnapshot>(snapshotKey(filters.scope));
+        setCommunities(shown?.communities ?? []);
+        setMeta(shown?.meta ?? EMPTY_META);
+        setLoadedScope(shown ? filters.scope : null);
+      }
       return mutateDirectory({ filters, append, sequence: sequence.current });
     },
-    [mutateDirectory],
+    [mutateDirectory, snapshotKey],
   );
 
   return {

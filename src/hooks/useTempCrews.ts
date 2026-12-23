@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
 import { useMutation } from "@/hooks/useMutation";
+import { loadScreenData, readScreenData } from "@/lib/screenData";
 import { tempCrewsApi } from "@/services/tempCrews";
 import type { TempCrewEventRef, TempCrewJoinRequest, TempCrewSummary, TempCrewsEventSummary } from "@/types/tempCrews";
 
@@ -146,52 +148,39 @@ export function useEventTempCrews(
   };
 }
 
-export function useMyTempCrews(enabled = true) {
-  const [crews, setCrews] = useState<TempCrewSummary[]>([]);
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const { mutate: fetchMine } = useMutation(() => tempCrewsApi.getMine());
+/** Un listado de crews temporales de la pestaña Crews: al volver se ve lo que ya había y se actualiza por detrás. */
+function useTempCrewList(name: string, fetcher: () => Promise<TempCrewSummary[]>, enabled: boolean) {
+  const { user } = useAuth();
+  const key = `temp-crews-${name}:${user?.id ?? ""}`;
+  const [state, setState] = useState<{ crews: TempCrewSummary[]; status: LoadStatus }>(() => {
+    const shown = readScreenData<TempCrewSummary[]>(key);
+    return shown ? { crews: shown, status: "ready" } : { crews: [], status: "loading" };
+  });
+  const { mutate: fetchCrews } = useMutation((force: boolean) => loadScreenData(key, fetcher, force));
 
-  const reload = useCallback(
-    () =>
-      fetchMine(undefined).then(
-        (data) => {
-          setCrews(data);
-          setStatus("ready");
-        },
-        () => setStatus("unavailable"),
+  const load = useCallback(
+    (force: boolean) =>
+      fetchCrews(force).then(
+        (crews) => setState({ crews, status: "ready" }),
+        () => setState((current) => (current.status === "ready" ? current : { ...current, status: "unavailable" })),
       ),
-    [fetchMine],
+    [fetchCrews],
   );
+  const reload = useCallback(() => load(true), [load]);
 
   useEffect(() => {
-    if (enabled) void reload();
-  }, [enabled, reload]);
+    if (enabled) void load(false);
+  }, [enabled, load]);
 
-  return { crews, status, reload };
+  return { ...state, reload };
+}
+
+export function useMyTempCrews(enabled = true) {
+  return useTempCrewList("mine", tempCrewsApi.getMine, enabled);
 }
 
 export function useDiscoverTempCrews(enabled = true) {
-  const [crews, setCrews] = useState<TempCrewSummary[]>([]);
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const { mutate: fetchDiscover } = useMutation(() => tempCrewsApi.discover());
-
-  const reload = useCallback(
-    () =>
-      fetchDiscover(undefined).then(
-        (data) => {
-          setCrews(data);
-          setStatus("ready");
-        },
-        () => setStatus("unavailable"),
-      ),
-    [fetchDiscover],
-  );
-
-  useEffect(() => {
-    if (enabled) void reload();
-  }, [enabled, reload]);
-
-  return { crews, status, reload };
+  return useTempCrewList("discover", tempCrewsApi.discover, enabled);
 }
 
 /** Solicitudes pendientes de una crew (solo para quien la creó). */

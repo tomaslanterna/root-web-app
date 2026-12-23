@@ -7,7 +7,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
-import { Award, Ban, Bell, ChevronLeft, ChevronRight, Flag, Grid3X3, Loader2, Lock, MoreHorizontal, Plus, Settings, Share2, ShieldCheck } from "lucide-react";
+import { Award, Ban, Bell, ChevronLeft, ChevronRight, Flag, Grid3X3, Lock, MoreHorizontal, Plus, Settings, Share2, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { CreatePostFlow } from "@/components/profile/create-post/CreatePostFlow";
 import { ProfileSkeleton } from "@/components/profile/ProfileSkeleton";
@@ -21,6 +21,8 @@ import type { AuthUser, FollowStatus } from "@/types/auth";
 import type { Post } from "@/types/posts";
 import { TabIndicator } from "@/components/ui/TabIndicator";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
+import { useScreenState } from "@/hooks/useScreenState";
+import { loadScreenData, readScreenData, writeScreenData } from "@/lib/screenData";
 import { useBlockActions } from "@/hooks/useBlocks";
 import { ActionSheet } from "@/components/ui/ActionSheet";
 import { ReportSheet } from "@/components/ui/ReportSheet";
@@ -36,6 +38,12 @@ import { useLongPress } from "@/hooks/useLongPress";
 import { POST_DELETED_EVENT } from "@/lib/localPosts";
 
 interface ProfileUser extends AuthUser { followers?: string[]; following?: string[] }
+
+/** El perfil propio es una pestaña de la barra: lo último que se vio queda en memoria para mostrarlo apenas se vuelve. */
+interface OwnProfileSnapshot {
+  user: ProfileUser;
+  posts: Post[];
+}
 
 export default function UserProfilePage() {
   const params = useParams();
@@ -62,7 +70,10 @@ function ProfileScreen({ username }: { username: string }) {
       : "/communities";
   const { user: currentUser, isLoading: authLoading } = useAuth();
 
-  const [profileUser, setProfileUser] = useState<ProfileUser | null>(null);
+  const isOwnTab = !!currentUser?.username && currentUser.username.toLowerCase() === username.toLowerCase();
+  const snapshotKey = isOwnTab ? `profile:${currentUser.id}` : null;
+  const [snapshot] = useState(() => (snapshotKey ? readScreenData<OwnProfileSnapshot>(snapshotKey) : undefined));
+  const [profileUser, setProfileUser] = useState<ProfileUser | null>(snapshot?.user ?? null);
   const [followStatus, setFollowStatus] = useState<FollowStatus>("none");
   // Perfil privado que no seguís: se ve el encabezado, no el contenido.
   const [canViewContent, setCanViewContent] = useState(true);
@@ -75,15 +86,22 @@ function ProfileScreen({ username }: { username: string }) {
   // Se incrementa para volver a pedir el perfil (después de desbloquear cambia qué se puede ver).
   const [reloadKey, setReloadKey] = useState(0);
   const blockActions = useBlockActions();
-  const [isLoadingProfile, setIsLoadingProfile] = useState(true);
+  const [isLoadingProfile, setIsLoadingProfile] = useState(!snapshot);
+  /** Perfil que ya está en pantalla: volver a pedirlo (al volver a la pestaña) no lo tapa con el esqueleto. */
+  const shownUsername = useRef<string | null>(snapshot ? username : null);
   const [error, setError] = useState<string | null>(null);
   const badgeToOpen = searchParams.get("badge");
-  const [activeTab, setActiveTab] = useState<string>(badgeToOpen ? "Insignias" : "Posts");
+  const [keptTab, setKeptTab] = useScreenState<string>(`profile-tab:${currentUser?.id ?? ""}`, "Posts");
+  const [visitTab, setVisitTab] = useState<string>(badgeToOpen ? "Insignias" : "Posts");
+  // En el propio se vuelve a la pestaña donde se estaba; un perfil ajeno o el link de una insignia arrancan de cero.
+  const remembersTab = isOwnTab && !badgeToOpen;
+  const activeTab = remembersTab ? keptTab : visitTab;
+  const setActiveTab = remembersTab ? setKeptTab : setVisitTab;
   const [isCreatePostOpen, setIsCreatePostOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [userPosts, setUserPosts] = useState<Post[]>([]);
+  const [userPosts, setUserPosts] = useState<Post[]>(snapshot?.posts ?? []);
 
   const isMyProfile = Boolean(currentUser?.id && profileUser?.id === currentUser.id);
 
@@ -146,13 +164,20 @@ function ProfileScreen({ username }: { username: string }) {
   }, []);
 
   useEffect(() => {
+    if (snapshotKey && profileUser && !isLoadingProfile) {
+      writeScreenData<OwnProfileSnapshot>(snapshotKey, { user: profileUser, posts: userPosts });
+    }
+  }, [snapshotKey, profileUser, userPosts, isLoadingProfile]);
+
+  useEffect(() => {
     if (!username) return;
 
     const fetchProfileData = async () => {
+      const refreshing = shownUsername.current === username;
       try {
-        setIsLoadingProfile(true);
+        if (!refreshing) setIsLoadingProfile(true);
         setError(null);
-        const data = await usersApi.getUserProfile(username);
+        const data = await loadScreenData(`profile-request:${username}`, () => usersApi.getUserProfile(username), reloadKey > 0);
         setProfileUser(data.user);
         setFollowStatus(data.followStatus ?? (data.isFollowing ? "following" : "none"));
         const blocked = Boolean(data.isBlocked ?? data.user?.isBlocked);
@@ -164,7 +189,7 @@ function ProfileScreen({ username }: { username: string }) {
         let backendUserPosts: Post[] = [];
         if (canView) {
           try {
-            backendUserPosts = await usersApi.getUserPosts(username);
+            backendUserPosts = await loadScreenData(`profile-posts:${username}`, () => usersApi.getUserPosts(username), reloadKey > 0);
           } catch (postsErr) {
             const status = (postsErr as { response?: { status?: number } })?.response?.status;
             // Backend anterior sin /users/{username}/posts: se filtran del feed global como antes.
@@ -209,8 +234,12 @@ function ProfileScreen({ username }: { username: string }) {
         const combinedPosts = [...backendUserPosts, ...storedPosts];
 
         setUserPosts(combinedPosts);
+        shownUsername.current = username;
       } catch (err) {
         console.error("Error fetching profile", err);
+        // Un refresco sin conexión deja lo que ya se veía.
+        if (refreshing && isNetworkError(err)) return;
+        shownUsername.current = null;
         // Sin conexión no es "no existe": se ofrece reintentar.
         setError(isNetworkError(err) ? "network" : "not_found");
       } finally {

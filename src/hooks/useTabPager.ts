@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
-import type { TabPreview } from "@/components/TabPreviews";
+import { isTabScreenReady, preloadTabScreens, type TabPreview } from "@/components/TabPreviews";
 import { isShown, isSwipeBlocked } from "@/hooks/useHorizontalSwipe";
 import { swipeIntent, swipeThreshold } from "@/lib/horizontalSwipe";
 import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
@@ -45,10 +45,12 @@ const COMMIT_TIMEOUT_MS = 6000;
 /** Lo máximo que la vista previa tapa la pantalla real mientras esta carga. */
 const HOLD_MAX_MS = 2500;
 /** Quieta en una pestaña este tiempo, se arman las de los costados. */
-const PREPARE_AFTER_MS = 1200;
+const PREPARE_AFTER_MS = 400;
+/** Lo máximo que se espera a que el teléfono decodifique las imágenes de la pantalla real antes de destaparla. */
+const DECODE_MAX_MS = 150;
 /** Los bordes son del gesto de volver del navegador o de Android; en la app de iPhone no hay uno y el gesto arranca ahí. */
 const EDGE_PX = 24;
-const SKELETON = ".animate-pulse";
+const SKELETON = ".animate-pulse, .animate-spin";
 /** Donde el gesto no empieza: campos, sliders y la propia barra. */
 const NO_SWIPE = 'input,textarea,select,nav,[contenteditable="true"],[data-no-swipe],[role="slider"]';
 
@@ -89,6 +91,8 @@ function freeze(el: HTMLElement, left: number, width: number, scrollY: number) {
   el.scrollTop = scrollY;
   // Con transform, lo `fixed` de adentro pasa a ser relativo a la placa y se corre con su scroll: se compensa.
   el.querySelectorAll<HTMLElement>("[data-viewport-fixed]").forEach((node) => {
+    // Sin transición: con `transition-all` (el "+" de Perfil) el botón se deslizaba a su lugar en vez de estar ahí.
+    node.style.transition = "none";
     node.style.translate = `0 ${el.scrollTop}px`;
   });
 }
@@ -97,8 +101,27 @@ function unfreeze(el: HTMLElement) {
   for (const name of ["position", "top", "left", "width", "height", "overflow", "z-index", "border-radius", "will-change", "transform", "transition"]) {
     el.style.removeProperty(name);
   }
-  el.querySelectorAll<HTMLElement>("[data-viewport-fixed]").forEach((node) => node.style.removeProperty("translate"));
+  el.querySelectorAll<HTMLElement>("[data-viewport-fixed]").forEach((node) => {
+    node.style.removeProperty("translate");
+    void node.offsetWidth;
+    node.style.removeProperty("transition");
+  });
 }
+
+/** Las entradas (`animate-fade-in`, `tab-panel-in`) arrancan de nuevo cada vez que una pantalla oculta se muestra: al
+ * deslizar se veía el contenido apareciendo de a poco. Se dan por terminadas; las que no terminan nunca siguen. */
+function finishEntrances(el: HTMLElement) {
+  for (const animation of el.getAnimations({ subtree: true })) {
+    if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
+  }
+}
+
+/** Imágenes de esa pantalla que se están viendo. */
+const shownImages = (el: HTMLElement) =>
+  Array.from(el.querySelectorAll("img")).filter((image) => {
+    const box = image.getBoundingClientRect();
+    return box.width > 0 && box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth;
+  });
 
 function place(slide: Slide, drag: number) {
   const { from, to, progress } = pageOffsets(drag, slide.width, slide.step);
@@ -176,24 +199,35 @@ export function useTabPager(tabs: string[], current: number) {
     let to = kept?.el ?? null;
     if (!to) {
       kept = null;
-      // Con sus efectos andando: empieza a pedir los datos mientras entra.
-      flushSync(() =>
-        setPreviews((items) => [...items.filter((item) => item.href !== target), { href: target, active: true }]),
-      );
+      // Sin su código todavía no hay nada para mostrar: entraría una pantalla negra. Se cambia al instante.
+      if (!isTabScreenReady(target)) {
+        void preloadTabScreens([target]);
+        return null;
+      }
+      const show = (active: boolean) =>
+        flushSync(() => setPreviews((items) => [...items.filter((item) => item.href !== target), { href: target, active }]));
+      if (!previewOf(target)) show(false);
       to = previewOf(target);
       if (!to) return null;
+      // A la vista antes de prender sus efectos: los que miden alturas necesitan que ocupe lugar.
+      to.style.display = "block";
+      freeze(to, 0, root.clientWidth, 0);
+      // Con sus efectos andando: empieza a pedir los datos mientras entra.
+      show(true);
     }
 
     const box = from.getBoundingClientRect();
     const fromY = window.scrollY;
-    const toY = kept ? (scrolls.current.get(target) ?? 0) : 0;
+    const toY = scrolls.current.get(target) ?? 0;
     scrolls.current.set(list[index], fromY);
     // La página conserva su alto mientras las pantallas están sueltas: así el scroll de la ventana no se pierde.
     root.style.minHeight = `${document.documentElement.scrollHeight}px`;
     if (kept) kept.hiddenRoot.style.display = "";
-    else to.style.display = "block";
     freeze(from, box.left, box.width, fromY);
     freeze(to, box.left, box.width, toY);
+    finishEntrances(to);
+    // Lo que depende del scroll (los destacados que se achican) se acomoda al de la vista previa.
+    if (!kept && to.scrollTop > 0) window.dispatchEvent(new Event("scroll"));
     if (backdropRef.current) backdropRef.current.style.display = "block";
     const next: Slide = {
       href: target,
@@ -287,15 +321,29 @@ export function useTabPager(tabs: string[], current: number) {
     unfreeze(active.from);
     pageRoot()?.style.removeProperty("min-height");
     if (backdropRef.current) backdropRef.current.style.display = "none";
-    window.scrollTo({ top: 0, behavior: "instant" });
+    const restoreScroll = () => {
+      if (Math.abs(window.scrollY - active.toY) > 1) window.scrollTo({ top: active.toY, behavior: "instant" });
+    };
+    restoreScroll();
+    const uncover = () => {
+      if (slide.current !== active) return;
+      const real = screensOf(active.href).find(isShown);
+      if (real) finishEntrances(real);
+      clear(true);
+    };
     const since = performance.now();
     const check = () => {
       const real = screensOf(active.href).find(isShown);
-      const ready = !!real && (!real.querySelector(SKELETON) || !!active.to.querySelector(SKELETON));
-      if (ready || performance.now() - since > HOLD_MAX_MS) {
-        active.to.style.removeProperty("pointer-events");
-        clear(true);
-        return;
+      if (performance.now() - since > HOLD_MAX_MS) return uncover();
+      if (real && (!real.querySelector(SKELETON) || active.to.querySelector(SKELETON))) {
+        restoreScroll();
+        const images = shownImages(real);
+        if (images.every((image) => image.complete)) {
+          // Ya bajaron (son las mismas de la vista previa), pero sin decodificar se verían en blanco un cuadro.
+          const decoded = Promise.all(images.map((image) => image.decode().catch(() => undefined)));
+          void Promise.race([decoded, new Promise((resolve) => setTimeout(resolve, DECODE_MAX_MS))]).then(uncover);
+          return;
+        }
       }
       holdFrame.current = requestAnimationFrame(check);
     };
@@ -315,6 +363,7 @@ export function useTabPager(tabs: string[], current: number) {
   // Quieta en una pestaña, se arman las de los costados que falten, para que el gesto no espere a nada.
   useEffect(() => {
     if (!href) return;
+    let active = true;
     let prepare: ReturnType<typeof setTimeout>;
     const run = () => {
       if (window.innerWidth >= WIDE_PX) return;
@@ -323,6 +372,13 @@ export function useTabPager(tabs: string[], current: number) {
         return;
       }
       const { tabs: list, current: index } = nav.current;
+      // El código de todas, una sola vez: así el gesto tiene qué mostrar aunque se deslice apenas se llega.
+      if (!list.every(isTabScreenReady)) {
+        void preloadTabScreens(list).then(() => {
+          if (active && list.every(isTabScreenReady)) run();
+        });
+        return;
+      }
       const missing = [list[index - 1], list[index + 1]].filter((tab): tab is string => !!tab && !keptScreen(tab));
       setPreviews((items) => {
         const kept = items.filter((item) => missing.includes(item.href));
@@ -330,7 +386,10 @@ export function useTabPager(tabs: string[], current: number) {
       });
     };
     prepare = setTimeout(run, PREPARE_AFTER_MS);
-    return () => clearTimeout(prepare);
+    return () => {
+      active = false;
+      clearTimeout(prepare);
+    };
   }, [href, tabsKey]);
 
   // El gesto. Pasivo: no frena el scroll vertical, y `touch-action: pan-y` (TabScreen) evita que el navegador se quede
@@ -368,6 +427,8 @@ export function useTabPager(tabs: string[], current: number) {
     const onStart = (event: TouchEvent) => {
       suppressClick = false;
       if (slide.current?.phase === "drag") return;
+      // Ya llegó y se quiere usar: la vista previa no scrollea, se destapa la pantalla real.
+      if (slide.current?.phase === "hold") clear(true);
       start = null;
       if (event.touches.length !== 1 || nav.current.current < 0) return;
       const target = event.target instanceof Element ? event.target : null;
