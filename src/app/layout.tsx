@@ -2,6 +2,9 @@ import React from "react";
 import type { Metadata } from "next";
 import { Archivo, Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+// Los estilos del detalle de un evento van con la app desde el arranque: si llegan recién al tocar un evento, React
+// espera a que carguen y mientras muestra el esqueleto (loading.tsx) en lugar del afiche (23/12, Mathi).
+import "@/components/events/detail/event-detail.css";
 import { BottomNav } from "@/components/ui/BottomNav";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { MatchProvider } from "@/context/MatchContext";

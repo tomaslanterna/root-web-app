@@ -39,11 +39,25 @@ function useQuickFlyer(src: string): string | null {
   return useMemo(() => loadedFlyerImage(src), [src]);
 }
 
+/**
+ * `decoding="sync"`: la imagen ya está descargada, así que se dibuja en el mismo cuadro en que aparece la pantalla. Con
+ * `async` (lo de siempre de next/image) WebKit puede pintar primero el marco vacío y la imagen un momento después.
+ */
 function FlyerQuickImage({ url, fit }: { url: string; fit: "object-contain" | "object-cover" }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <Image src={url} alt="" aria-hidden="true" fill unoptimized loading="eager" className={fit} onError={() => setFailed(true)} />
+    <Image
+      src={url}
+      alt=""
+      aria-hidden="true"
+      fill
+      unoptimized
+      loading="eager"
+      decoding="sync"
+      className={fit}
+      onError={() => setFailed(true)}
+    />
   );
 }
 
