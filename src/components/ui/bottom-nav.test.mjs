@@ -90,7 +90,9 @@ test("like WhatsApp, a long press grabs the bubble and releasing on a tab naviga
   assert.match(drag, /const LONG_PRESS_MS = 350;/);
   assert.match(drag, /if \(index !== activeIndex\) onSelect\(index\);/);
   assert.match(nav, /data-dragging=\{drag \? "" : undefined\}/);
-  assert.match(nav, /router\.push\(visibleMobileItems\[index\]\.href\);/);
+  assert.match(nav, /onSelect: openTab,/);
+  // Con las dos pantallas deslizándose juntas (useTabPager) y, donde no se anima, cambiando al instante.
+  assert.match(nav, /if \(slideToTab\(href, back \? -1 : 1\)\) return;[\s\S]*?markTabSwitch\(\);\s*router\.push\(href\);/);
   assert.match(nav, /onGrab: bubble\.grab,\s*onMove: bubble\.dragTo,\s*onRelease: bubble\.release,/);
 });
 

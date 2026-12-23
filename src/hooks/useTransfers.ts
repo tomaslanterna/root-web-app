@@ -16,6 +16,7 @@ import { compressImageToJpeg } from "@/lib/compressImage";
 import { isPdfFile, shouldPollTransfer, transferErrorMessage, TRANSFER_POLL_MS } from "@/lib/transfers";
 import { paymentAccountState } from "@/lib/mercadoPagoConnect";
 import { eventsApi } from "@/services/events";
+import { loadScreenData, readScreenData } from "@/lib/screenData";
 
 /** Texto para un error de transferencias o pagos: el del código conocido, si no el general. */
 export function transferErrorText(error: unknown, fallback: string): string {
@@ -32,9 +33,12 @@ async function prepareUpload(file: File): Promise<File> {
 /**
  * Datos de una consulta atados a `key` (por ejemplo el id): al cambiar `key` no se muestra lo del anterior. `refresh`
  * vuelve a pedir (lo usan el polling y la vuelta a la app); el estado se toca solo en el callback de la promesa.
+ * Con `screenKey` lo último que llegó queda en memoria y se muestra apenas se vuelve a la pantalla.
  */
-function useRemoteData<T>(key: string | null, fetcher: () => Promise<T>) {
-  const [state, setState] = useState<{ key: string | null; data: T | null; error: unknown }>({ key: null, data: null, error: null });
+function useRemoteData<T>(key: string | null, fetcher: () => Promise<T>, screenKey?: string) {
+  const [loaded, setState] = useState<{ key: string | null; data: T | null; error: unknown }>({ key: null, data: null, error: null });
+  const remembered = screenKey && loaded.key !== key ? readScreenData<T>(screenKey) : undefined;
+  const state = remembered === undefined ? loaded : { key, data: remembered, error: null };
   const [tick, setTick] = useState(0);
   const fetcherRef = useRef(fetcher);
   useEffect(() => {
@@ -44,18 +48,21 @@ function useRemoteData<T>(key: string | null, fetcher: () => Promise<T>) {
   useEffect(() => {
     if (!key) return;
     let active = true;
-    fetcherRef.current().then(
+    const request = screenKey ? loadScreenData(screenKey, () => fetcherRef.current(), tick > 0) : fetcherRef.current();
+    request.then(
       (data) => {
         if (active) setState({ key, data, error: null });
       },
       (error: unknown) => {
-        if (active) setState((prev) => ({ key, data: prev.key === key ? prev.data : null, error }));
+        if (!active) return;
+        const shown = (screenKey ? readScreenData<T>(screenKey) : undefined) ?? null;
+        setState((prev) => ({ key, data: prev.key === key ? prev.data : shown, error }));
       },
     );
     return () => {
       active = false;
     };
-  }, [key, tick]);
+  }, [key, tick, screenKey]);
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   const setData = useCallback((data: T | null) => setState({ key, data, error: null }), [key]);
@@ -76,7 +83,7 @@ export function useTransfers(activeTab: "explorar" | "mis-ofertas") {
     const data = await transfersApi.getTransfers(activeTab === "explorar" ? "AVAILABLE" : undefined);
     // En "mis ofertas", solo las que vendo o compro.
     return activeTab === "mis-ofertas" && userId ? data.filter((t) => t.seller_id === userId || t.buyer_id === userId) : data;
-  });
+  }, `transfers:${activeTab}:${userId ?? ""}`);
   const { refresh: fetchTransfers } = remote;
   const transfers = remote.data ?? [];
   const isLoading = remote.isLoading;

@@ -1,5 +1,6 @@
 "use client";
 
+import { TabScreen } from "@/components/TabScreen";
 import { FormEvent, useEffect, useState } from "react";
 import type { AxiosError } from "axios";
 import { useRouter } from "next/navigation";
@@ -13,6 +14,7 @@ import { RootLogo } from "@/components/ui/RootLogo";
 import { SearchButton } from "@/components/ui/SearchButton";
 import { HeaderGlow } from "@/components/events/home/HeaderGlow";
 import { useAuth } from "@/context/AuthContext";
+import { useScreenState } from "@/hooks/useScreenState";
 import { useCommunityDirectory, useCreateCommunity } from "@/hooks/useCommunities";
 import type { CommunityFilters, CreateCommunityInput } from "@/types/communities";
 import { GlassSheet } from "@/components/ui/GlassSheet";
@@ -42,17 +44,25 @@ const emptyCommunity: CreateCommunityInput = {
 };
 
 export default function CommunitiesPage() {
+  return (
+    <TabScreen tab="/communities">
+      <CommunitiesScreen />
+    </TabScreen>
+  );
+}
+
+function CommunitiesScreen() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
-  const [scope, setScope] = useState<"mine" | "explore">("explore");
+  const [scope, setScope] = useScreenState<"mine" | "explore">(`communities-tab:${user?.id ?? ""}`, "explore");
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<CreateCommunityInput>(emptyCommunity);
-  const { communities, meta, loadedScope, load, isLoading, error } = useCommunityDirectory();
+  const { communities, meta, loadedScope, load, isLoading, error } = useCommunityDirectory(scope);
   // Crear comunidades es de los RRPP (y ADMIN): quien la crea queda como dueño y la gestiona. El resto no ve el banner ni la hoja.
   const canCreate = canCreateCommunity(user);
 
   // Sin la respuesta de esta pestaña se muestra el esqueleto: si no, el estado vacío aparecía un instante al entrar.
-  const isPending = loadedScope !== scope || (isLoading && communities.length === 0);
+  const isPending = loadedScope !== scope;
 
   useEffect(() => {
     if (!user) return;
@@ -120,7 +130,7 @@ export default function CommunitiesPage() {
       </header>
 
       {/* La parte del reflejo que queda detrás del contenido. */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[300px] md:hidden">
+      <div aria-hidden="true" data-viewport-fixed="" className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[300px] md:hidden">
         <HeaderGlow src={glowSrc} />
       </div>
 
@@ -152,7 +162,7 @@ export default function CommunitiesPage() {
           <div role="tablist" aria-label="Comunidades" className="flex min-w-0 items-center gap-2">
             {(["explore", "mine"] as const).map((tab) => (
               <div key={tab} role="presentation" data-active={scope === tab || undefined} className="home-chip glass">
-                <button type="button" role="tab" aria-selected={scope === tab} disabled={isLoading} onClick={() => setScope(tab)} className="inline-flex items-center whitespace-nowrap px-3 focus-visible:outline-2 focus-visible:outline-accent">
+                <button type="button" role="tab" aria-selected={scope === tab} onClick={() => setScope(tab)} className="inline-flex items-center whitespace-nowrap px-3 focus-visible:outline-2 focus-visible:outline-accent">
                   {tab === "mine" ? "Mis comunidades" : "Descubrir"}
                 </button>
               </div>

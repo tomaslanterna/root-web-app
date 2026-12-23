@@ -79,7 +79,7 @@ export function ProfileSkeleton({ className, showBack = false, isMine = true }: 
       </div>
 
       {/* Botón flotante (+) en la esquina inferior derecha */}
-      <div className="fixed right-5 bottom-[calc(var(--root-mobile-nav-clearance)+0.75rem)] md:bottom-8 md:right-8 z-40 size-14 rounded-full bg-accent/40 shadow-[0_8px_30px_rgba(212,255,0,0.2)]" />
+      <div data-viewport-fixed="" className="fixed right-5 bottom-[calc(var(--root-mobile-nav-clearance)+0.75rem)] md:bottom-8 md:right-8 z-40 size-14 rounded-full bg-accent/40 shadow-[0_8px_30px_rgba(212,255,0,0.2)]" />
     </div>
   );
 }

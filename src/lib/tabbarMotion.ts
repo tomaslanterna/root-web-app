@@ -125,7 +125,7 @@ function stepSpring(s: SpringState, target: number, p: Spring, dt: number) {
   s.x += s.v * dt;
 }
 
-type Mode = "tap" | "drag" | "release";
+type Mode = "tap" | "drag" | "release" | "slide";
 
 const DT = 1 / 600;
 /** Si pasa más que esto sin cuadros (app en segundo plano), se salta al final en vez de simular todo. */
@@ -139,6 +139,13 @@ export interface TabMotion {
   /** Agarrar la burbuja con el dedo en x (pt desde el borde izquierdo de la barra). */
   grab(x: number, t: number): void;
   dragTo(x: number, t: number): void;
+  /**
+   * Acompañar el gesto que pasa de una pantalla a otra (useTabPager): `position` en pestañas (1,5 = entre la segunda y la
+   * tercera). La burbuja va apoyada, sin levantarse, y el lima pasa de una pestaña a la otra según cuánto la tapa.
+   */
+  slide(position: number, t: number): void;
+  /** Se soltó ese gesto: termina de llegar a la pestaña. */
+  slideEnd(index: number, t: number): void;
   /** Soltar sobre una pestaña. */
   release(index: number, t: number): void;
   setGeometry(g: BubbleGeometry): void;
@@ -166,6 +173,8 @@ export function createTabMotion(geometry: BubbleGeometry, start: number, options
   let engagedUntil = -Infinity;
   let dragging = false;
   let dragX = target;
+  /** El lima sigue a la burbuja (gesto entre pantallas) en vez de entrar por tiempo. */
+  let tintFollows = false;
   let glassFrom = 0;
   let glassTo = 0;
   let glassT0 = -Infinity;
@@ -243,7 +252,7 @@ export function createTabMotion(geometry: BubbleGeometry, start: number, options
         setGlass(now, 0, TIMING.glassOutDelay, TIMING.glassOut);
       }
       if (reduced) {
-        const c = dragging ? dragCenter(dragX) : target;
+        const c = mode === "slide" ? dragX : dragging ? dragCenter(dragX) : target;
         L.x = c - g.rest.w / 2;
         R.x = c + g.rest.w / 2;
         L.v = R.v = lift.x = lift.v = 0;
@@ -253,9 +262,9 @@ export function createTabMotion(geometry: BubbleGeometry, start: number, options
       stepSpring(lift, engaged ? 1 : 0, engaged ? SPRINGS.lift : SPRINGS.settle, dt);
       const lifted = clamp(lift.x, 0, 1.2);
       const hw = lerp(g.rest.w, g.lifted.w, lifted) / 2;
-      const c = dragging ? dragCenter(dragX) : mode === "tap" && now < moveAt ? prevTarget : target;
+      const c = mode === "slide" ? dragX : dragging ? dragCenter(dragX) : mode === "tap" && now < moveAt ? prevTarget : target;
       const [lead, trail] =
-        mode === "drag"
+        mode === "drag" || mode === "slide"
           ? [SPRINGS.dragLead, SPRINGS.dragTrail]
           : mode === "release"
             ? [SPRINGS.releaseLead, SPRINGS.releaseTrail]
@@ -279,6 +288,7 @@ export function createTabMotion(geometry: BubbleGeometry, start: number, options
       const next = clamp(to, 0, g.count - 1);
       if (next === index && !dragging) return;
       dragging = false;
+      tintFollows = false;
       tintOut(t);
       const dist = Math.abs(next - index);
       index = next;
@@ -304,6 +314,7 @@ export function createTabMotion(geometry: BubbleGeometry, start: number, options
       advance(t);
       index = clamp(to, 0, g.count - 1);
       dragging = false;
+      tintFollows = false;
       mode = "tap";
       snapTo(index);
       engagedUntil = engageAt = moveAt = -Infinity;
@@ -315,6 +326,7 @@ export function createTabMotion(geometry: BubbleGeometry, start: number, options
     grab(x, t) {
       advance(t);
       dragging = true;
+      tintFollows = false;
       mode = "drag";
       dragX = x;
       engageAt = t + TIMING.pressDelay;
@@ -327,6 +339,26 @@ export function createTabMotion(geometry: BubbleGeometry, start: number, options
     dragTo(x, t) {
       advance(t);
       dragX = x;
+    },
+    slide(position, t) {
+      advance(t);
+      dragging = true;
+      tintFollows = true;
+      mode = "slide";
+      dragX = center(clamp(position, 0, g.count - 1));
+      engageAt = engagedUntil = -Infinity;
+      glassOutArmed = false;
+      if (glassTo !== 0) setGlass(t, 0, 0, TIMING.glassOut);
+    },
+    slideEnd(to, t) {
+      advance(t);
+      if (mode !== "slide") return;
+      dragging = false;
+      index = clamp(to, 0, g.count - 1);
+      target = prevTarget = center(index);
+      mode = "release";
+      tintInT0 = -Infinity;
+      tintOutIndex = -1;
     },
     release(to, t) {
       advance(t);
@@ -379,6 +411,7 @@ export function createTabMotion(geometry: BubbleGeometry, start: number, options
         if (i === index) tint = tintInT0 === -Infinity ? 1 : easeOut((t - tintInT0) / TIMING.tintIn);
         if (i === tintOutIndex) tint = Math.max(tint, 1 - easeOut((t - tintOutT0) / TIMING.tintOut));
         if (reduced && i === index && Number.isFinite(tintInT0)) tint = easeOut((t - tintInT0) / TIMING.reducedFade);
+        if (tintFollows) tint = clamp(1 - Math.abs(center(i) - cx) / g.slot, 0, 1);
         // Lupa: cada pestaña se agranda y se corre hacia afuera según cuánto la tapa la burbuja.
         const c = center(i);
         const cover = 1 - smoothstep(0.18 * w, 0.72 * w, Math.abs(c - cx));

@@ -1,10 +1,11 @@
 "use client";
 
+import { TabScreen } from "@/components/TabScreen";
 import React, { useLayoutEffect, useState } from "react";
 import { useMatch } from "@/context/MatchContext";
 import { useMatcherCatalog } from "@/hooks/useMatcherCatalog";
 import { CreateCrewModal } from "@/components/match/CreateCrewModal";
-import { ChevronRight, Loader2, LocateFixed, MessageSquare, Plus, Radar, Search } from "lucide-react";
+import { ChevronRight, LocateFixed, MessageSquare, Plus, Radar, Search } from "lucide-react";
 import Link from "next/link";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { SearchButton } from "@/components/ui/SearchButton";
@@ -26,6 +27,7 @@ import { eventPath } from "@/lib/eventPath";
 import { SwipeActionRow } from "@/components/match/SwipeActionRow";
 import { finderPath, type FindCrewChoice } from "@/lib/findMyCrew";
 import { FindCrewSheet } from "@/components/match/finder/FindCrewSheet";
+import { useScreenState } from "@/hooks/useScreenState";
 import { useNewBadge } from "@/hooks/useNewBadge";
 
 /** Crews temporales agrupadas por evento, en el orden en que llegan. */
@@ -39,25 +41,37 @@ function groupByEvent(crews: TempCrewSummary[]) {
   return [...groups.values()];
 }
 
-/** Botón que aparece al deslizar una crew hacia la izquierda: abre la búsqueda de la crew en la fiesta. */
-function FindMembersAction({ crewId }: { crewId: string }) {
+/** Una crew tuya: deslizarla hacia la izquierda abre la búsqueda de sus integrantes en la fiesta. */
+function FindMembersRow({ crewId, children }: { crewId: string; children: React.ReactNode }) {
+  const router = useRouter();
+  const path = finderPath(crewId);
   return (
-    <Link
-      href={finderPath(crewId)}
-      className="flex-1 flex flex-col items-center justify-center gap-1 bg-accent text-on-accent text-[13px] font-semibold leading-tight text-center px-2"
+    <SwipeActionRow
+      className="lg:rounded-card"
+      icon={<LocateFixed className="size-5" />}
+      label="Encontrar miembros"
+      onStart={() => router.prefetch(path)}
+      onAction={() => router.push(path)}
     >
-      <LocateFixed className="size-5" aria-hidden="true" />
-      Encontrar miembros
-    </Link>
+      {children}
+    </SwipeActionRow>
   );
 }
 
 export default function MatchPage() {
+  return (
+    <TabScreen tab="/match">
+      <MatchScreen />
+    </TabScreen>
+  );
+}
+
+function MatchScreen() {
   const { user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { squads, isLoadingSquads, squadsError, refreshSquads } = useMatch();
 
-  const [activeTab, setActiveTab] = useState<"squads" | "crews">("squads");
+  const [activeTab, setActiveTab] = useScreenState<"squads" | "crews">(`crews-tab:${user?.id ?? ""}`, "squads");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [searchCrewsQuery, setSearchCrewsQuery] = useState("");
   // Hoja "¿A qué crew buscás?" del radar del header. Se cierra al irse de la pantalla (cacheComponents la guarda).
@@ -284,7 +298,7 @@ export default function MatchPage() {
                       {permanentCrews.map((crew) => (
                         // Tocar una crew tuya abre su chat, como un grupo de WhatsApp; el detalle y el ranking
                         // están a un toque desde el encabezado del chat.
-                        <SwipeActionRow key={crew.id} className="lg:rounded-card" action={<FindMembersAction crewId={crew.id} />}>
+                        <FindMembersRow key={crew.id} crewId={crew.id}>
                         <Link
                           href={`/chat/squad/${crew.id}`}
                           className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors lg:p-4 lg:rounded-card lg:bg-surface lg:border lg:border-line"
@@ -303,7 +317,7 @@ export default function MatchPage() {
                             <span className="label-mono text-ink-3">pasos top</span>
                           </span>
                         </Link>
-                        </SwipeActionRow>
+                        </FindMembersRow>
                       ))}
                     </div>
                   </section>
@@ -363,9 +377,9 @@ export default function MatchPage() {
                         // Solo quien ya es integrante puede buscar a la crew (quien pidió unirse todavía no).
                         if (!crew.viewerRole) return row;
                         return (
-                          <SwipeActionRow key={crew.id} className="lg:rounded-card" action={<FindMembersAction crewId={crew.id} />}>
+                          <FindMembersRow key={crew.id} crewId={crew.id}>
                             {row}
-                          </SwipeActionRow>
+                          </FindMembersRow>
                         );
                       })}
                     </div>
@@ -547,7 +561,7 @@ export default function MatchPage() {
         }}
       />
       {tempToast && (
-        <div role="status" className="fixed left-4 right-4 bottom-[calc(var(--root-mobile-nav-clearance)+1rem)] z-40 mx-auto max-w-sm h-12 px-4 rounded-2xl bg-ink text-bg text-sm font-semibold flex items-center shadow-[0_12px_40px_rgba(0,0,0,0.5)] animate-fade-in md:bottom-8">
+        <div role="status" data-viewport-fixed="" className="fixed left-4 right-4 bottom-[calc(var(--root-mobile-nav-clearance)+1rem)] z-40 mx-auto max-w-sm h-12 px-4 rounded-2xl bg-ink text-bg text-sm font-semibold flex items-center shadow-[0_12px_40px_rgba(0,0,0,0.5)] animate-fade-in md:bottom-8">
           {tempToast}
         </div>
       )}

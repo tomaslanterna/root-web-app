@@ -17,9 +17,9 @@ test("active attendance can be cleared and voy! is a standalone selectable filte
   assert.doesNotMatch(events, /id: "going", label: "Voy"/);
 });
 
-test("pull to refresh uses the root mouth loader (bar that becomes the mouth) without a circular loader", () => {
-  assert.match(refresh, /<RootMouthLoader progress=\{pullY \/ 60\} active=\{refreshing\} leaving=\{leaving\}/);
-  assert.match(refresh, /MOUTH_MIN_MS/);
+test("pull to refresh uses the root lenses loader (bar that becomes the glasses) without a circular loader", () => {
+  assert.match(refresh, /<RootLensesLoader progress=\{pullY \/ 60\} active=\{refreshing\} leaving=\{leaving\}/);
+  assert.match(refresh, /LENSES_MIN_MS/);
   assert.match(rootLogo, /<RootBootAnimation variant="mark"/);
   assert.match(rootLogo, /aria-label="root"/);
   assert.doesNotMatch(refresh, /rounded-full bg-\[#14171F\]/);

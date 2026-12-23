@@ -1,5 +1,6 @@
 "use client";
 
+import { TabScreen } from "@/components/TabScreen";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -7,6 +8,7 @@ import { ChevronLeft, Plus, Search, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
+import { useScreenState } from "@/hooks/useScreenState";
 import { useTransfers } from "@/hooks/useTransfers";
 import { TransferListSkeleton } from "@/components/transfers/TransferSkeletons";
 import { TabIndicator } from "@/components/ui/TabIndicator";
@@ -14,11 +16,19 @@ import { formatMoney, transferBreakdown, transferRole, transferStatusLabel } fro
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 
 export default function TransfersPage() {
+  return (
+    <TabScreen tab="/transfers">
+      <TransfersScreen />
+    </TabScreen>
+  );
+}
+
+function TransfersScreen() {
   const router = useRouter();
   const goBack = useBackNavigation();
   const { user } = useAuth();
   const [search, setSearch] = useState("");
-  const [activeTab, setActiveTab] = useState<"explorar" | "mis-ofertas">("explorar");
+  const [activeTab, setActiveTab] = useScreenState<"explorar" | "mis-ofertas">(`transfers-tab:${user?.id ?? ""}`, "explorar");
   
   const { transfers, isLoading } = useTransfers(activeTab);
 

@@ -3,23 +3,36 @@ import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useMutation } from "@/hooks/useMutation";
 import { useEventCountry } from "@/hooks/useEventCountry";
+import { loadScreenData, readScreenData } from "@/lib/screenData";
+import type { EventCountry } from "@/lib/eventCountry";
 import { matchApi, type PermanentCrew } from "@/services/match";
 
 export function useMatcherCatalog() {
   const { user } = useAuth();
   const { country } = useEventCountry();
-  const { mutate: loadEvents, data: events, isLoading } = useMutation(matchApi.getEvents);
-  const { mutate: loadMyCrews, data: myCrewsData, isLoading: myCrewsLoading, error: myCrewsError } = useMutation(matchApi.getPermanentCrews);
-  const { mutate: loadAllCrews, data: allCrewsData, isLoading: allCrewsLoading, error: allCrewsError } = useMutation(matchApi.getAllPermanentCrews);
+  const myCrewsKey = `crews-mine:${user?.id ?? ""}`;
+  const allCrewsKey = `crews-all:${user?.id ?? ""}`;
+  const { mutate: loadEvents, data: events, isLoading } = useMutation((of: EventCountry) =>
+    loadScreenData(`crews-events:${of}`, () => matchApi.getEvents(of)),
+  );
+  const { mutate: loadMyCrews, data: myCrewsLoaded, error: myCrewsError } = useMutation((force: boolean) =>
+    loadScreenData(myCrewsKey, matchApi.getPermanentCrews, force),
+  );
+  const { mutate: loadAllCrews, data: allCrewsLoaded, error: allCrewsError } = useMutation((force: boolean) =>
+    loadScreenData(allCrewsKey, matchApi.getAllPermanentCrews, force),
+  );
+  // Al volver a la pestaña se vuelven a pedir, pero mientras tanto se ve lo que ya había.
+  const myCrewsData = myCrewsLoaded ?? readScreenData<PermanentCrew[]>(myCrewsKey);
+  const allCrewsData = allCrewsLoaded ?? readScreenData<PermanentCrew[]>(allCrewsKey);
   const { mutate: mutateCreateCrew, isLoading: isCreatingCrew } = useMutation(matchApi.createPermanentCrew);
   const { mutate: mutateJoinPublic, isLoading: isJoiningCrew } = useMutation(matchApi.joinPublicCrew);
 
   const [localCreatedCrews, setLocalCreatedCrews] = useState<PermanentCrew[]>([]);
 
-  const fetchCrews = useCallback(async () => {
-    const tasks: Promise<unknown>[] = [loadAllCrews(undefined)];
+  const fetchCrews = useCallback(async (force = false) => {
+    const tasks: Promise<unknown>[] = [loadAllCrews(force)];
     if (user?.id) {
-      tasks.push(loadMyCrews(undefined));
+      tasks.push(loadMyCrews(force));
     }
     await Promise.allSettled(tasks);
   }, [user?.id, loadMyCrews, loadAllCrews]);
@@ -67,7 +80,7 @@ export function useMatcherCatalog() {
         createdCrew,
         ...prev.filter((c) => c.id !== createdCrew.id),
       ]);
-      void fetchCrews();
+      void fetchCrews(true);
       return createdCrew.id;
     }
 
@@ -77,13 +90,12 @@ export function useMatcherCatalog() {
   /** Unirse a una crew pública del listado; devuelve su id. */
   const joinPublicCrew = async (crewId: string) => {
     const crew = await mutateJoinPublic(crewId);
-    void fetchCrews();
+    void fetchCrews(true);
     return crew?.id ?? crewId;
   };
 
+  // Solo la primera vez: un refresco no tapa la pantalla con el esqueleto.
   const isCatalogLoading =
-    myCrewsLoading ||
-    allCrewsLoading ||
     (allCrewsData === undefined && !allCrewsError) ||
     (user?.id ? myCrewsData === undefined && !myCrewsError : false);
 
@@ -97,6 +109,6 @@ export function useMatcherCatalog() {
     createCrew,
     joinPublicCrew,
     isJoiningCrew,
-    refreshCrews: fetchCrews,
+    refreshCrews: () => fetchCrews(true),
   };
 }

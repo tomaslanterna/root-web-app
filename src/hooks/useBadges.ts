@@ -2,12 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation } from "./useMutation";
+import { useAuth } from "@/context/AuthContext";
+import { readScreenData, writeScreenData } from "@/lib/screenData";
 import { getBadges, getBadgeLineup, getMyEventBadge } from "@/services/badges";
 import { surveysApi, type SubmitSurveyPayload } from "@/services/surveys";
 import type { BadgePage, BadgeLineup, EventBadge } from "@/types/badges";
 
 export function useBadgeCollection(username: string) {
-  const [page, setPage] = useState<BadgePage | null>(null);
+  const { user } = useAuth();
+  // Las propias traen reseñas: la clave lleva quién mira, para no mostrarle a una cuenta lo de otra.
+  const cacheKey = `badges:${user?.id ?? ""}:${username}`;
+  const [page, setPage] = useState<BadgePage | null>(() => readScreenData<BadgePage>(cacheKey) ?? null);
+  useEffect(() => {
+    if (page) writeScreenData(cacheKey, page);
+  }, [cacheKey, page]);
   const revision = useRef(0);
   const list = useMutation(
     ({ offset }: { offset: number; revision: number }) => getBadges(username, offset),

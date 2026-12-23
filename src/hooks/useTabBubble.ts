@@ -207,5 +207,20 @@ export function useTabBubble(navRef: RefObject<HTMLElement | null>, shownIndex: 
     [kick],
   );
 
-  return { grab, dragTo, release };
+  const slide = useCallback(
+    (position: number) => {
+      motion.current?.slide(position, seconds());
+      kick();
+    },
+    [kick],
+  );
+  const slideEnd = useCallback(
+    (index: number) => {
+      motion.current?.slideEnd(index, seconds());
+      kick();
+    },
+    [kick],
+  );
+
+  return { grab, dragTo, release, slide, slideEnd };
 }
