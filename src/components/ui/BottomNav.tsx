@@ -28,6 +28,7 @@ import { canUseTransfers } from "@/lib/transfersAccess";
 import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
+import { slideToTab, subscribeTabSlide } from "@/lib/tabPager";
 import { scrollScreenToTop } from "@/lib/scrollToTop";
 import { useSlidingPill } from "@/hooks/useSlidingPill";
 import { useTabBubble } from "@/hooks/useTabBubble";
@@ -67,6 +68,8 @@ export function BottomNav() {
 
   useEffect(() => {
     setIsVisible(true);
+    // Al pasar de pestaña la pantalla nueva aparece en su propio scroll: eso no es "scrollear hacia abajo".
+    lastScrollY.current = window.scrollY;
   }, [pathname]);
 
   useEffect(() => {
@@ -201,17 +204,38 @@ export function BottomNav() {
     setIsVisible(true);
   };
 
+  // Pasar de pantalla con el dedo: la burbuja acompaña a las pantallas (useTabPager).
+  const { slide: slideBubble, slideEnd: endBubbleSlide } = bubble;
+  useEffect(
+    () =>
+      subscribeTabSlide((event) => {
+        if (event.type === "move") {
+          slideBubble(event.position);
+          return;
+        }
+        endBubbleSlide(event.index);
+        if (event.changed) setPendingIndex(event.index);
+      }),
+    [slideBubble, endBubbleSlide],
+  );
+
+  // Va a una pestaña con las dos pantallas deslizándose juntas (como el gesto); donde no se anima, cambia al instante.
+  const openTab = (index: number) => {
+    const { href } = visibleMobileItems[index];
+    const back = index < activeMobileIndex;
+    setPendingIndex(index);
+    if (slideToTab(href, back ? -1 : 1)) return;
+    setNavDirection(back ? "back" : "forward");
+    markTabSwitch();
+    router.push(href);
+  };
+
   // Como en WhatsApp: mantener apretado la barra agarra la píldora; al soltar sobre una pestaña se va a esa.
   const { drag, cancel: cancelDrag, handlers: dragHandlers } = useTabDrag({
     count: visibleMobileItems.length,
     padding: 6, // --root-nav-pad
     activeIndex: activeMobileIndex,
-    onSelect: (index) => {
-      setNavDirection(index < activeMobileIndex ? "back" : "forward");
-      markTabSwitch();
-      setPendingIndex(index);
-      router.push(visibleMobileItems[index].href);
-    },
+    onSelect: openTab,
     onReselect: () => backToTop(),
     onGrab: bubble.grab,
     onMove: bubble.dragTo,
@@ -377,8 +401,9 @@ export function BottomNav() {
                   backToTop();
                   return;
                 }
-                setNavDirection(index < activeMobileIndex ? "back" : "forward");
-                markTabSwitch();
+                if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                event.preventDefault();
+                openTab(index);
               }}
               className="root-nav__item"
             >

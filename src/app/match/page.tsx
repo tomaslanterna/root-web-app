@@ -1,5 +1,6 @@
 "use client";
 
+import { TabScreen } from "@/components/TabScreen";
 import React, { useLayoutEffect, useState } from "react";
 import { useMatch } from "@/context/MatchContext";
 import { useMatcherCatalog } from "@/hooks/useMatcherCatalog";
@@ -53,6 +54,14 @@ function FindMembersAction({ crewId }: { crewId: string }) {
 }
 
 export default function MatchPage() {
+  return (
+    <TabScreen tab="/match">
+      <MatchScreen />
+    </TabScreen>
+  );
+}
+
+function MatchScreen() {
   const { user, isLoading: authLoading } = useAuth();
   const router = useRouter();
   const { squads, isLoadingSquads, squadsError, refreshSquads } = useMatch();
@@ -547,7 +556,7 @@ export default function MatchPage() {
         }}
       />
       {tempToast && (
-        <div role="status" className="fixed left-4 right-4 bottom-[calc(var(--root-mobile-nav-clearance)+1rem)] z-40 mx-auto max-w-sm h-12 px-4 rounded-2xl bg-ink text-bg text-sm font-semibold flex items-center shadow-[0_12px_40px_rgba(0,0,0,0.5)] animate-fade-in md:bottom-8">
+        <div role="status" data-viewport-fixed="" className="fixed left-4 right-4 bottom-[calc(var(--root-mobile-nav-clearance)+1rem)] z-40 mx-auto max-w-sm h-12 px-4 rounded-2xl bg-ink text-bg text-sm font-semibold flex items-center shadow-[0_12px_40px_rgba(0,0,0,0.5)] animate-fade-in md:bottom-8">
           {tempToast}
         </div>
       )}

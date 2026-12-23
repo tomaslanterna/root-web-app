@@ -196,6 +196,9 @@ main[data-pop-enter] { animation: pop-enter 280ms cubic-bezier(0.22, 0.61, 0.36,
   /* Capacitor 8 supplies these on Android; browsers/iOS use their native env(). */
   --root-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --root-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  /* Esquinas de la pantalla al pasar de una pestaña a otra (useTabPager): las del teléfono. Con Face ID el margen de abajo
+     es 34 px y dan ~54; en teléfonos de pantalla recta quedan apenas redondeadas. */
+  --root-page-radius: clamp(12px, calc(var(--root-safe-bottom) * 1.6), 55px);
   /* Lugar que ocupa la barra inferior mobile (components/ui/root-nav.css): 60px de alto, a 14px del borde o
      safe area - 12px (22px en iPhone con Face ID). Cada pantalla deja abajo --root-mobile-nav-clearance (+ su margen)
      para que el último elemento no quede tapado; el contenido igual pasa por detrás del vidrio al scrollear. */
@@ -696,7 +699,7 @@ input[type="date"]::-webkit-date-and-time-value {
    1. Cambio de pantalla: la pantalla nueva entra sola, con una animación de `translate` y `opacity` (PageTransition y
       lib/navDirection.ts): desde la derecha al abrir, desde la izquierda al volver. No se usan View Transitions: obligan
       a sacar una foto de la pantalla que se va y de la que llega antes de moverse, y en iPhone, saliendo de la home de
-      eventos, la app quedaba congelada 1–2 s (dic 2026). Las pestañas de la barra cambian al instante.
+      eventos, la app quedaba congelada 1–2 s (dic 2026). Las pestañas de la barra usan useTabPager.
    2. Pestañas: el contenido nuevo entra con .tab-panel-in y el indicador (TabIndicator) se desliza.
    3. Botones, pestañas y opciones cambian de color con transición en vez de saltar. */
 

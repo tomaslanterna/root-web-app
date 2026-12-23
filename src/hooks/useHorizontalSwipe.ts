@@ -4,9 +4,26 @@ import { useEffect, useRef, useState } from "react";
 import { swipeIntent, swipeThreshold } from "@/lib/horizontalSwipe";
 
 /** false si el elemento está oculto (display: none propio o de un ancestro, como una pantalla guardada por Activity). */
-function isShown(el: HTMLElement) {
+export function isShown(el: HTMLElement) {
   if (typeof el.checkVisibility === "function") return el.checkVisibility();
   return el.getClientRects().length > 0;
+}
+
+/**
+ * ¿Hay una capa abierta encima de `node`, o el gesto empezó en `from`, dentro de una fila con scroll horizontal?
+ * Es caro: se mira recién cuando el gesto resulta horizontal, no en cada toque, así un scroll vertical no paga nada al
+ * empezar.
+ */
+export function isSwipeBlocked(node: HTMLElement, from: Element | null) {
+  // Solo capas visibles: las pantallas que se dejaron atrás siguen en el DOM ocultas (cacheComponents las guarda con
+  // <Activity>), y una capa suya no tiene que frenar el gesto en la pantalla de ahora.
+  if (Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"], [role="dialog"], [data-swipe-block]')).some((dialog) => dialog !== node && !dialog.contains(node) && isShown(dialog))) return true;
+  let target = from;
+  while (target && target !== node) {
+    if (target.scrollWidth > target.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(target).overflowX)) return true;
+    target = target.parentElement;
+  }
+  return false;
 }
 
 // Scoped to the owning screen, never a document-level gesture handler.
@@ -32,19 +49,6 @@ export function useHorizontalSwipe(direction: -1 | 1, enabled: boolean, onComple
     let delta = 0;
     let suppressClick = false;
     const reset = () => { start = null; delta = 0; setDistance(0); setDragging(false); };
-    // Lo caro (buscar capas abiertas y filas con scroll horizontal) se mira recién cuando el gesto resulta horizontal,
-    // no en cada toque: así un scroll vertical no paga nada al empezar.
-    const blocked = (from: Element | null) => {
-      // Solo capas visibles: las pantallas que se dejaron atrás siguen en el DOM ocultas (cacheComponents las guarda con
-      // <Activity>), y una capa suya no tiene que frenar el gesto en la pantalla de ahora.
-      if (Array.from(document.querySelectorAll<HTMLElement>('[aria-modal="true"], [role="dialog"], [data-swipe-block]')).some((dialog) => dialog !== node && !dialog.contains(node) && isShown(dialog))) return true;
-      let target = from;
-      while (target && target !== node) {
-        if (target.scrollWidth > target.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(target).overflowX)) return true;
-        target = target.parentElement;
-      }
-      return false;
-    };
     const begin = (event: TouchEvent) => {
       if (start?.locked) feedbackRef.current?.onCancel();
       suppressClick = false;
@@ -65,7 +69,7 @@ export function useHorizontalSwipe(direction: -1 | 1, enabled: boolean, onComple
         const intent = swipeIntent(dx, dy, direction);
         if (intent === "cancel") { reset(); return; }
         if (intent === "pending") return;
-        if (blocked(start.target)) { reset(); return; }
+        if (isSwipeBlocked(node, start.target)) { reset(); return; }
         start.locked = true;
         setDragging(true);
       }

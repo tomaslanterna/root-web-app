@@ -172,3 +172,38 @@ test("coming back after a long pause jumps to the end instead of replaying", () 
   assert.ok(f.settled);
   assert.equal(f.glass, 0);
 });
+
+test("sliding between screens: the bubble follows the finger resting, the lime crosses with it and it settles on release", () => {
+  const g = big();
+  const m = createTabMotion(g, 0);
+  m.frame(0);
+  let f;
+  for (let t = 0.1; t <= 0.8; t += 1 / 120) {
+    m.slide(0.5, t);
+    f = m.frame(t);
+    assert.equal(f.glass, 0);
+    assert.ok(f.height <= g.rest.h * 1.15);
+  }
+  const mid = (center(g, 0) + center(g, 1)) / 2;
+  assert.ok(Math.abs((f.left + f.right) / 2 - mid) < 0.5);
+  assert.ok(Math.abs(f.items[0].tint - 0.5) < 0.05 && Math.abs(f.items[1].tint - 0.5) < 0.05);
+  m.slideEnd(1, 0.81);
+  for (let t = 0.82; t <= 1.8; t += 1 / 120) f = m.frame(t);
+  assert.equal(f.settled, true);
+  assert.equal(f.index, 1);
+  assert.ok(f.items[1].tint > 0.98 && f.items[0].tint < 0.02);
+  // La ruta llega después: tap a la misma pestaña no la vuelve a mover.
+  m.tap(1, 1.81);
+  assert.equal(m.frame(1.82).settled, true);
+});
+
+test("letting go halfway brings the bubble back to its tab", () => {
+  const g = big();
+  const m = createTabMotion(g, 1);
+  m.frame(0);
+  for (let t = 0.1; t <= 0.4; t += 1 / 120) m.slide(1.3, t);
+  m.slideEnd(1, 0.41);
+  const f = m.frame(0.9);
+  m.frame(1.4);
+  assert.ok(Math.abs((f.left + f.right) / 2 - center(g, 1)) < 1);
+});

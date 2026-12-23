@@ -1,5 +1,6 @@
 "use client";
 
+import { TabScreen } from "@/components/TabScreen";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -14,6 +15,14 @@ import { formatMoney, transferBreakdown, transferRole, transferStatusLabel } fro
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 
 export default function TransfersPage() {
+  return (
+    <TabScreen tab="/transfers">
+      <TransfersScreen />
+    </TabScreen>
+  );
+}
+
+function TransfersScreen() {
   const router = useRouter();
   const goBack = useBackNavigation();
   const { user } = useAuth();
