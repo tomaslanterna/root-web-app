@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { RootMouthLoader } from '@/components/ui/RootMouthLoader';
-import { MOUTH_EXIT_MS, MOUTH_MIN_MS } from '@/lib/rootMouth';
+import { RootLensesLoader } from '@/components/ui/RootLensesLoader';
+import { LENSES_EXIT_MS, LENSES_MIN_MS } from '@/lib/rootLenses';
 
 interface PullToRefreshProps {
   onRefresh: () => Promise<void>;
@@ -12,6 +12,10 @@ interface PullToRefreshProps {
   /** Apagado: no reacciona a gestos ni escucha nada, pero deja la misma estructura (ver GlobalPullToRefresh). */
   disabled?: boolean;
 }
+
+const SETTLE = "transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)";
+/** Al terminar de cargar el contenido espera a que los lentes se cierren en la raya: si sube antes, la pisa. */
+const SETTLE_AFTER_LENSES = "transform 0.42s cubic-bezier(0.37, 0, 0.63, 1) 0.16s";
 
 /** true si el toque empezó dentro de algo que ya tiene scroll propio hacia abajo (chat, modal, lista interna). */
 function startsInScrolledArea(target: EventTarget | null) {
@@ -49,7 +53,7 @@ function translateY(el: Element | null) {
 export function PullToRefresh({ onRefresh, children, mouse = true, disabled = false }: PullToRefreshProps) {
   const [pullY, setPullY] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  // Terminó de cargar: la boca se achica y se desvanece mientras el contenido sube.
+  // Terminó de cargar: los lentes se cierran en una raya que desaparece mientras el contenido sube.
   const [leaving, setLeaving] = useState(false);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pullActive, setPullActive] = useState(false);
@@ -128,14 +132,14 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
       setRefreshing(true);
       setPullY(60); // Mantener el loader visible
       try {
-        // La boca termina de armarse y se ve un momento quieta aunque la recarga sea instantánea.
-        await Promise.all([onRefresh(), new Promise((resolve) => setTimeout(resolve, MOUTH_MIN_MS))]);
+        // Los lentes terminan de armarse y el brillo pasa entero aunque la recarga sea instantánea.
+        await Promise.all([onRefresh(), new Promise((resolve) => setTimeout(resolve, LENSES_MIN_MS))]);
       } finally {
         setLeaving(true);
         setRefreshing(false);
         setPullY(0);
         if (leaveTimer.current) clearTimeout(leaveTimer.current);
-        leaveTimer.current = setTimeout(() => setLeaving(false), MOUTH_EXIT_MS);
+        leaveTimer.current = setTimeout(() => setLeaving(false), LENSES_EXIT_MS);
       }
     } else {
       // Si no jaló lo suficiente, lo devolvemos a 0 suavemente
@@ -178,7 +182,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
   useLayoutEffect(() => {
     const content = contentRef.current;
     if (!content) return;
-    const transition = pullActive ? "none" : "transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)";
+    const transition = pullActive ? "none" : leaving ? SETTLE_AFTER_LENSES : SETTLE;
 
     const sync = () => {
       const previous = headerRef.current;
@@ -208,10 +212,10 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
     });
     observer.observe(content, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [pullY, pullActive]);
+  }, [pullY, pullActive, leaving]);
 
-  // El ícono asoma desde abajo del header y queda centrado en el hueco que abre el gesto.
-  const iconY = Math.min(pullY - 30, (pullY - 30) / 2);
+  // El loader (32 px de alto) queda centrado en el hueco que abre el gesto. Al irse se queda donde estaba.
+  const iconY = (leaving ? 60 : pullY) / 2 - 16;
 
   return (
     <div 
@@ -225,9 +229,8 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
       onMouseLeave={handleTouchEnd}
       className="relative w-full h-full"
     >
-      {/* La boca de root baja con el gesto, al estilo de Amazon: mientras se tira la raya se va pintando; al soltar se
-          dobla en la boca con el color ya pintado y queda quieta; al terminar se achica y se va con el contenido. No
-          usa cápsula ni spinner circular. */}
+      {/* Los lentes de root bajan con el gesto: mientras se tira se pinta una raya larga; al soltar se transforma en los
+          lentes y un brillo los cruza hasta que termina; al irse se cierran en la raya, que desaparece. No usa cápsula ni spinner circular. */}
       <div
         role="status"
         aria-live="polite"
@@ -239,11 +242,11 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
           className="flex w-full justify-center"
           style={{
             transform: `translateY(${iconY}px)`,
-            opacity: Math.min(1, pullY / 42),
-            transition: pullActive ? "none" : "transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s",
+            opacity: leaving ? 1 : Math.min(1, pullY / 30),
+            transition: pullActive || leaving ? "none" : `${SETTLE}, opacity 0.3s`,
           }}
         >
-          <RootMouthLoader progress={pullY / 60} active={refreshing} leaving={leaving} width={60} />
+          <RootLensesLoader progress={pullY / 60} active={refreshing} leaving={leaving} />
         </div>
       </div>
 
@@ -254,7 +257,7 @@ export function PullToRefresh({ onRefresh, children, mouse = true, disabled = fa
         style={{
           // Sin transform en reposo: un transform rompería los position: fixed de la página (headers, modales).
           transform: pullY > 0 ? `translateY(${pullY}px)` : undefined,
-          transition: pullActive ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)'
+          transition: pullActive ? 'none' : leaving ? SETTLE_AFTER_LENSES : SETTLE
         }}
         className="w-full h-full"
       >
