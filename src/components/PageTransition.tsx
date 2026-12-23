@@ -7,7 +7,7 @@ import { clearTabSwitch, isTabSwitchPending, pageEnterAnimation, takePopNavigati
 /**
  * Entrada de la pantalla nueva al cambiar de pantalla: en el teléfono desde la derecha al abrir y desde la izquierda al
  * volver, en escritorio un fundido (`pageEnterAnimation` en lib/navDirection.ts). La barra de navegación está afuera de
- * este contenedor y queda quieta. Los cambios de pestaña son instantáneos (markTabSwitch) y las pantallas que se animan
+ * este contenedor y queda quieta. Los cambios de pestaña se animan aparte (useTabPager, markTabSwitch) y las pantallas que se animan
  * solas (bandeja de mensajes, gesto de volver) lo apagan con skipPageTransition.
  *
  * No es un View Transition: en iPhone, saliendo de la home de eventos, sacar la foto de las dos pantallas dejaba la

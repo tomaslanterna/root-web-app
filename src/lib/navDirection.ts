@@ -27,9 +27,8 @@ export function setNavDirection(direction: "forward" | "back") {
 }
 
 /**
- * Tocar una pestaña de la barra cambia de pantalla al instante, sin la entrada desde el costado (como la barra de
- * pestañas de iOS o Instagram). Lo mismo con el gesto de deslizar entre pestañas (TabSwipe). La entrada queda para
- * abrir y volver de una pantalla (evento, perfil, chat). PageTransition lo lee al confirmarse la navegación y lo borra.
+ * Las pestañas no usan la entrada desde el costado de PageTransition: en el teléfono las dos pantallas ya se deslizaron
+ * juntas antes de cambiar la ruta (useTabPager) y en escritorio el cambio es instantáneo. La entrada queda para abrir y volver de una pantalla (evento, perfil, chat). PageTransition lo lee al confirmarse la navegación y lo borra.
  */
 let tabSwitchUntil = 0;
 

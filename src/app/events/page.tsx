@@ -1,6 +1,7 @@
  "use client";
 
- import { type CSSProperties, FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+ import { TabScreen } from "@/components/TabScreen";
+import { type CSSProperties, FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
  import { useRouter } from "next/navigation";
  import {
    ArrowRight,
@@ -190,7 +191,11 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      // Pasar de "todavía no se sabe" al país no es un cambio: no se vuelve a montar.
      setShown({ country, switches: shown.switches + (shown.country && country ? 1 : 0) });
    }
-   return <EventsScreen key={shown.switches} country={country} />;
+   return (
+     <TabScreen tab="/events">
+       <EventsScreen key={shown.switches} country={country} />
+     </TabScreen>
+   );
  }
 
  function EventsScreen({ country }: { country: EventCountry | null }) {
@@ -889,7 +894,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
        </header>
 
        {/* La parte del reflejo que queda detrás del contenido, debajo del header y los filtros. */}
-       <div aria-hidden="true" className="fixed inset-x-0 top-0 z-0 h-[300px] pointer-events-none md:hidden">
+       <div aria-hidden="true" data-viewport-fixed="" className="fixed inset-x-0 top-0 z-0 h-[300px] pointer-events-none md:hidden">
          <HeaderGlow src={glowSrc} />
        </div>
 

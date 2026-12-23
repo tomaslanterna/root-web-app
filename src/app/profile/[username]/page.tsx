@@ -1,5 +1,6 @@
 "use client";
 
+import { TabScreen } from "@/components/TabScreen";
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -37,9 +38,20 @@ import { POST_DELETED_EVENT } from "@/lib/localPosts";
 interface ProfileUser extends AuthUser { followers?: string[]; following?: string[] }
 
 export default function UserProfilePage() {
+  const params = useParams();
+  const { user } = useAuth();
+  // Sin usuario en la ruta es la vista previa de "Perfil" al deslizar desde otra pestaña (TabPreviews): el propio.
+  const username = (params.username as string | undefined) ?? user?.username ?? "";
+  return (
+    <TabScreen tab={`/profile/${username}`}>
+      <ProfileScreen username={username} />
+    </TabScreen>
+  );
+}
+
+function ProfileScreen({ username }: { username: string }) {
   const router = useRouter();
   const goBack = useBackNavigation();
-  const params = useParams();
   const searchParams = useSearchParams();
   const fromSearch = searchParams.get("from") === "search";
   const fromCommunities = searchParams.get("from") === "communities";
@@ -48,7 +60,6 @@ export default function UserProfilePage() {
     requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
       ? requestedReturnTo
       : "/communities";
-  const username = params.username as string;
   const { user: currentUser, isLoading: authLoading } = useAuth();
 
   const [profileUser, setProfileUser] = useState<ProfileUser | null>(null);
@@ -630,6 +641,7 @@ export default function UserProfilePage() {
               type="button"
               onClick={handleStartUpload}
               aria-label="Subir foto"
+              data-viewport-fixed=""
               className="fixed right-5 bottom-[calc(var(--root-mobile-nav-clearance)+0.75rem)] md:bottom-8 md:right-8 z-40 size-14 rounded-full bg-accent text-on-accent shadow-[0_8px_30px_rgba(212,255,0,0.35)] flex items-center justify-center hover:scale-105 active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
             >
               <Plus className="size-7" strokeWidth={2.4} aria-hidden="true" />

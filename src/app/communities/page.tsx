@@ -1,5 +1,6 @@
 "use client";
 
+import { TabScreen } from "@/components/TabScreen";
 import { FormEvent, useEffect, useState } from "react";
 import type { AxiosError } from "axios";
 import { useRouter } from "next/navigation";
@@ -34,6 +35,14 @@ const emptyCommunity: CreateCommunityInput = {
 };
 
 export default function CommunitiesPage() {
+  return (
+    <TabScreen tab="/communities">
+      <CommunitiesScreen />
+    </TabScreen>
+  );
+}
+
+function CommunitiesScreen() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
   const [scope, setScope] = useState<"mine" | "explore">("explore");

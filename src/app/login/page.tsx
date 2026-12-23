@@ -1,5 +1,6 @@
 "use client";
 
+import { TabScreen } from "@/components/TabScreen";
 import React, { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
@@ -20,6 +21,14 @@ const subscribeNativePlatform = () => () => {};
 const accountWasDeleted = () => new URLSearchParams(window.location.search).has(ACCOUNT_DELETED_PARAM);
 
 export default function LoginPage() {
+  return (
+    <TabScreen tab="/login">
+      <LoginScreen />
+    </TabScreen>
+  );
+}
+
+function LoginScreen() {
   const showDeletedNotice = React.useSyncExternalStore(subscribeNativePlatform, accountWasDeleted, () => false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
