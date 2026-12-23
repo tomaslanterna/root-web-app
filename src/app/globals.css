@@ -361,6 +361,13 @@ input, textarea, [contenteditable="true"] {
     pointer-events: none;
   }
 
+  /* Vidrio de color fijo, que no toma el de atrás: la cápsula de los encabezados (HeaderCapsule), igual en todas las pantallas. */
+  .glass--neutral {
+    --glass-tint: #1c1e21;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
   /* Luz bajo el dedo. */
   .glass > :is(a, button)::after {
     content: "";
