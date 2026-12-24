@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { ChevronLeft, FileText, ShieldAlert, Sparkles, Users, Activity, Ticket, Ban, Trash2 } from "lucide-react";
+import { ChevronLeft, FileText, ShieldAlert, Sparkles, Users, Activity, Ticket, Ban, Trash2, ShieldCheck } from "lucide-react";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { SUPPORT_EMAIL } from "@/lib/support";
@@ -26,7 +26,7 @@ export default function TermsPage() {
           </button>
           <div className="flex-1 min-w-0">
             <h1 className="font-display header-title-fit m-0 truncate">Términos y Condiciones</h1>
-            <p className="text-[11px] text-ink-3 m-0">Última actualización: Noviembre 2026</p>
+            <p className="text-[11px] text-ink-3 m-0">Última actualización: Diciembre 2026</p>
           </div>
         </div>
       </header>
@@ -136,13 +136,58 @@ export default function TermsPage() {
           </p>
         </section>
 
-        {/* 7. Eliminación de Cuenta */}
+        {/* 7. Seguridad infantil (estándares contra la EASI que pide Google Play: el link va a /terms#seguridad-infantil) */}
+        <section
+          id="seguridad-infantil"
+          className="scroll-mt-28 rounded-card border border-line bg-surface p-5 space-y-2.5"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 bg-danger/10 rounded-control text-danger shrink-0">
+              <ShieldCheck className="size-4" />
+            </div>
+            <h2 className="text-base font-bold text-ink m-0">7. Seguridad Infantil: Tolerancia Cero frente a la Explotación y el Abuso Sexual Infantil</h2>
+          </div>
+          <p className="text-ink-2 m-0">
+            Root, operado por <strong className="text-ink font-semibold">EM Network</strong>, prohíbe de forma absoluta cualquier forma de <strong className="text-ink font-semibold">explotación y abuso sexual infantil (EASI)</strong> en la plataforma. Estos son nuestros estándares de seguridad infantil:
+          </p>
+          <ul className="m-0 pl-4 space-y-1 text-xs text-ink-2 list-disc">
+            <li>
+              Está prohibido crear, subir, compartir, pedir o promocionar <strong className="text-ink font-semibold">material de abuso sexual infantil (MASI / CSAM)</strong>, así como cualquier contenido que sexualice a menores de edad.
+            </li>
+            <li>
+              Está prohibido usar Root para contactar a menores con fines sexuales (grooming), para su explotación o trata, o para la sextorsión.
+            </li>
+            <li>
+              Root es solo para mayores de 18 años. Las cuentas de menores de edad se eliminan apenas las detectamos.
+            </li>
+          </ul>
+          <p className="text-xs font-semibold text-ink m-0 pt-1">Cómo denunciar</p>
+          <p className="text-xs text-ink-2 m-0">
+            Dentro de la app podés reportar publicaciones y bloquear perfiles. También podés escribirnos a{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent underline-offset-2 hover:underline">{SUPPORT_EMAIL}</a>{" "}
+            con el asunto &quot;Seguridad infantil&quot;. Estas denuncias se revisan con prioridad.
+          </p>
+          <p className="text-xs font-semibold text-ink m-0 pt-1">Qué hacemos</p>
+          <ul className="m-0 pl-4 space-y-1 text-xs text-ink-2 list-disc">
+            <li>Eliminamos el contenido y suspendemos de forma definitiva las cuentas involucradas.</li>
+            <li>
+              Informamos el material de abuso sexual infantil al National Center for Missing &amp; Exploited Children (NCMEC) y a las autoridades competentes de Uruguay, Argentina o el país que corresponda, y colaboramos con sus investigaciones.
+            </li>
+            <li>Conservamos la información necesaria para esas investigaciones, conforme a la ley.</li>
+          </ul>
+          <p className="text-xs text-ink-2 m-0 pt-1">
+            Root cumple con las leyes de protección de niñas, niños y adolescentes aplicables. Por cualquier consulta sobre nuestras prácticas de seguridad infantil, nuestro contacto designado es{" "}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent underline-offset-2 hover:underline">{SUPPORT_EMAIL}</a>.
+          </p>
+        </section>
+
+        {/* 8. Eliminación de Cuenta */}
         <section className="rounded-card border border-line bg-surface p-5 space-y-2.5">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-accent/10 rounded-control text-accent shrink-0">
               <Trash2 className="size-4" />
             </div>
-            <h2 className="text-base font-bold text-ink m-0">7. Eliminación de Cuenta y Contacto</h2>
+            <h2 className="text-base font-bold text-ink m-0">8. Eliminación de Cuenta y Contacto</h2>
           </div>
           <p className="text-ink-2 m-0">
             Tenés derecho a solicitar y ejecutar la eliminación de tu cuenta en cualquier momento desde los ajustes de tu perfil. Al eliminar tu cuenta se revocarán todos tus accesos y se borrarán tus datos asociados conforme a nuestra Política de Privacidad.
