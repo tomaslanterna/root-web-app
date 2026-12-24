@@ -72,11 +72,11 @@ export function DanceStatsWidget({ crewRank }: { crewRank?: { rank: number; crew
   const totalSteps = sessions.reduce((acc, s) => acc + s.stepsCount, 0);
 
   return (
-    <div className="steps-card-wrap">
+    <div className="glass crews-glass steps-card">
       <Link
         href="/dance-ranker"
         aria-label={last ? `Tus pasos: ${formatSteps(totalSteps)}. Ver Dance Stats` : "Tus pasos. Ver Dance Stats"}
-        className="steps-card transition-transform active:scale-[0.99] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="relative block h-full rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <span className="absolute left-5 top-[18px] flex items-center gap-[7px] font-display text-[11px] leading-[15px] tracking-[0.04em] text-accent">
           <DancerFigureIcon className="size-[15px]" strokeWidth={2.2} aria-hidden="true" />
@@ -93,11 +93,11 @@ export function DanceStatsWidget({ crewRank }: { crewRank?: { rank: number; crew
               <span className={cn("font-display leading-none tabular-nums", totalSteps >= 1_000_000 ? "text-[40px]" : "text-[52px]")}>
                 {formatSteps(totalSteps)}
               </span>
-              <span className="text-[15px] text-[#8E8E93]">pasos</span>
+              <span className="text-[15px] text-white/70">pasos</span>
             </span>
             {/* Una línea; con nombres largos pasa a dos, sin mover la tarjeta. */}
             <span className="absolute bottom-2 left-5 right-4 top-[100px] flex items-center">
-              <span className="line-clamp-2 text-[13px] leading-[18px] tracking-[-0.015em] text-[#8E8E93]">
+              <span className="line-clamp-2 text-[13px] leading-[18px] tracking-[-0.015em] text-white/70">
                 {last ? (
                   <>
                     Última fiesta · <span className="font-semibold text-[#F5F5F7]">{last.eventTitle}</span>{"\u00a0· "}
