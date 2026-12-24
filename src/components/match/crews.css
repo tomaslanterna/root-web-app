@@ -1,34 +1,38 @@
 /* Pestaña Crews (rediseño del 23/12, rediseño-crews/PROMPT.md). El vidrio va solo en el header, "Tus pasos",
    "Armá otra crew" y la barra de abajo; las tarjetas de cada crew son sólidas. */
 
-/* ---------- Tus pasos: el vidrio del pase del evento, sobre un resplandor lima ---------- */
-.steps-card-wrap {
-  position: relative;
+/* ---------- Vidrio de "Tus pasos" y "Armá otra crew" ----------
+   Es `.glass` (globals.css) con el filo de la barra de abajo: transparente en el medio, la luz se junta en el borde. Sin
+   velos blancos ni resplandor lima detrás: sobre negro lo volvían un plástico verdoso (Emil, 23/12: "está raro"). */
+.crews-glass {
+  --glass-tint: rgba(28, 28, 32, 0.2);
+  --glass-touch: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.42),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.16),
+    inset 0 3px 8px -3px rgba(255, 255, 255, 0.4),
+    inset 0 -4px 9px -4px rgba(255, 255, 255, 0.24),
+    inset 0 0 14px rgba(255, 255, 255, 0.07),
+    0 1px 3px rgba(0, 0, 0, 0.2),
+    0 8px 28px rgba(0, 0, 0, 0.3);
 }
-.steps-card-wrap::before {
-  content: "";
-  position: absolute;
-  inset: -18px;
-  background: radial-gradient(60% 50% at 50% 50%, rgba(212, 255, 0, 0.12), rgba(212, 255, 0, 0) 70%);
-  pointer-events: none;
+.crews-glass::before {
+  padding: 1px;
 }
 
+/* ---------- Tus pasos ---------- */
 .steps-card {
-  position: relative;
-  display: block;
+  --glass-gloss: radial-gradient(90% 80% at 12% 0%, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, transparent 72%, rgba(255, 255, 255, 0.05));
   height: 150px;
-  border-radius: 24px;
-  overflow: hidden;
+  border-radius: 26px;
   color: #f5f5f7;
-  background:
-    radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 55%),
-    linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.07));
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 10px 28px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(12px) saturate(210%) brightness(1.5);
+  backdrop-filter: blur(12px) saturate(210%) brightness(1.5);
+}
+/* Es grande: crece menos que un botón al tocarla. */
+.steps-card:has(> a:active) {
+  scale: 1.015;
 }
 
 .steps-card__go {
@@ -78,50 +82,23 @@
 
 /* ---------- "+ Armá otra crew" ---------- */
 .crew-glass-btn {
-  position: relative;
-  isolation: isolate;
-  height: 46px;
-  padding: 0 22px;
-  border: 1.5px solid transparent;
-  border-radius: 23px;
+  --glass-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 45%, transparent 60%, rgba(255, 255, 255, 0.07));
+  height: 50px;
+  border-radius: 25px;
   color: #d4ff00;
-  background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04) 50%, rgba(212, 255, 0, 0.06)) padding-box,
-    linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.14) 55%, rgba(212, 255, 0, 0.35)) border-box;
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 22px rgba(0, 0, 0, 0.35);
 }
-/* Reflejo curvo. */
-.crew-glass-btn::after {
-  content: "";
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  top: 2px;
-  height: 18px;
-  border-radius: 12px 12px 8px 8px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0));
-  pointer-events: none;
-}
-/* Resplandor lima detrás. */
-.crew-glass-glow {
-  background: radial-gradient(closest-side, rgba(212, 255, 0, 0.16), rgba(212, 255, 0, 0));
+
+@media (prefers-reduced-motion: reduce) {
+  .steps-card:has(> a:active) {
+    scale: 1;
+  }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .steps-card-wrap::before,
-  .crew-glass-glow,
-  .crew-glass-btn::after {
-    display: none;
-  }
-  .steps-card,
-  .crew-glass-btn {
-    background: #1e1e22;
+  .crews-glass {
+    --glass-tint: #1e1e22;
+    --glass-gloss: linear-gradient(transparent, transparent);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-  }
-  .crew-glass-btn {
-    border-color: rgba(212, 255, 0, 0.35);
   }
 }

@@ -458,16 +458,17 @@ function MatchScreen() {
                   </section>
                 )}
 
-                <div className="relative mt-[22px] flex justify-center">
-                  <span aria-hidden="true" className="crew-glass-glow pointer-events-none absolute left-1/2 top-1/2 h-[66px] w-[200px] -translate-x-1/2 -translate-y-1/2" />
-                  <button
-                    type="button"
-                    onClick={() => setIsCreateModalOpen(true)}
-                    aria-haspopup="dialog"
-                    className="crew-glass-btn flex items-center gap-2 text-[15px] font-semibold transition-transform active:scale-[0.97] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  >
-                    <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Armá otra crew
-                  </button>
+                <div className="mt-[22px] flex justify-center">
+                  <div className="glass crews-glass crew-glass-btn">
+                    <button
+                      type="button"
+                      onClick={() => setIsCreateModalOpen(true)}
+                      aria-haspopup="dialog"
+                      className="relative flex h-full items-center gap-2 rounded-[inherit] px-6 text-[15px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Armá otra crew
+                    </button>
+                  </div>
                 </div>
               </>
             )}
