@@ -30,10 +30,13 @@ export function BadgeCollection({
   username,
   isOwner,
   initialBadgeId = null,
+  showEmpty = true,
 }: {
   username: string;
   isOwner: boolean;
   initialBadgeId?: string | null;
+  /** false: no decir que no hay fiestas (hay próximas a la vista, o todavía no se sabe). */
+  showEmpty?: boolean;
 }) {
   const collection = useBadgeCollection(username);
   const [formState, setFormState] = useState<ReviewFormState>({
@@ -107,7 +110,7 @@ export function BadgeCollection({
   }, [initialBadgeLoaded, initialBadgeId, phase, open]);
 
   return (
-    <section className="mx-auto max-w-xl" aria-label="Insignias">
+    <section className="mx-auto max-w-xl" aria-label="Fiestas a las que fue">
       {visibleBadges.some((badge) => badge.stepsPreview) && (
         <p className="m-0 mb-4 text-[13px] leading-relaxed text-ink-3">
           Vista de prueba: los pasos de estas insignias son ficticios. No se
@@ -130,21 +133,16 @@ export function BadgeCollection({
         </div>
       )}
       {collection.isLoading && !collection.page && (
-        <Loader2
-          aria-label="Cargando insignias"
-          className="mx-auto my-8 size-6 animate-spin text-accent"
-        />
-      )}
-      {collection.page?.data.length === 0 && !collection.error && (
-        <div className="rounded-card border border-line bg-surface px-6 py-10 text-center">
-          <h3 className="m-0 text-base font-semibold">
-            Tu colección empieza con tu próxima fiesta
-          </h3>
-          <p className="mx-auto mt-2 mb-0 max-w-sm text-sm leading-relaxed text-ink-2">
-            Cada presencia confirmada se transforma en una insignia para guardar
-            esa noche. No hace falta dejar una reseña para obtenerla.
-          </p>
+        <div role="status" aria-label="Cargando fiestas" className="grid grid-cols-3 gap-x-2 gap-y-6 pt-2">
+          {Array.from({ length: 6 }, (_, i) => (
+            <span key={i} className="profile-bone aspect-square rounded-full" />
+          ))}
         </div>
+      )}
+      {showEmpty && collection.page?.data.length === 0 && !collection.error && (
+        <p className="mx-auto my-0 max-w-[280px] text-balance pt-14 text-center text-[15px] leading-snug text-[#8E8E93]">
+          {isOwner ? "Todavía no fuiste a ninguna fiesta con Root." : "Todavía no fue a ninguna fiesta con Root."}
+        </p>
       )}
 
       {groups.map((group, index) => (

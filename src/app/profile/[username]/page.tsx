@@ -1,17 +1,16 @@
 "use client";
 
 import { TabScreen } from "@/components/TabScreen";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { HeaderGlass } from "@/components/ui/HeaderGlass";
 import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
-import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { SectionGlow } from "@/components/ui/SectionGlow";
 import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
-import { Award, Ban, Bell, ChevronLeft, ChevronRight, Flag, Grid3X3, Lock, MoreHorizontal, Plus, Settings, Share2, ShieldCheck } from "lucide-react";
+import { Ban, Bell, ChevronLeft, ChevronRight, Flag, Grid3X3, MoreHorizontal, Settings, Share2, ShieldCheck } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { CreatePostFlow } from "@/components/profile/create-post/CreatePostFlow";
 import { ProfileSkeleton } from "@/components/profile/ProfileSkeleton";
@@ -19,7 +18,12 @@ import { cn, isValidImageUrl } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { usersApi } from "@/services/users";
 import { useMutation } from "@/hooks/useMutation";
-import { BadgeCollection } from "@/components/profile/BadgeCollection";
+import { EditProfileSheet } from "@/components/profile/EditProfileSheet";
+import { AddPhotoIcon, PartiesIcon } from "@/components/profile/ProfileIcons";
+import { PrivateAccount, ProfileAction, ProfileCounts, ProfileHandle } from "@/components/profile/ProfileHeader";
+import { ProfileParties } from "@/components/profile/ProfileParties";
+import { PostViewer } from "@/components/profile/PostViewer";
+import { initialsOf, toneFor } from "@/components/match/CrewMonogram";
 import { ProfilePostsGrid } from "@/components/profile/ProfilePostsGrid";
 import type { AuthUser, FollowStatus } from "@/types/auth";
 import type { Post } from "@/types/posts";
@@ -36,17 +40,37 @@ import { isNetworkError } from "@/lib/apiErrors";
 import { appUrl, shareLink } from "@/lib/share";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
 import { loginHref } from "@/lib/loginDestination";
+import { skipPageTransition } from "@/lib/navDirection";
 import { ProfilePhotoSheet } from "@/components/profile/ProfilePhotoSheet";
 import { AvatarPeek } from "@/components/profile/AvatarPeek";
 import { useLongPress } from "@/hooks/useLongPress";
 import { POST_DELETED_EVENT } from "@/lib/localPosts";
 
-interface ProfileUser extends AuthUser { followers?: string[]; following?: string[] }
+interface ProfileUser extends AuthUser {
+  followers?: string[];
+  following?: string[];
+  /** Cantidades. En un perfil privado que no seguís las listas vienen vacías y solo llega esto. */
+  followersCount?: number;
+  followingCount?: number;
+}
+
+const countOf = (count: number | undefined, list: string[] | undefined) => count ?? list?.length ?? 0;
+
+/** Suma o resta un seguidor (vos) sin esperar a volver a pedir el perfil. */
+function withFollower(profile: ProfileUser, viewerId: string | undefined, follows: boolean): ProfileUser {
+  const others = (profile.followers ?? []).filter((id) => id !== viewerId);
+  return {
+    ...profile,
+    followers: follows && viewerId ? [...others, viewerId] : others,
+    followersCount: Math.max(0, countOf(profile.followersCount, profile.followers) + (follows ? 1 : -1)),
+  };
+}
 
 /** El perfil propio es una pestaña de la barra: lo último que se vio queda en memoria para mostrarlo apenas se vuelve. */
 interface OwnProfileSnapshot {
   user: ProfileUser;
   posts: Post[];
+  postsCount: number | null;
 }
 
 export default function UserProfilePage() {
@@ -96,7 +120,7 @@ function ProfileScreen({ username }: { username: string }) {
   const [error, setError] = useState<string | null>(null);
   const badgeToOpen = searchParams.get("badge");
   const [keptTab, setKeptTab] = useScreenState<string>(`profile-tab:${currentUser?.id ?? ""}`, "Posts");
-  const [visitTab, setVisitTab] = useState<string>(badgeToOpen ? "Insignias" : "Posts");
+  const [visitTab, setVisitTab] = useState<string>(badgeToOpen ? "Fiestas" : "Posts");
   // En el propio se vuelve a la pestaña donde se estaba; un perfil ajeno o el link de una insignia arrancan de cero.
   const remembersTab = isOwnTab && !badgeToOpen;
   const activeTab = remembersTab ? keptTab : visitTab;
@@ -106,24 +130,54 @@ function ProfileScreen({ username }: { username: string }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [userPosts, setUserPosts] = useState<Post[]>(snapshot?.posts ?? []);
+  // Cuántas fotos tiene: la grilla trae solo las últimas, y en un perfil privado que no seguís no trae ninguna.
+  const [postsCount, setPostsCount] = useState<number | null>(snapshot?.postsCount ?? null);
 
   const isMyProfile = Boolean(currentUser?.id && profileUser?.id === currentUser.id);
 
-  // Foto de perfil: tocar la tuya abre la hoja para cambiarla; mantener apretada cualquiera la muestra grande.
+  // Foto de perfil: tocarla la muestra en grande (la tuya se cambia desde "Editar perfil"); mantener apretada, mientras se sostiene.
   const [showPhotoSheet, setShowPhotoSheet] = useState(false);
+  const [showEditSheet, setShowEditSheet] = useState(false);
+  const [viewingAvatar, setViewingAvatar] = useState(false);
+  /** Foto de la grilla abierta a pantalla completa. */
+  const [openPostId, setOpenPostId] = useState<string | null>(null);
   const [peekingAvatar, setPeekingAvatar] = useState(false);
   const rawAvatar = profileUser?.avatarUrl;
   const avatarSrc = isValidImageUrl(rawAvatar) ? rawAvatar.trim() : "";
   const avatarPress = useLongPress({
     disabled: !isMyProfile && !avatarSrc,
     onTap: () => {
-      if (isMyProfile) setShowPhotoSheet(true);
+      if (avatarSrc) setViewingAvatar(true);
+      else if (isMyProfile) setShowPhotoSheet(true);
     },
     onLongPress: () => {
       if (avatarSrc) setPeekingAvatar(true);
     },
     onRelease: () => setPeekingAvatar(false),
   });
+
+  // Next guarda viva la pantalla al irse: lo que estaba abierto encima no tiene que seguir ahí al volver.
+  useLayoutEffect(() => () => {
+    setViewingAvatar(false);
+    setPeekingAvatar(false);
+    setOpenPostId(null);
+    setShowEditSheet(false);
+  }, []);
+
+  // Nombre o usuario cambiados desde "Editar perfil": se ven en el momento.
+  const sessionName = currentUser?.name;
+  const [seenName, setSeenName] = useState(sessionName);
+  if (sessionName !== seenName) {
+    setSeenName(sessionName);
+    if (seenName && sessionName && isMyProfile) setProfileUser((prev) => (prev ? { ...prev, name: sessionName } : prev));
+  }
+  const newUsername =
+    isMyProfile && currentUser?.username && currentUser.username.toLowerCase() !== username.toLowerCase() ? currentUser.username : null;
+  useEffect(() => {
+    if (!newUsername) return;
+    skipPageTransition(700);
+    router.replace(`/profile/${encodeURIComponent(newUsername)}`);
+  }, [newUsername, router]);
 
   const handleStartUpload = () => {
     if (fileInputRef.current) {
@@ -144,6 +198,7 @@ function ProfileScreen({ username }: { username: string }) {
   };
 
   const handlePostCreated = (newPost: Post) => {
+    setPostsCount((prev) => (prev === null ? null : prev + 1));
     setUserPosts((prev) => {
       const updated = [newPost, ...prev];
       if (typeof window !== "undefined") {
@@ -157,11 +212,18 @@ function ProfileScreen({ username }: { username: string }) {
     });
   };
 
+  const shownPostIds = useRef(new Set<string>());
+  useEffect(() => {
+    shownPostIds.current = new Set(userPosts.map((post) => post.id));
+  }, [userPosts]);
+
   // Una publicación eliminada (desde su detalle) desaparece de la grilla aunque esta pantalla siga montada.
   useEffect(() => {
     const onDeleted = (event: Event) => {
       const id = (event as CustomEvent<{ id?: string }>).detail?.id;
-      if (id) setUserPosts((prev) => prev.filter((post) => post.id !== id));
+      if (!id || !shownPostIds.current.has(id)) return;
+      setUserPosts((prev) => prev.filter((post) => post.id !== id));
+      setPostsCount((prev) => (prev === null ? null : Math.max(0, prev - 1)));
     };
     window.addEventListener(POST_DELETED_EVENT, onDeleted);
     return () => window.removeEventListener(POST_DELETED_EVENT, onDeleted);
@@ -169,9 +231,9 @@ function ProfileScreen({ username }: { username: string }) {
 
   useEffect(() => {
     if (snapshotKey && profileUser && !isLoadingProfile) {
-      writeScreenData<OwnProfileSnapshot>(snapshotKey, { user: profileUser, posts: userPosts });
+      writeScreenData<OwnProfileSnapshot>(snapshotKey, { user: profileUser, posts: userPosts, postsCount });
     }
-  }, [snapshotKey, profileUser, userPosts, isLoadingProfile]);
+  }, [snapshotKey, profileUser, userPosts, postsCount, isLoadingProfile]);
 
   useEffect(() => {
     if (!username) return;
@@ -183,6 +245,7 @@ function ProfileScreen({ username }: { username: string }) {
         setError(null);
         const data = await loadScreenData(`profile-request:${username}`, () => usersApi.getUserProfile(username), reloadKey > 0);
         setProfileUser(data.user);
+        setPostsCount(typeof data.postsCount === "number" ? data.postsCount : null);
         setFollowStatus(data.followStatus ?? (data.isFollowing ? "following" : "none"));
         const blocked = Boolean(data.isBlocked ?? data.user?.isBlocked);
         setIsBlocked(blocked);
@@ -262,10 +325,7 @@ function ProfileScreen({ username }: { username: string }) {
         // Perfil privado: queda "Solicitado" hasta que acepte; no suma seguidor todavía.
         if (status !== "following") return;
         setCanViewContent(true);
-        setProfileUser((prev) => prev ? ({
-          ...prev,
-          followers: [...(prev.followers || []), ...(currentUser ? [currentUser.id] : [])],
-        }) : prev);
+        setProfileUser((prev) => (prev ? withFollower(prev, currentUser?.id, true) : prev));
       },
     },
   );
@@ -279,12 +339,8 @@ function ProfileScreen({ username }: { username: string }) {
         onSuccess: () => {
           setFollowStatus("none");
           if (profileUser?.isPrivate) setCanViewContent(false);
-          setProfileUser((prev) => prev ? ({
-            ...prev,
-            followers: (prev.followers || []).filter(
-              (id: string) => id !== currentUser?.id,
-            ),
-          }) : prev);
+          // Cancelar una solicitud no resta: todavía no contaba como seguidor.
+          if (followStatus === "following") setProfileUser((prev) => (prev ? withFollower(prev, currentUser?.id, false) : prev));
         },
       },
     );
@@ -312,11 +368,13 @@ function ProfileScreen({ username }: { username: string }) {
       setFollowStatus("none");
       setCanViewContent(false);
       setUserPosts([]);
-      setProfileUser((prev) => prev ? ({
-        ...prev,
-        followers: (prev.followers || []).filter((id) => id !== currentUser?.id),
-        following: (prev.following || []).filter((id) => id !== currentUser?.id),
-      }) : prev);
+      setProfileUser((prev) => {
+        if (!prev) return prev;
+        const next = followStatus === "following" ? withFollower(prev, currentUser?.id, false) : prev;
+        const following = (prev.following ?? []).filter((id) => id !== currentUser?.id);
+        const unfollowedYou = (prev.following ?? []).length - following.length;
+        return { ...next, following, followingCount: Math.max(0, countOf(prev.followingCount, prev.following) - unfollowedYou) };
+      });
     } catch {
       setBlockError("No pudimos bloquear la cuenta. Intentá nuevamente.");
     }
@@ -352,7 +410,7 @@ function ProfileScreen({ username }: { username: string }) {
   if (authLoading || isLoadingProfile) {
     // Mientras carga todavía no está profileUser: se compara por username para armar el mismo header.
     const looksMine = !!currentUser?.username && currentUser.username.toLowerCase() === username.toLowerCase();
-    return <ProfileSkeleton isMine={looksMine} showBack={!looksMine || fromSearch || fromCommunities} />;
+    return <ProfileSkeleton username={username} isMine={looksMine} showBack={!looksMine || fromSearch || fromCommunities} />;
   }
 
   if (error || !profileUser) {
@@ -370,17 +428,20 @@ function ProfileScreen({ username }: { username: string }) {
   }
 
   const tabs = [
-    { id: "Posts", label: "Publicaciones", icon: Grid3X3 },
-    { id: "Insignias", label: "Insignias", icon: Award },
+    { id: "Posts", label: "Fotos", icon: Grid3X3 },
+    { id: "Fiestas", label: "Fiestas", icon: PartiesIcon },
   ];
 
   const showBack = !isMyProfile || fromSearch || fromCommunities;
   const showContent = isMyProfile || (canViewContent && !isBlocked);
-  const roleLabel = profileUser.role === "USER" ? "Raver" : profileUser.role;
-  const actionButton =
-    "h-11 rounded-xl bg-surface-2 border border-line-strong text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-[#23272D] transition-colors focus-visible:outline-2 focus-visible:outline-accent";
+  // Las recién subidas pueden estar en la grilla antes que en la cantidad del backend.
+  const photos = showContent ? Math.max(postsCount ?? 0, userPosts.length) : postsCount;
 
   const openDirectChat = async () => {
+    if (!currentUser) {
+      router.push(loginHref());
+      return;
+    }
     try {
       const data = await usersApi.createDirectChat(profileUser.id);
       router.push(`/chat/${data.id}`);
@@ -389,25 +450,8 @@ function ProfileScreen({ username }: { username: string }) {
     }
   };
 
-  const followActions = (sizeClass: string) => (
-    <>
-      <Button
-        onClick={toggleFollow}
-        disabled={isFollowingLoading || isUnfollowingLoading}
-        variant={followStatus === "none" ? "primary" : "secondary"}
-        aria-pressed={followStatus !== "none"}
-        className={cn("rounded-xl text-sm", sizeClass)}
-      >
-        {followStatus === "following" ? "Siguiendo" : followStatus === "requested" ? "Solicitado" : "Seguir"}
-      </Button>
-      <button type="button" onClick={() => void openDirectChat()} className={cn(actionButton, sizeClass)}>
-        Mensaje
-      </button>
-    </>
-  );
-
   const shareProfile = () =>
-    shareLink({ title: `@${profileUser.username} en root`, url: appUrl(`/profile/${profileUser.username}`) });
+    shareLink({ title: `${profileUser.name} (@${profileUser.username}) en root`, url: appUrl(`/profile/${profileUser.username}`) });
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
@@ -430,17 +474,17 @@ function ProfileScreen({ username }: { username: string }) {
           </button>
           </div>
         )}
-        <ScreenTitle className="flex-1">Perfil</ScreenTitle>
+        <ProfileHandle username={profileUser.username} isPrivate={profileUser.isPrivate} />
         <HeaderCapsule clear>
-        <button
-          type="button"
-          onClick={() => void shareProfile()}
-          aria-label="Compartir perfil"
-          title="Compartir perfil"
-          className={HEADER_ACTION}
-        >
-          <Share2 className={HEADER_ACTION_ICON} aria-hidden="true" />
-        </button>
+        {isMyProfile ? (
+          <button type="button" onClick={handleStartUpload} aria-label="Subir foto" title="Subir foto" className={HEADER_ACTION}>
+            <AddPhotoIcon className="size-[21px]" />
+          </button>
+        ) : (
+          <button type="button" onClick={() => void shareProfile()} aria-label="Compartir perfil" title="Compartir perfil" className={HEADER_ACTION}>
+            <Share2 className={HEADER_ACTION_ICON} aria-hidden="true" />
+          </button>
+        )}
         {!isMyProfile && (
           <button
             type="button"
@@ -478,104 +522,100 @@ function ProfileScreen({ username }: { username: string }) {
       </header>
 
       <div className="relative flex flex-1 flex-col">
-        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-5 flex items-center gap-[18px] md:gap-10 md:pt-6 lg:px-0 lg:pt-4 lg:gap-0">
-          <button
-            type="button"
-            {...avatarPress}
-            aria-label={isMyProfile ? "Cambiar foto de perfil" : `Foto de perfil de ${profileUser.name}`}
-            aria-haspopup={isMyProfile ? "dialog" : undefined}
-            tabIndex={isMyProfile ? 0 : -1}
-            className={cn(
-              "relative size-[88px] shrink-0 rounded-full overflow-hidden bg-surface-2 md:size-[128px] lg:size-[150px] lg:mx-[70px]",
-              "select-none touch-manipulation [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]",
-              "transition-transform duration-150 active:scale-[0.96]",
-              isMyProfile ? "cursor-pointer ring-2 ring-accent ring-offset-[3px] ring-offset-bg focus-visible:outline-none focus-visible:ring-4" : "cursor-default",
-            )}
-          >
-            {avatarSrc ? (
-              <Image
-                src={avatarSrc}
-                alt=""
-                fill
-                priority
-                draggable={false}
-                sizes="(min-width: 1024px) 150px, (min-width: 768px) 128px, 88px"
-                className="object-cover pointer-events-none"
-              />
-            ) : (
-              <span className="size-full flex items-center justify-center text-2xl font-semibold md:text-5xl">
-                {profileUser.name?.charAt(0)}
-              </span>
-            )}
-          </button>
-          {avatarSrc && <AvatarPeek open={peekingAvatar} src={avatarSrc} name={profileUser.name} />}
-          {isMyProfile && (
-            <ProfilePhotoSheet
-              isOpen={showPhotoSheet}
-              onClose={() => setShowPhotoSheet(false)}
-              currentPhoto={avatarSrc}
-              onChange={(updated) => setProfileUser((prev) => (prev ? { ...prev, avatarUrl: updated.avatarUrl } : prev))}
-            />
-          )}
-
-          <div className="min-w-0 flex-1 flex flex-col gap-2 md:gap-4">
-            <div className="flex flex-col gap-1">
-              <div className="flex min-w-0 items-center gap-5">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <h2 className="m-0 min-w-0 text-[22px] font-bold truncate md:text-2xl">{profileUser.name}</h2>
-                  {profileUser.isKycVerified && <VerifiedBadge size="lg" />}
-                </span>
-                {!isMyProfile && !isBlocked && (
-                  <div className="hidden shrink-0 md:flex gap-2">{followActions("h-9 px-6")}</div>
-                )}
-              </div>
-              <span className="text-sm text-ink-2 truncate flex items-center gap-1">
-                @{profileUser.username}
-                {profileUser.isPrivate && <Lock className="size-3.5 shrink-0 text-ink-3" aria-label="Perfil privado" />}
-              </span>
-              <span className="mt-1 flex flex-wrap gap-1.5">
-                <span className="label-mono px-2 py-1 rounded-full bg-surface-2 text-ink-2">{roleLabel}</span>
-                {!profileUser.isKycVerified && (
-                  <span className="label-mono px-2 py-1 rounded-full bg-surface-2 text-ink-3">Sin verificar</span>
-                )}
-              </span>
-            </div>
-            <div className="flex gap-[18px] text-sm text-ink-2 md:gap-8 md:text-[15px]">
-              {showContent ? (
-                <>
-                  <Link
-                    href={`/profile/${encodeURIComponent(profileUser.username)}/follows?tab=followers`}
-                    className="rounded-md hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    <span className="num-mono text-base font-semibold text-ink">{profileUser.followers?.length || 0}</span> seguidores
-                  </Link>
-                  <Link
-                    href={`/profile/${encodeURIComponent(profileUser.username)}/follows?tab=following`}
-                    className="rounded-md hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    <span className="num-mono text-base font-semibold text-ink">{profileUser.following?.length || 0}</span> seguidos
-                  </Link>
-                </>
-              ) : (
-                <>
-                  {/* Privado y sin seguir: se ven las cantidades, no las listas. */}
-                  <span><span className="num-mono text-base font-semibold text-ink">{profileUser.followers?.length || 0}</span> seguidores</span>
-                  <span><span className="num-mono text-base font-semibold text-ink">{profileUser.following?.length || 0}</span> seguidos</span>
-                </>
+        <div className="mx-auto w-full max-w-3xl md:pt-6 lg:max-w-[935px] lg:pt-0">
+          <div className="profile-top">
+            <button
+              type="button"
+              {...avatarPress}
+              disabled={!isMyProfile && !avatarSrc}
+              aria-label={avatarSrc ? `Ver la foto de perfil de ${profileUser.name}` : isMyProfile ? "Agregar foto de perfil" : `${profileUser.name}, sin foto de perfil`}
+              aria-haspopup="dialog"
+              className={cn(
+                "profile-photo select-none touch-manipulation [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]",
+                "transition-transform duration-150 enabled:cursor-pointer enabled:active:scale-[0.96]",
+                "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent",
               )}
+            >
+              <span
+                className="profile-photo__image font-display text-[#F5F5F7]"
+                style={{ backgroundColor: avatarSrc ? "var(--color-surface-2)" : toneFor(profileUser.name || profileUser.username) }}
+              >
+                {avatarSrc ? (
+                  <Image
+                    src={avatarSrc}
+                    alt=""
+                    fill
+                    priority
+                    draggable={false}
+                    sizes="(min-width: 1024px) 150px, (min-width: 768px) 128px, 92px"
+                    className="object-cover pointer-events-none"
+                  />
+                ) : (
+                  initialsOf(profileUser.name || profileUser.username)
+                )}
+              </span>
+            </button>
+
+            <div className="profile-info">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h2 className="m-0 min-w-0 truncate text-[16px] font-semibold leading-[1.3] text-[#F5F5F7] md:text-[20px]">{profileUser.name}</h2>
+                {profileUser.isKycVerified && <VerifiedBadge size="lg" />}
+              </div>
+              <ProfileCounts
+                username={profileUser.username}
+                photos={photos}
+                followers={countOf(profileUser.followersCount, profileUser.followers)}
+                following={countOf(profileUser.followingCount, profileUser.following)}
+                linked={showContent}
+              />
             </div>
-            {profileUser.bio && (
-              <p className="m-0 whitespace-pre-line text-sm leading-[1.4] text-ink [overflow-wrap:anywhere] md:max-w-md md:text-[15px]">{profileUser.bio}</p>
+
+            {isMyProfile && (
+              <div className="profile-actions">
+                <ProfileAction main>
+                  <button type="button" onClick={() => setShowEditSheet(true)} aria-haspopup="dialog">Editar perfil</button>
+                </ProfileAction>
+                <ProfileAction>
+                  <button type="button" onClick={() => void shareProfile()}>Compartir perfil</button>
+                </ProfileAction>
+              </div>
+            )}
+            {!isMyProfile && !isBlocked && (
+              <div className="profile-actions">
+                <ProfileAction main={followStatus === "none"}>
+                  <button type="button" onClick={toggleFollow} disabled={isFollowingLoading || isUnfollowingLoading} aria-pressed={followStatus !== "none"}>
+                    {followStatus === "following" ? "Siguiendo" : followStatus === "requested" ? "Solicitado" : "Seguir"}
+                  </button>
+                </ProfileAction>
+                <ProfileAction>
+                  <button type="button" onClick={() => void openDirectChat()}>Mensaje</button>
+                </ProfileAction>
+              </div>
             )}
           </div>
+          {avatarSrc && (
+            <AvatarPeek
+              open={peekingAvatar || viewingAvatar}
+              src={avatarSrc}
+              name={profileUser.name}
+              onClose={viewingAvatar ? () => setViewingAvatar(false) : undefined}
+            />
+          )}
+          {isMyProfile && (
+            <>
+              <EditProfileSheet open={showEditSheet} onClose={() => setShowEditSheet(false)} onChangePhoto={() => setShowPhotoSheet(true)} />
+              <ProfilePhotoSheet
+                isOpen={showPhotoSheet}
+                onClose={() => setShowPhotoSheet(false)}
+                currentPhoto={avatarSrc}
+                onChange={(updated) => setProfileUser((prev) => (prev ? { ...prev, avatarUrl: updated.avatarUrl } : prev))}
+              />
+            </>
+          )}
         </div>
 
-        {!isMyProfile && !isBlocked && (
-          <div className="w-full max-w-3xl mx-auto px-4 pt-4 grid grid-cols-2 gap-2 md:hidden">{followActions("h-11")}</div>
-        )}
-
         {isMyProfile && !profileUser.isKycVerified && (
-          <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-3 md:pt-6 lg:px-0">
+          <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-[18px] md:pt-6 lg:px-0">
             <Link
               href="/kyc"
               className="p-3.5 rounded-card bg-surface border border-dashed border-info/45 flex items-center gap-3 hover:bg-surface-2 transition-colors"
@@ -615,24 +655,10 @@ function ProfileScreen({ username }: { username: string }) {
           </section>
         )}
 
-        {!showContent && !isBlocked && (
-          <section className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 md:mt-10 lg:px-0">
-            <div className="rounded-card border border-line bg-surface px-5 py-8 flex flex-col items-center gap-3 text-center">
-              <span className="size-12 rounded-full bg-surface-2 flex items-center justify-center">
-                <Lock className="size-5 text-ink-2" aria-hidden="true" />
-              </span>
-              <h3 className="m-0 text-[17px] font-semibold">Esta cuenta es privada</h3>
-              <p className="m-0 max-w-xs text-sm text-ink-2">
-                {followStatus === "requested"
-                  ? "Le mandaste una solicitud. Cuando la acepte vas a ver sus posts e insignias."
-                  : "Seguila para ver sus posts e insignias."}
-              </p>
-            </div>
-          </section>
-        )}
+        {!showContent && !isBlocked && <PrivateAccount requested={followStatus === "requested"} />}
 
         {showContent && <>
-        <div className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] md:mt-10">
+        <div className="mt-3.5 w-full max-w-3xl mx-auto lg:max-w-[935px] md:mt-10">
           <div role="tablist" aria-label="Contenido del perfil" className="relative flex border-b border-line md:justify-center md:gap-16">
             <TabIndicator variant="underline" />
             {tabs.map((tab) => {
@@ -652,7 +678,7 @@ function ProfileScreen({ username }: { username: string }) {
                     isActive ? "text-accent" : "text-ink-3 hover:text-ink-2",
                   )}
                 >
-                  <Icon className="size-5 md:size-4" aria-hidden="true" />
+                  <Icon className="size-[22px] md:size-[18px]" aria-hidden="true" />
                   <span className="hidden text-[13px] font-semibold md:inline" aria-hidden="true">{tab.label}</span>
                 </button>
               );
@@ -660,35 +686,32 @@ function ProfileScreen({ username }: { username: string }) {
           </div>
         </div>
 
-        <div key={activeTab} id={`profile-tab-${activeTab}`} role="tabpanel" aria-label={activeTab} className={cn("tab-panel-in w-full max-w-3xl mx-auto lg:max-w-[935px]", activeTab === "Posts" ? "pt-0.5 md:pt-1" : "px-4 pt-4 lg:px-0")}>
-          {activeTab === "Insignias" && (
-            <BadgeCollection key={`${username}:${currentUser?.id || "guest"}`} username={username} isOwner={isMyProfile} initialBadgeId={isMyProfile ? badgeToOpen : null} />
+        <div key={activeTab} id={`profile-tab-${activeTab}`} role="tabpanel" aria-label={activeTab === "Posts" ? "Fotos" : activeTab} className={cn("tab-panel-in w-full max-w-3xl mx-auto lg:max-w-[935px]", activeTab === "Posts" ? "pt-0.5 md:pt-1" : "px-4 pt-4 lg:px-0")}>
+          {activeTab === "Fiestas" && (
+            <ProfileParties
+              key={`${username}:${currentUser?.id || "guest"}`}
+              username={username}
+              viewerId={currentUser?.id ?? ""}
+              isOwner={isMyProfile}
+              initialBadgeId={isMyProfile ? badgeToOpen : null}
+            />
           )}
           {activeTab === "Posts" && (
             <ProfilePostsGrid
               posts={userPosts}
               isMyProfile={isMyProfile}
               onCreatePost={handleStartUpload}
+              onOpen={setOpenPostId}
             />
           )}
         </div>
+        {openPostId && userPosts.some((post) => post.id === openPostId) && (
+          <PostViewer posts={userPosts} startIndex={userPosts.findIndex((post) => post.id === openPostId)} onClose={() => setOpenPostId(null)} />
+        )}
         </>}
 
         {isMyProfile && (
           <>
-            {/* Subir foto es de la pestaña Posts: en Insignias no se muestra. */}
-            {activeTab === "Posts" && (
-              <button
-                type="button"
-                onClick={handleStartUpload}
-                aria-label="Subir foto"
-                data-viewport-fixed=""
-                className="fixed right-5 bottom-[calc(var(--root-mobile-nav-clearance)+0.75rem)] md:bottom-8 md:right-8 z-40 size-14 rounded-full bg-accent text-on-accent shadow-[0_8px_30px_rgba(212,255,0,0.35)] flex items-center justify-center hover:scale-105 active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
-              >
-                <Plus className="size-7" strokeWidth={2.4} aria-hidden="true" />
-              </button>
-            )}
-
             <input
               ref={fileInputRef}
               type="file"
@@ -696,7 +719,7 @@ function ProfileScreen({ username }: { username: string }) {
               className="hidden"
               onChange={handleFileChange}
             />
-            {/* Paso 1: el + abre el selector de fotos. Pasos 2 y 3: recorte + pie de foto y vista previa. */}
+            {/* Paso 1: "Subir foto" (cápsula de arriba) abre el selector de fotos. Pasos 2 y 3: recorte + pie de foto y vista previa. */}
             <CreatePostFlow
               isOpen={isCreatePostOpen}
               file={selectedFile}

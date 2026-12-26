@@ -160,7 +160,7 @@ test("badge collection shows an empty invitation, masks another user's reviews a
     "./BadgeMedal": { BadgeMedal: "medal", BadgeArc: "arc", BadgeCrown: "crown" }, "./BadgeDetail": { BadgeDetail: "detail" },
   });
   let tree = render({ username: "one", isOwner: true });
-  assert.equal(nodes(tree).some(n => n.type === "h3" && String(n.props.children).includes("Tu colección empieza")), true);
+  assert.equal(nodes(tree).some(n => n.type === "p" && String(n.props.children).includes("Todavía no fuiste a ninguna fiesta con Root.")), true);
   assert.equal(nodes(tree).some(n => n.props.id === "badges-legend"), false);
   page = { data: [
     { ...badge, review: { generalRating: 0, comment: "personal" } },

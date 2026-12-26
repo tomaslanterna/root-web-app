@@ -3,8 +3,8 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Camera, Heart, ImageOff, MessageCircle, Plus } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Camera, Heart, ImageOff, MessageCircle } from "lucide-react";
+import { ProfileAction } from "@/components/profile/ProfileHeader";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import type { Post } from "@/types/posts";
 
@@ -13,26 +13,22 @@ interface ProfilePostsGridProps {
   isMyProfile: boolean;
   /** Abre el modal de subir foto (vive en la página del perfil). */
   onCreatePost?: () => void;
+  /** Tocar una foto la abre a pantalla completa. Abrirla en otra pestaña sigue yendo a la publicación. */
+  onOpen: (postId: string) => void;
 }
 
-export function ProfilePostsGrid({ posts, isMyProfile, onCreatePost }: ProfilePostsGridProps) {
+export function ProfilePostsGrid({ posts, isMyProfile, onCreatePost, onOpen }: ProfilePostsGridProps) {
   if (posts.length === 0) {
     return (
-      <div className="flex flex-col items-center py-12 px-6 text-center rounded-card border border-line bg-surface">
-        <Camera className="size-7 text-ink-3" aria-hidden="true" />
-        <h3 className="mt-3 mb-0 text-base font-semibold">
-          {isMyProfile ? "Compartí tus fotos" : "Todavía no hay publicaciones"}
-        </h3>
-        <p className="mt-1 mb-0 max-w-xs text-sm text-ink-2">
-          {isMyProfile
-            ? "Las fotos que subas aparecen acá para que tus amigos las vean."
-            : "Esta persona todavía no compartió fotos."}
+      <div className="profile-geist flex flex-col items-center gap-4 px-6 pb-12 pt-16 text-center">
+        <Camera className="size-9 text-[#8E8E93]" strokeWidth={1.6} aria-hidden="true" />
+        <p className="m-0 max-w-[260px] text-balance text-[16px] font-semibold leading-snug text-[#F5F5F7]">
+          {isMyProfile ? "Subí tu primera foto de una fiesta" : "Todavía no subió fotos"}
         </p>
         {isMyProfile && onCreatePost && (
-          <Button type="button" onClick={onCreatePost} className="mt-5">
-            <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" />
-            Subir foto
-          </Button>
+          <ProfileAction main className="w-[160px]">
+            <button type="button" onClick={onCreatePost}>Subir foto</button>
+          </ProfileAction>
         )}
       </div>
     );
@@ -45,6 +41,11 @@ export function ProfilePostsGrid({ posts, isMyProfile, onCreatePost }: ProfilePo
         <Link
           key={post.id}
           href={`/posts/${post.id}`}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            onOpen(post.id);
+          }}
           aria-label={post.title || post.content || "Ver publicación"}
           className="group relative aspect-[9/16] overflow-hidden bg-surface-2 block md:aspect-[3/4] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
         >
