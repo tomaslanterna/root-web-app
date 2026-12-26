@@ -8,6 +8,8 @@ export interface AuthUser {
   dob?: string;
   documentId?: string;
   country?: string;
+  /** Texto del perfil. `null` = sin bio (o privado y no lo seguís); ausente = backend anterior. */
+  bio?: string | null;
   /** Perfil privado: seguir requiere que la persona acepte la solicitud. */
   isPrivate?: boolean;
   /** Cuándo aceptó Términos y Privacidad. Si falta, se pide en /complete-profile. */

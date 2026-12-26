@@ -564,6 +564,9 @@ function ProfileScreen({ username }: { username: string }) {
                 </>
               )}
             </div>
+            {profileUser.bio && (
+              <p className="m-0 whitespace-pre-line text-sm leading-[1.4] text-ink [overflow-wrap:anywhere] md:max-w-md md:text-[15px]">{profileUser.bio}</p>
+            )}
           </div>
         </div>
 

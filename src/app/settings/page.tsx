@@ -19,6 +19,7 @@ import { GlassSheet } from '@/components/ui/GlassSheet';
 import { ProfilePhotoSheet } from '@/components/profile/ProfilePhotoSheet';
 import { ConfirmModal } from '@/components/ui/Modal';
 import { useAccountDeletion } from '@/hooks/useAccountDeletion';
+import { useOwnBio } from '@/hooks/useOwnBio';
 import { useBlocks } from '@/hooks/useBlocks';
 import { usePendingFollowRequestCount } from '@/hooks/useFollowRequests';
 import { useTestEventsAccess } from '@/hooks/useTestEvents';
@@ -28,6 +29,7 @@ import { canReviewTransferDisputes } from '@/lib/transferDisputesAdmin';
 import { usePaymentAccount } from '@/hooks/useTransfers';
 import { paymentAccountSummary } from '@/lib/mercadoPagoConnect';
 import { followRequestBadge } from '@/lib/followRequestCount';
+import { BioSheet } from '@/components/settings/BioSheet';
 import { NameUsernameSheet } from '@/components/settings/NameUsernameSheet';
 import { SettingsChevron, SettingsRow, SettingsSection, SettingsSwitchRow } from '@/components/settings/SettingsList';
 import { SUPPORT_EMAIL } from '@/lib/support';
@@ -73,6 +75,8 @@ export default function SettingsPage() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showNameSheet, setShowNameSheet] = useState(false);
+  const [showBioSheet, setShowBioSheet] = useState(false);
+  const ownBio = useOwnBio();
   const [showEditModal, setShowEditModal] = useState(false);
   // Eliminar cuenta: modal que explica los 30 días y pide escribir ELIMINAR.
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -146,6 +150,14 @@ export default function SettingsPage() {
             <SettingsSection title="Tu cuenta">
               <SettingsRow icon="name" label="Nombre y usuario" onClick={() => setShowNameSheet(true)} />
               <SettingsRow icon="photo" label="Foto de perfil" onClick={() => setShowEditModal(true)} />
+              {ownBio.supported && (
+                <SettingsRow
+                  icon="bio"
+                  label="Bio"
+                  detail={ownBio.bio ? <span className="line-clamp-1 break-all">{ownBio.bio}</span> : 'Contá algo sobre vos'}
+                  onClick={() => setShowBioSheet(true)}
+                />
+              )}
               <SettingsRow
                 icon="verified"
                 label="Verificación"
@@ -240,6 +252,7 @@ export default function SettingsPage() {
         <p className="m-0 pt-5 text-center text-[12px] text-ink-3">root · Hecho en Uruguay</p>
       </div>
 
+      <BioSheet open={showBioSheet} onClose={() => setShowBioSheet(false)} bio={ownBio.bio} isSaving={ownBio.isSaving} onSave={ownBio.saveBio} />
       <NameUsernameSheet open={showNameSheet} onClose={() => setShowNameSheet(false)} />
 
       <EventCountrySettingsSheet isOpen={showCountry} onClose={() => setShowCountry(false)} />
