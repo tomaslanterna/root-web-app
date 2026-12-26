@@ -1,5 +1,5 @@
 /* Fondo de Comunidades y Crews (SectionGlow). Los valores salen del bosquejo del perfil de Emil: la luz entra por
-   arriba, a la derecha del centro, y a los 300px ya es el negro de la app. Solo un degradado, sin blur. */
+   arriba, a la derecha del centro, y a los 300px ya es el negro de la app. Un degradado y un grano casi invisible, sin blur. */
 .section-glow {
   --section-glow-height: 300px;
   pointer-events: none;
@@ -15,6 +15,33 @@
       rgba(47, 125, 134, 0) 100%
     )
     no-repeat;
+}
+
+/* Grano: sin él, en pantallas OLED el paso a negro se ve en escalones. Imagen fija de 192px dibujada a 96 (ruido blanco
+   y negro de hasta 3 % de opacidad) que se va junto con el degradado. */
+.section-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/images/grain.png") 0 0 / 96px 96px;
+  -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent var(--section-glow-height));
+  mask-image: linear-gradient(180deg, #000 60%, transparent var(--section-glow-height));
+  -webkit-mask-size: 100% var(--section-glow-height);
+  mask-size: 100% var(--section-glow-height);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* El vidrio de estas pantallas toma el celeste del fondo: la cápsula de arriba y "Armá otra crew". La barra de abajo y la
+   de escritorio lo toman con data-tone="teal" (root-nav.css, lo pone BottomNav). */
+.section-teal .glass--neutral {
+  --glass-tint: #1a2b2f;
+}
+
+@media not (prefers-reduced-transparency: reduce) {
+  .section-teal .crew-glass-btn {
+    --glass-tint: rgba(47, 125, 134, 0.16);
+  }
 }
 
 /* En escritorio los primeros 96px quedan detrás de la barra de arriba. */

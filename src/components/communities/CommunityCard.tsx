@@ -58,7 +58,7 @@ export function CommunityCard({ community }: CommunityCardProps) {
         {community.description && <span className="line-clamp-2 text-[14px] leading-snug text-white/80">{community.description}</span>}
         {community.isMember && (
           <span className="mt-auto flex items-center gap-1.5 text-[13px] text-white/70">
-            <Check className="size-4 text-accent" strokeWidth={2.4} aria-hidden="true" />
+            <Check className="size-4" strokeWidth={2.4} aria-hidden="true" />
             Sos miembro{community.muted && ", silenciada"}
           </span>
         )}

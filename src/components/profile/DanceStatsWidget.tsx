@@ -78,7 +78,7 @@ export function DanceStatsWidget({ crewRank }: { crewRank?: { rank: number; crew
         aria-label={last ? `Tus pasos: ${formatSteps(totalSteps)}. Ver Dance Stats` : "Tus pasos. Ver Dance Stats"}
         className="relative block h-full rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
-        <span className="absolute left-5 top-[18px] flex items-center gap-[7px] font-display text-[11px] leading-[15px] tracking-[0.04em] text-accent">
+        <span className="absolute left-5 top-[18px] flex items-center gap-[7px] font-display text-[11px] leading-[15px] tracking-[0.04em] text-white/70">
           <DancerFigureIcon className="size-[15px]" strokeWidth={2.2} aria-hidden="true" />
           Tus pasos
         </span>
@@ -90,7 +90,7 @@ export function DanceStatsWidget({ crewRank }: { crewRank?: { rank: number; crew
         ) : (
           <>
             <span className="absolute left-5 top-11 flex items-baseline gap-2">
-              <span className={cn("font-display leading-none tabular-nums", totalSteps >= 1_000_000 ? "text-[40px]" : "text-[52px]")}>
+              <span className={cn("font-display leading-none tabular-nums text-accent", totalSteps >= 1_000_000 ? "text-[40px]" : "text-[52px]")}>
                 {formatSteps(totalSteps)}
               </span>
               <span className="text-[15px] text-white/70">pasos</span>

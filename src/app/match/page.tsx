@@ -192,7 +192,7 @@ function MatchScreen() {
   ] as const;
 
   return (
-    <div className="flex flex-col min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
+    <div className="section-teal flex flex-col min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
       <header className="sticky top-0 z-30 w-full bg-bg border-b-[0.5px] border-white/10 md:relative md:border-b-0 md:bg-transparent">
         <SectionGlow className="-z-10 md:hidden" />
         <div className="w-full max-w-2xl mx-auto pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3 lg:max-w-none lg:px-0 lg:pt-2 lg:pb-6">
@@ -306,7 +306,7 @@ function MatchScreen() {
               <>
                 {permanentCrews.length > 0 && (
                   <section aria-labelledby="crews-mine" className="mt-7">
-                    <DayHeader id="crews-mine" label="Tus crews" detail={String(permanentCrews.length)} />
+                    <DayHeader plain id="crews-mine" label="Tus crews" detail={String(permanentCrews.length)} />
                     <div className="mt-3 flex flex-col gap-3 lg:grid lg:grid-cols-2">
                       {permanentCrews.map((crew) => (
                         // Tocar una crew tuya abre su chat, como un grupo de WhatsApp; el detalle y el ranking
@@ -322,7 +322,7 @@ function MatchScreen() {
                 {tempCrewsMine.length > 0 && (
                   <section aria-labelledby="crews-temp" className="mt-7">
                     <div className="flex items-baseline justify-between gap-3 mb-2.5">
-                      <DayHeader id="crews-temp" label="Temporales" detail={String(tempCrewsMine.length)} />
+                      <DayHeader plain id="crews-temp" label="Temporales" detail={String(tempCrewsMine.length)} />
                       <span className="text-xs text-ink-3">Duran hasta el evento</span>
                     </div>
                     <div className="flex flex-col rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06] lg:grid lg:grid-cols-2 lg:gap-3 lg:divide-y-0 lg:overflow-visible lg:bg-transparent lg:border-0">
@@ -336,10 +336,7 @@ function MatchScreen() {
                           <Link
                             key={crew.id}
                             href={opensChat ? `/chat/squad/${crew.id}` : `/crews/${crew.id}`}
-                            className={cn(
-                              "flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors lg:p-4 lg:rounded-card lg:bg-surface lg:border lg:border-line",
-                              crew.viewerRole === "host" && pending > 0 && "lg:border-accent/50",
-                            )}
+                            className="flex items-center gap-3 p-3.5 hover:bg-surface-2 transition-colors lg:p-4 lg:rounded-card lg:bg-surface lg:border lg:border-line"
                           >
                             <CrewMonogram name={crew.name} imageUrl={banner || undefined} className="w-12 h-[60px] rounded-[10px]" />
                             <span className="flex-1 min-w-0 flex flex-col gap-1">
@@ -385,7 +382,7 @@ function MatchScreen() {
                 {userSquads.length > 0 && (
                   <section aria-labelledby="crews-squads" className="mt-7">
                     <div className="flex items-baseline justify-between mb-2.5">
-                      <DayHeader id="crews-squads" label="Squads de eventos" detail="" />
+                      <DayHeader plain id="crews-squads" label="Squads de eventos" detail="" />
                       <span className="label-mono text-ink-3">Por match</span>
                     </div>
                     <div className="flex flex-col gap-3">
@@ -402,7 +399,7 @@ function MatchScreen() {
                               />
                               <span className="flex-1 min-w-0 flex flex-col gap-[3px]">
                                 <span className="text-base font-semibold truncate">{title}</span>
-                                <span className="label-mono text-accent truncate">{sq.name}</span>
+                                <span className="label-mono text-ink-2 truncate">{sq.name}</span>
                                 {sq.location && (
                                   <span className="text-[13px] text-ink-2 truncate">Salida desde {sq.location}</span>
                                 )}
@@ -501,7 +498,7 @@ function MatchScreen() {
                       </span>
                     </span>
                     {isMyCrew ? (
-                      <span className="label-mono text-accent shrink-0">Miembro</span>
+                      <span className="label-mono text-ink-2 shrink-0">Miembro</span>
                     ) : (
                       <button
                         type="button"

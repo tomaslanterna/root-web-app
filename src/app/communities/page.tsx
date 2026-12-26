@@ -92,7 +92,7 @@ function CommunitiesScreen() {
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
+    <div className="section-teal flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
       {/* El encabezado de la home con el nombre de la pestaña en lugar del logo. Desde md ya está la barra de arriba (BottomNav). */}
       <header
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}

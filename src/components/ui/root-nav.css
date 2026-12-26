@@ -102,7 +102,12 @@
   --root-nav-compact-w: calc(var(--root-nav-tabs, 4) * 58px + 2 * var(--root-nav-pad));
   /* Achicar/agrandar un poco más lento que el resto (pedido de Emil, 2026-12-02): ~1,5× los tiempos anteriores. */
   transition: translate 200ms ease-out, opacity 200ms ease-out,
-    left 560ms var(--root-spring), right 560ms var(--root-spring), height 420ms ease-out;
+    left 560ms var(--root-spring), right 560ms var(--root-spring), height 420ms ease-out, background-color 420ms ease;
+}
+/* Root: en Comunidades y Crews el vidrio toma el celeste de su fondo (SectionGlow). */
+.root-nav[data-tone="teal"],
+.root-topnav[data-tone="teal"] {
+  --root-glass-tint: rgba(32, 78, 85, 0.3);
 }
 .root-nav[data-compact] {
   left: calc(50% - var(--root-nav-compact-w) / 2);

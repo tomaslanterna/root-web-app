@@ -19,8 +19,8 @@ export function CommunitiesEmptyState({ scope, canCreate, onExplore }: Communiti
       aria-labelledby="communities-empty-title"
       className="flex flex-1 flex-col items-center justify-center px-2 py-10 text-center motion-safe:animate-fade-in"
     >
-      <div className="mb-6 flex size-16 items-center justify-center rounded-2xl border border-accent/25 bg-accent/10">
-        <Users className="size-8 text-accent" aria-hidden="true" />
+      <div className="mb-6 flex size-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.06]">
+        <Users className="size-8 text-ink" aria-hidden="true" />
       </div>
       <h2 id="communities-empty-title" className="m-0 max-w-sm text-balance font-display text-[22px] leading-tight md:text-[26px]">
         {isMine ? "Todavía no estás en ninguna comunidad" : "Todavía no hay comunidades"}
