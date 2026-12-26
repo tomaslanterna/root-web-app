@@ -144,6 +144,9 @@ export function BottomNav() {
     );
   };
 
+  // Comunidades y Crews tienen fondo celeste fijo (SectionGlow): el vidrio de las barras lo acompaña.
+  const tone = pathname === "/communities" || pathname === "/match" ? "teal" : undefined;
+
   const isProfileActive = pathname.startsWith("/profile");
 
   // Items para la cápsula flotante de escritorio
@@ -264,6 +267,7 @@ export function BottomNav() {
           )}
         >
           <div
+            data-tone={tone}
             className="root-topnav pointer-events-auto"
             style={{ "--root-nav-tabs": desktopCenterItems.length } as CSSProperties}
           >
@@ -375,6 +379,7 @@ export function BottomNav() {
         data-choosing={drag || pendingIndex !== null ? "" : undefined}
         // El gesto lateral entre pestañas (TabSwipe) no tiene que dispararse al arrastrar la píldora.
         data-no-swipe=""
+        data-tone={tone}
         className="root-nav"
         style={{ "--root-nav-tabs": tabCount } as CSSProperties}
         {...dragHandlers}

@@ -41,11 +41,11 @@ export function ViewSwitch({ value, onChange, className }: { value: EventsView; 
   );
 }
 
-/** Encabezado de un día: "HOY Vie 11 dic" (etiqueta en lima, fecha en gris). */
-export function DayHeader({ label, detail, id }: { label: string; detail: string; id?: string }) {
+/** Encabezado de un día: "HOY Vie 11 dic" (etiqueta en lima, fecha en gris). Con `plain` la etiqueta va en blanco (Crews). */
+export function DayHeader({ label, detail, id, plain }: { label: string; detail: string; id?: string; plain?: boolean }) {
   return (
     <h2 id={id} className="m-0 flex items-baseline gap-2.5 min-w-0">
-      <span className="font-display text-[12px] tracking-[0.02em] text-accent shrink-0">{label}</span>
+      <span className={cn("font-display text-[12px] tracking-[0.02em] shrink-0", plain ? "text-[#F5F5F7]" : "text-accent")}>{label}</span>
       {detail && <span className="text-[14px] text-[#8E8E93] truncate">{detail}</span>}
     </h2>
   );

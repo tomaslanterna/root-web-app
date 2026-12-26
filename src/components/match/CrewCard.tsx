@@ -82,7 +82,7 @@ export function CrewCard({ crew, userId }: { crew: PermanentCrew; userId?: strin
         <div className="mx-4 flex h-[34px] items-center border-t-[0.5px] border-white/[0.08] text-[13px] text-[#8E8E93]">
           {next ? (
             <Link href={eventPath(next)} className={`${rowTouch} flex h-full min-w-0 flex-1 items-center gap-[7px] rounded focus-visible:outline-2 focus-visible:outline-accent`}>
-              <Calendar className="size-3.5 shrink-0 text-accent" strokeWidth={2} aria-hidden="true" />
+              <Calendar className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
               <span className="shrink-0">Próxima:</span>
               <span className="truncate font-semibold text-[#F5F5F7]">{[next.title, nextDate].filter(Boolean).join(" · ")}</span>
             </Link>

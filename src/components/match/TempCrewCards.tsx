@@ -45,7 +45,7 @@ export function AdmittingPill({ children = "Admitiendo", small }: { children?: R
 }
 
 export function TemporalTag() {
-  return <span className="label-mono inline-flex items-center h-6 px-2 rounded-lg border border-accent/50 text-accent text-[10px]">Temporal</span>;
+  return <span className="label-mono inline-flex items-center h-6 px-2 rounded-lg border border-white/15 text-ink-2 text-[10px]">Temporal</span>;
 }
 
 export function EventMiniCard({ event, href, className }: { event: TempCrewEventRef; href?: string; className?: string }) {
