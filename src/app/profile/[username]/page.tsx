@@ -559,7 +559,7 @@ function ProfileScreen({ username }: { username: string }) {
             <div className="profile-info">
               <div className="flex min-w-0 items-center gap-1.5">
                 <h2 className="m-0 min-w-0 truncate text-[16px] font-semibold leading-[1.3] text-[#F5F5F7] md:text-[20px]">{profileUser.name}</h2>
-                {profileUser.isKycVerified && <VerifiedBadge size="lg" />}
+                <VerifiedBadge size="lg" verified={!!profileUser.isKycVerified} />
               </div>
               <ProfileCounts
                 username={profileUser.username}
