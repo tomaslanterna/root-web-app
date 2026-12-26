@@ -103,7 +103,7 @@ function CommunitiesScreen() {
         <HeaderGlass />
         <div className="flex w-full items-center justify-between gap-3 pl-5 pr-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
           <ScreenTitle>Comunidades</ScreenTitle>
-          <HeaderCapsule>
+          <HeaderCapsule clear>
             <SearchButton />
             <Link
               href="/chat?from=events"

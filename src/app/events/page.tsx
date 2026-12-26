@@ -53,9 +53,8 @@ import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/u
  import { FeaturedRail, FEATURED_CARD } from "@/components/events/home/FeaturedRail";
  import { OrganizerCta, OrganizerSheet } from "@/components/events/home/OrganizerCta";
  import { DayHeader, ViewSwitch } from "@/components/events/home/ViewSwitch";
- import { EventAgendaRow, EventPosterCard } from "@/components/events/home/EventHomeCards";
- import { HeaderGlass } from "@/components/ui/HeaderGlass";
-import { SectionGlow } from "@/components/ui/SectionGlow";
+ import { EventAgendaRow, EventPosterCard, posterSrc } from "@/components/events/home/EventHomeCards";
+ import { HeaderGlow } from "@/components/events/home/HeaderGlow";
  import { EventContextMenu } from "@/components/events/home/EventContextMenu";
  import { useEventsView } from "@/hooks/useEventsView";
  import { useEventRsvp, type RsvpPatch } from "@/hooks/useEventRsvp";
@@ -312,7 +311,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
        if (!bar || !anchor || !spacer || !header) return;
        const headerBottom = header.getBoundingClientRect().bottom;
        const anchorTop = anchor.getBoundingClientRect().top;
-       // Con la fiesta del día arriba, el bloque arranca más abajo que el header: su parte del fondo se corre igual.
+       // Con la fiesta del día arriba, el bloque arranca más abajo que el header: su parte del reflejo se corre igual.
        const top = Math.round(Math.max(headerBottom, anchorTop));
        if (top !== lastTop) {
          lastTop = top;
@@ -383,6 +382,8 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
      return () => observer.disconnect();
    }, []);
 
+   // Afiche del primer destacado, difuminado detrás del header (también en la Vista Mes y en afters).
+   const glowSrc = featuredEvents[0] ? posterSrc(featuredEvents[0]) : null;
    // Lo que queda fijo arriba: header y filtros.
    const stickyHeight = useCallback(
      () => (headerRef.current?.offsetHeight ?? 0) + (stickyBarRef.current?.offsetHeight ?? 0),
@@ -884,27 +885,18 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
          if (link) pendingScroll = { y: window.scrollY, unfiltered: !hasActiveChips && viewMode !== "calendar" };
        }}
      >
-       <SectionGlow fixed />
        <EventsLinkSync country={country} current={linkedFilters} onApply={applyLink} />
        {/* Header: marca, búsqueda y mensajes. Desde md (iPad) ya está la barra de arriba de BottomNav, que trae lo
            mismo: este se esconde para no mostrar dos logos y dos lupas. */}
        <header
          ref={headerRef}
          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-         className="sticky top-0 z-40 w-full md:-mt-24 md:h-24"
+         className="sticky top-0 z-40 w-full bg-bg border-b border-line md:-mt-24 md:h-24 md:border-b-0"
        >
-         {/* En escritorio, detrás de la barra de arriba, tapa lo que scrollea con su parte del fondo. */}
-         <SectionGlow className="-z-10 hidden md:block" />
-         <HeaderGlass />
+         <HeaderGlow src={glowSrc} className="-z-10" />
          <div className="w-full max-w-7xl mx-auto px-4 md:px-6 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 flex items-center justify-between gap-3 md:hidden">
-           <h1 className="relative m-0 shrink-0 flex items-center">
-             <span className="header-title-big flex">
-               <RootLogo size={30} />
-             </span>
-             {/* El logo chico de la barra de vidrio. */}
-             <span aria-hidden="true" className="header-title-small absolute left-0 flex">
-               <RootLogo size={22} />
-             </span>
+           <h1 className="m-0 shrink-0 flex">
+             <RootLogo size={30} />
            </h1>
 
            {/* Buscar y mensajes en una sola cápsula de vidrio. */}
@@ -928,6 +920,11 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
            </HeaderCapsule>
          </div>
        </header>
+
+       {/* La parte del reflejo que queda detrás del contenido, debajo del header y los filtros. */}
+       <div aria-hidden="true" data-viewport-fixed="" className="fixed inset-x-0 top-0 z-0 h-[300px] pointer-events-none md:hidden">
+         <HeaderGlow src={glowSrc} />
+       </div>
 
        <PullToRefresh onRefresh={handleRefresh}>
          <div className="space-y-7 px-5 md:px-6 pt-0 pb-28 w-full max-w-7xl mx-auto">
@@ -1154,9 +1151,9 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
            <div
              ref={stickyBarRef}
              style={{ top: headerHeight }}
-             className="sticky z-30 -mx-5 px-5 md:-mx-6 md:px-6 !mt-0 !mb-0"
+             className="sticky z-30 -mx-5 px-5 md:-mx-6 md:px-6 bg-bg !mt-0 !mb-0"
            >
-             <SectionGlow className="-z-10" />
+             <HeaderGlow src={glowSrc} className="-z-10" />
              {showFeaturedRail && (
                <FeaturedRail
                  events={featuredEvents}

@@ -6,7 +6,6 @@ const read = (path) => fs.readFileSync(new URL(`../../${path}`, import.meta.url)
 
 test("las pantallas principales usan el mismo fondo petróleo y la barra de vidrio, sin línea bajo el título", () => {
   for (const path of [
-    "app/events/page.tsx",
     "app/communities/page.tsx",
     "app/match/page.tsx",
     "app/transfers/page.tsx",
@@ -18,6 +17,10 @@ test("las pantallas principales usan el mismo fondo petróleo y la barra de vidr
     assert.match(source, /<HeaderGlass \/>/, path);
     assert.doesNotMatch(source, /<header[^>]*border-b/, path);
   }
+  // Eventos es la única que cambia de color, con el primer evento (Emil, 26/12).
+  const home = read("app/events/page.tsx");
+  assert.match(home, /<HeaderGlow src=\{glowSrc\}/);
+  assert.doesNotMatch(home, /SectionGlow/);
   for (const path of ["components/match/MatchSkeleton.tsx", "components/profile/ProfileSkeleton.tsx", "components/ui/AccountRequiredScreen.tsx"]) {
     assert.match(read(path), /<SectionGlow/, path);
   }

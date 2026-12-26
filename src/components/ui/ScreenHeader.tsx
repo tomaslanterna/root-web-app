@@ -32,7 +32,7 @@ export function ScreenHeader({ title, shortTitle, subtitle, onBack, children, cl
         <HeaderGlass />
         <div className={cn(width, "relative flex items-center gap-3 pb-3.5 pt-[calc(15px+var(--root-safe-top))] md:pt-6")}>
           <SwipeBack onBack={onBack} />
-          <div className="glass glass--neutral size-[42px] shrink-0 rounded-full">
+          <div className="glass glass--clear size-[42px] shrink-0 rounded-full">
             <button
               type="button"
               onClick={onBack}

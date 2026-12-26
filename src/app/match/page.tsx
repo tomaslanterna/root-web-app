@@ -209,7 +209,7 @@ function MatchScreen() {
           >
             <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear crew
           </button>
-          <HeaderCapsule className="lg:hidden">
+          <HeaderCapsule clear className="lg:hidden">
           <button
             type="button"
             onClick={() => setFindSheetOpen(true)}

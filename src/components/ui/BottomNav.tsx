@@ -54,8 +54,8 @@ function navItems(withTransfers: boolean) {
   return [...NAV_ITEMS.slice(0, -1), TRANSFERS_ITEM, NAV_ITEMS[NAV_ITEMS.length - 1]];
 }
 
-/** Pantallas con el fondo petróleo (SectionGlow). */
-const TEAL_SCREENS = /^\/($|(events|notifications|events\/submissions|communities|match|transfers|rrpp|terms|privacy|support)$|(profile|settings)(\/|$))/;
+/** Pantallas con el fondo petróleo (SectionGlow). Eventos no: su fondo sale del primer evento (HeaderGlow). */
+const TEAL_SCREENS = /^\/((notifications|events\/submissions|communities|match|transfers|rrpp|terms|privacy|support)$|(profile|settings)(\/|$))/;
 
 export function BottomNav() {
   const router = useRouter();
