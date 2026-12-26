@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { SearchButton } from "@/components/ui/SearchButton";
+import { HeaderGlass } from "@/components/ui/HeaderGlass";
 import { SectionGlow } from "@/components/ui/SectionGlow";
 import { useAuth } from "@/context/AuthContext";
 import { useScreenState } from "@/hooks/useScreenState";
@@ -92,13 +93,14 @@ function CommunitiesScreen() {
   }
 
   return (
-    <div className="section-teal flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
+    <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
+      <SectionGlow fixed />
       {/* El encabezado de la home con el nombre de la pestaña en lugar del logo. Desde md ya está la barra de arriba (BottomNav). */}
       <header
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        className="sticky top-0 z-40 w-full border-b border-line bg-bg md:hidden"
+        className="sticky top-0 z-40 w-full md:hidden"
       >
-        <SectionGlow className="-z-10" />
+        <HeaderGlass />
         <div className="flex w-full items-center justify-between gap-3 pl-5 pr-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
           <ScreenTitle>Comunidades</ScreenTitle>
           <HeaderCapsule>
@@ -114,9 +116,6 @@ function CommunitiesScreen() {
           </HeaderCapsule>
         </div>
       </header>
-
-      {/* La parte del fondo celeste que queda detrás del contenido; en escritorio, la única. */}
-      <SectionGlow fixed />
 
       <main className="relative z-[1] mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 md:px-6">
         {/* En el celular el título va en el encabezado de arriba. */}

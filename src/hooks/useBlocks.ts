@@ -35,7 +35,7 @@ export function useBlockActions() {
 export function useBlocks() {
   const { user } = useAuth();
   const [blocked, setBlocked] = useState<BlockedUser[]>([]);
-  const { mutate: load, isLoading, error } = useMutation(usersApi.getBlockedUsers, { onSuccess: setBlocked });
+  const { mutate: load, data: loaded, isLoading, error } = useMutation(usersApi.getBlockedUsers, { onSuccess: setBlocked });
   const actions = useBlockActions();
   const { unblock: unblockUser } = actions;
 
@@ -54,6 +54,8 @@ export function useBlocks() {
 
   return {
     blocked,
+    /** Ya se sabe cuántas hay (aunque sean cero). */
+    hasLoaded: loaded !== undefined,
     isLoading,
     error,
     pending: actions.pending,

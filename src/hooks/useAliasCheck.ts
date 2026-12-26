@@ -23,12 +23,17 @@ export function useAliasCheck(alias: string, currentAlias?: string) {
 
   const status: AliasStatus = alias && result.alias === alias ? result.status : "idle";
 
+  /** Consulta un alias recién escrito (sin esperar a que el campo se vuelva a dibujar). */
+  const checkAlias = (value: string) => {
+    if (!value) return;
+    if (value === currentAlias) return setResult({ alias: value, status: "valid" });
+    if (aliasError(value)) return setResult({ alias: value, status: "invalid" });
+    setResult({ alias: value, status: "loading" });
+    void mutate(value).catch(() => undefined);
+  };
+
   const check = () => {
-    if (!alias || status === "loading") return;
-    if (alias === currentAlias) return setResult({ alias, status: "valid" });
-    if (aliasError(alias)) return setResult({ alias, status: "invalid" });
-    setResult({ alias, status: "loading" });
-    void mutate(alias).catch(() => undefined);
+    if (status !== "loading") checkAlias(alias);
   };
 
   const message =
@@ -40,5 +45,5 @@ export function useAliasCheck(alias: string, currentAlias?: string) {
   /** El backend lo rechazó al guardar (409): otra persona lo tomó entre la validación y el envío. */
   const markTaken = (taken: string) => setResult({ alias: taken, status: "taken" });
 
-  return { status, message, check, markTaken };
+  return { status, message, check, checkAlias, markTaken };
 }

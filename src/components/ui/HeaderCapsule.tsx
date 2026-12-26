@@ -8,9 +8,8 @@ export const HEADER_ACTION =
 export const HEADER_ACTION_ICON = "size-[19px]";
 
 /**
- * Cápsula de vidrio de arriba a la derecha (Buscar, Mensajes…), la misma en Eventos, Comunidades y Crews. El vidrio es
- * de color fijo, no toma lo que tiene detrás: gris en Eventos y con el celeste del fondo en Comunidades y Crews
- * (`.section-teal`, section-glow.css).
+ * Cápsula de vidrio de arriba a la derecha (Buscar, Mensajes…), la misma en Eventos, Comunidades y Crews. No se mueve
+ * cuando aparece la barra de vidrio del encabezado (HeaderGlass).
  * El contenedor mide 44px para no cambiar el alto del encabezado.
  */
 export function HeaderCapsule({ children, className }: { children: ReactNode; className?: string }) {

@@ -3,7 +3,9 @@
 import { TabScreen } from "@/components/TabScreen";
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { HeaderGlass } from "@/components/ui/HeaderGlass";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
+import { SectionGlow } from "@/components/ui/SectionGlow";
 import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
@@ -410,7 +412,9 @@ function ProfileScreen({ username }: { username: string }) {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
-      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line lg:static lg:border-b-0 lg:bg-transparent">
+      <SectionGlow fixed />
+      <header className="sticky top-0 z-30 w-full md:relative">
+        <HeaderGlass />
         <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:px-0 lg:pt-2 lg:pb-6">
         {/* Volver: en el perfil de otra persona siempre; en el propio solo si se llegó desde búsqueda o una comunidad
             (desde la barra de abajo es una pestaña raíz). */}
@@ -470,279 +474,281 @@ function ProfileScreen({ username }: { username: string }) {
         </div>
       </header>
 
-      <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-5 flex items-center gap-[18px] md:gap-10 md:pt-6 lg:px-0 lg:pt-4 lg:gap-0">
-        <button
-          type="button"
-          {...avatarPress}
-          aria-label={isMyProfile ? "Cambiar foto de perfil" : `Foto de perfil de ${profileUser.name}`}
-          aria-haspopup={isMyProfile ? "dialog" : undefined}
-          tabIndex={isMyProfile ? 0 : -1}
-          className={cn(
-            "relative size-[88px] shrink-0 rounded-full overflow-hidden bg-surface-2 md:size-[128px] lg:size-[150px] lg:mx-[70px]",
-            "select-none touch-manipulation [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]",
-            "transition-transform duration-150 active:scale-[0.96]",
-            isMyProfile ? "cursor-pointer ring-2 ring-accent ring-offset-[3px] ring-offset-bg focus-visible:outline-none focus-visible:ring-4" : "cursor-default",
-          )}
-        >
-          {avatarSrc ? (
-            <Image
-              src={avatarSrc}
-              alt=""
-              fill
-              priority
-              draggable={false}
-              sizes="(min-width: 1024px) 150px, (min-width: 768px) 128px, 88px"
-              className="object-cover pointer-events-none"
-            />
-          ) : (
-            <span className="size-full flex items-center justify-center text-2xl font-semibold md:text-5xl">
-              {profileUser.name?.charAt(0)}
-            </span>
-          )}
-        </button>
-        {avatarSrc && <AvatarPeek open={peekingAvatar} src={avatarSrc} name={profileUser.name} />}
-        {isMyProfile && (
-          <ProfilePhotoSheet
-            isOpen={showPhotoSheet}
-            onClose={() => setShowPhotoSheet(false)}
-            currentPhoto={avatarSrc}
-            onChange={(updated) => setProfileUser((prev) => (prev ? { ...prev, avatarUrl: updated.avatarUrl } : prev))}
-          />
-        )}
-
-        <div className="min-w-0 flex-1 flex flex-col gap-2 md:gap-4">
-          <div className="flex flex-col gap-1">
-            <div className="flex min-w-0 items-center gap-5">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <h2 className="m-0 min-w-0 text-[22px] font-bold truncate md:text-2xl">{profileUser.name}</h2>
-                {profileUser.isKycVerified && <VerifiedBadge size="lg" />}
+      <div className="relative flex flex-1 flex-col">
+        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-5 flex items-center gap-[18px] md:gap-10 md:pt-6 lg:px-0 lg:pt-4 lg:gap-0">
+          <button
+            type="button"
+            {...avatarPress}
+            aria-label={isMyProfile ? "Cambiar foto de perfil" : `Foto de perfil de ${profileUser.name}`}
+            aria-haspopup={isMyProfile ? "dialog" : undefined}
+            tabIndex={isMyProfile ? 0 : -1}
+            className={cn(
+              "relative size-[88px] shrink-0 rounded-full overflow-hidden bg-surface-2 md:size-[128px] lg:size-[150px] lg:mx-[70px]",
+              "select-none touch-manipulation [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent]",
+              "transition-transform duration-150 active:scale-[0.96]",
+              isMyProfile ? "cursor-pointer ring-2 ring-accent ring-offset-[3px] ring-offset-bg focus-visible:outline-none focus-visible:ring-4" : "cursor-default",
+            )}
+          >
+            {avatarSrc ? (
+              <Image
+                src={avatarSrc}
+                alt=""
+                fill
+                priority
+                draggable={false}
+                sizes="(min-width: 1024px) 150px, (min-width: 768px) 128px, 88px"
+                className="object-cover pointer-events-none"
+              />
+            ) : (
+              <span className="size-full flex items-center justify-center text-2xl font-semibold md:text-5xl">
+                {profileUser.name?.charAt(0)}
               </span>
-              {!isMyProfile && !isBlocked && (
-                <div className="hidden shrink-0 md:flex gap-2">{followActions("h-9 px-6")}</div>
+            )}
+          </button>
+          {avatarSrc && <AvatarPeek open={peekingAvatar} src={avatarSrc} name={profileUser.name} />}
+          {isMyProfile && (
+            <ProfilePhotoSheet
+              isOpen={showPhotoSheet}
+              onClose={() => setShowPhotoSheet(false)}
+              currentPhoto={avatarSrc}
+              onChange={(updated) => setProfileUser((prev) => (prev ? { ...prev, avatarUrl: updated.avatarUrl } : prev))}
+            />
+          )}
+
+          <div className="min-w-0 flex-1 flex flex-col gap-2 md:gap-4">
+            <div className="flex flex-col gap-1">
+              <div className="flex min-w-0 items-center gap-5">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <h2 className="m-0 min-w-0 text-[22px] font-bold truncate md:text-2xl">{profileUser.name}</h2>
+                  {profileUser.isKycVerified && <VerifiedBadge size="lg" />}
+                </span>
+                {!isMyProfile && !isBlocked && (
+                  <div className="hidden shrink-0 md:flex gap-2">{followActions("h-9 px-6")}</div>
+                )}
+              </div>
+              <span className="text-sm text-ink-2 truncate flex items-center gap-1">
+                @{profileUser.username}
+                {profileUser.isPrivate && <Lock className="size-3.5 shrink-0 text-ink-3" aria-label="Perfil privado" />}
+              </span>
+              <span className="mt-1 flex flex-wrap gap-1.5">
+                <span className="label-mono px-2 py-1 rounded-full bg-surface-2 text-ink-2">{roleLabel}</span>
+                {!profileUser.isKycVerified && (
+                  <span className="label-mono px-2 py-1 rounded-full bg-surface-2 text-ink-3">Sin verificar</span>
+                )}
+              </span>
+            </div>
+            <div className="flex gap-[18px] text-sm text-ink-2 md:gap-8 md:text-[15px]">
+              {showContent ? (
+                <>
+                  <Link
+                    href={`/profile/${encodeURIComponent(profileUser.username)}/follows?tab=followers`}
+                    className="rounded-md hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <span className="num-mono text-base font-semibold text-ink">{profileUser.followers?.length || 0}</span> seguidores
+                  </Link>
+                  <Link
+                    href={`/profile/${encodeURIComponent(profileUser.username)}/follows?tab=following`}
+                    className="rounded-md hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <span className="num-mono text-base font-semibold text-ink">{profileUser.following?.length || 0}</span> seguidos
+                  </Link>
+                </>
+              ) : (
+                <>
+                  {/* Privado y sin seguir: se ven las cantidades, no las listas. */}
+                  <span><span className="num-mono text-base font-semibold text-ink">{profileUser.followers?.length || 0}</span> seguidores</span>
+                  <span><span className="num-mono text-base font-semibold text-ink">{profileUser.following?.length || 0}</span> seguidos</span>
+                </>
               )}
             </div>
-            <span className="text-sm text-ink-2 truncate flex items-center gap-1">
-              @{profileUser.username}
-              {profileUser.isPrivate && <Lock className="size-3.5 shrink-0 text-ink-3" aria-label="Perfil privado" />}
-            </span>
-            <span className="mt-1 flex flex-wrap gap-1.5">
-              <span className="label-mono px-2 py-1 rounded-full bg-surface-2 text-ink-2">{roleLabel}</span>
-              {!profileUser.isKycVerified && (
-                <span className="label-mono px-2 py-1 rounded-full bg-surface-2 text-ink-3">Sin verificar</span>
-              )}
-            </span>
-          </div>
-          <div className="flex gap-[18px] text-sm text-ink-2 md:gap-8 md:text-[15px]">
-            {showContent ? (
-              <>
-                <Link
-                  href={`/profile/${encodeURIComponent(profileUser.username)}/follows?tab=followers`}
-                  className="rounded-md hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <span className="num-mono text-base font-semibold text-ink">{profileUser.followers?.length || 0}</span> seguidores
-                </Link>
-                <Link
-                  href={`/profile/${encodeURIComponent(profileUser.username)}/follows?tab=following`}
-                  className="rounded-md hover:text-ink transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <span className="num-mono text-base font-semibold text-ink">{profileUser.following?.length || 0}</span> seguidos
-                </Link>
-              </>
-            ) : (
-              <>
-                {/* Privado y sin seguir: se ven las cantidades, no las listas. */}
-                <span><span className="num-mono text-base font-semibold text-ink">{profileUser.followers?.length || 0}</span> seguidores</span>
-                <span><span className="num-mono text-base font-semibold text-ink">{profileUser.following?.length || 0}</span> seguidos</span>
-              </>
-            )}
           </div>
         </div>
-      </div>
 
-      {!isMyProfile && !isBlocked && (
-        <div className="w-full max-w-3xl mx-auto px-4 pt-4 grid grid-cols-2 gap-2 md:hidden">{followActions("h-11")}</div>
-      )}
+        {!isMyProfile && !isBlocked && (
+          <div className="w-full max-w-3xl mx-auto px-4 pt-4 grid grid-cols-2 gap-2 md:hidden">{followActions("h-11")}</div>
+        )}
 
-      {isMyProfile && !profileUser.isKycVerified && (
-        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-3 md:pt-6 lg:px-0">
-          <Link
-            href="/kyc"
-            className="p-3.5 rounded-card bg-surface border border-dashed border-info/45 flex items-center gap-3 hover:bg-surface-2 transition-colors"
-          >
-            <span className="size-10 shrink-0 rounded-xl bg-info/12 text-info flex items-center justify-center">
-              <ShieldCheck className="size-5" aria-hidden="true" />
-            </span>
-            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
-              <span className="text-[15px] font-semibold">Verificá tu identidad</span>
-              <span className="text-[13px] text-ink-2">Necesario para entrar a crews verificadas</span>
-            </span>
-            <ChevronRight className="size-5 text-ink-2 shrink-0" aria-hidden="true" />
-          </Link>
-        </div>
-      )}
-
-      {!isMyProfile && isBlocked && (
-        <section className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 md:mt-10 lg:px-0">
-          <div className="rounded-card border border-line bg-surface px-5 py-8 flex flex-col items-center gap-3 text-center">
-            <span className="size-12 rounded-full bg-surface-2 flex items-center justify-center">
-              <Ban className="size-5 text-ink-2" aria-hidden="true" />
-            </span>
-            <h3 className="m-0 text-[17px] font-semibold">Bloqueaste a esta cuenta</h3>
-            <p className="m-0 max-w-xs text-sm text-ink-2">
-              No ve tu perfil ni tus publicaciones y no te puede escribir. No se entera de que la bloqueaste.
-            </p>
-            <Button
-              variant="secondary"
-              onClick={() => void handleUnblock()}
-              disabled={blockActions.pending[username]}
-              className="mt-1 h-11 rounded-xl text-sm"
+        {isMyProfile && !profileUser.isKycVerified && (
+          <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-3 md:pt-6 lg:px-0">
+            <Link
+              href="/kyc"
+              className="p-3.5 rounded-card bg-surface border border-dashed border-info/45 flex items-center gap-3 hover:bg-surface-2 transition-colors"
             >
-              {blockActions.pending[username] ? "Desbloqueando…" : "Desbloquear"}
-            </Button>
-            {blockError && <p role="alert" className="m-0 text-xs font-semibold text-danger">{blockError}</p>}
+              <span className="size-10 shrink-0 rounded-xl bg-info/12 text-info flex items-center justify-center">
+                <ShieldCheck className="size-5" aria-hidden="true" />
+              </span>
+              <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+                <span className="text-[15px] font-semibold">Verificá tu identidad</span>
+                <span className="text-[13px] text-ink-2">Necesario para entrar a crews verificadas</span>
+              </span>
+              <ChevronRight className="size-5 text-ink-2 shrink-0" aria-hidden="true" />
+            </Link>
           </div>
-        </section>
-      )}
+        )}
 
-      {!showContent && !isBlocked && (
-        <section className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 md:mt-10 lg:px-0">
-          <div className="rounded-card border border-line bg-surface px-5 py-8 flex flex-col items-center gap-3 text-center">
-            <span className="size-12 rounded-full bg-surface-2 flex items-center justify-center">
-              <Lock className="size-5 text-ink-2" aria-hidden="true" />
-            </span>
-            <h3 className="m-0 text-[17px] font-semibold">Esta cuenta es privada</h3>
-            <p className="m-0 max-w-xs text-sm text-ink-2">
-              {followStatus === "requested"
-                ? "Le mandaste una solicitud. Cuando la acepte vas a ver sus posts e insignias."
-                : "Seguila para ver sus posts e insignias."}
-            </p>
-          </div>
-        </section>
-      )}
-
-      {showContent && <>
-      <div className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] md:mt-10">
-        <div role="tablist" aria-label="Contenido del perfil" className="relative flex border-b border-line md:justify-center md:gap-16">
-          <TabIndicator variant="underline" />
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-label={tab.label}
-                aria-selected={isActive}
-                aria-controls={`profile-tab-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "flex-1 h-12 flex items-center justify-center gap-2 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent md:flex-none md:px-2",
-                  isActive ? "text-accent" : "text-ink-3 hover:text-ink-2",
-                )}
+        {!isMyProfile && isBlocked && (
+          <section className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 md:mt-10 lg:px-0">
+            <div className="rounded-card border border-line bg-surface px-5 py-8 flex flex-col items-center gap-3 text-center">
+              <span className="size-12 rounded-full bg-surface-2 flex items-center justify-center">
+                <Ban className="size-5 text-ink-2" aria-hidden="true" />
+              </span>
+              <h3 className="m-0 text-[17px] font-semibold">Bloqueaste a esta cuenta</h3>
+              <p className="m-0 max-w-xs text-sm text-ink-2">
+                No ve tu perfil ni tus publicaciones y no te puede escribir. No se entera de que la bloqueaste.
+              </p>
+              <Button
+                variant="secondary"
+                onClick={() => void handleUnblock()}
+                disabled={blockActions.pending[username]}
+                className="mt-1 h-11 rounded-xl text-sm"
               >
-                <Icon className="size-5 md:size-4" aria-hidden="true" />
-                <span className="hidden text-[13px] font-semibold md:inline" aria-hidden="true">{tab.label}</span>
-              </button>
-            );
-          })}
+                {blockActions.pending[username] ? "Desbloqueando…" : "Desbloquear"}
+              </Button>
+              {blockError && <p role="alert" className="m-0 text-xs font-semibold text-danger">{blockError}</p>}
+            </div>
+          </section>
+        )}
+
+        {!showContent && !isBlocked && (
+          <section className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 md:mt-10 lg:px-0">
+            <div className="rounded-card border border-line bg-surface px-5 py-8 flex flex-col items-center gap-3 text-center">
+              <span className="size-12 rounded-full bg-surface-2 flex items-center justify-center">
+                <Lock className="size-5 text-ink-2" aria-hidden="true" />
+              </span>
+              <h3 className="m-0 text-[17px] font-semibold">Esta cuenta es privada</h3>
+              <p className="m-0 max-w-xs text-sm text-ink-2">
+                {followStatus === "requested"
+                  ? "Le mandaste una solicitud. Cuando la acepte vas a ver sus posts e insignias."
+                  : "Seguila para ver sus posts e insignias."}
+              </p>
+            </div>
+          </section>
+        )}
+
+        {showContent && <>
+        <div className="mt-6 w-full max-w-3xl mx-auto lg:max-w-[935px] md:mt-10">
+          <div role="tablist" aria-label="Contenido del perfil" className="relative flex border-b border-line md:justify-center md:gap-16">
+            <TabIndicator variant="underline" />
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-label={tab.label}
+                  aria-selected={isActive}
+                  aria-controls={`profile-tab-${tab.id}`}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={cn(
+                    "flex-1 h-12 flex items-center justify-center gap-2 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent md:flex-none md:px-2",
+                    isActive ? "text-accent" : "text-ink-3 hover:text-ink-2",
+                  )}
+                >
+                  <Icon className="size-5 md:size-4" aria-hidden="true" />
+                  <span className="hidden text-[13px] font-semibold md:inline" aria-hidden="true">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
 
-      <div key={activeTab} id={`profile-tab-${activeTab}`} role="tabpanel" aria-label={activeTab} className={cn("tab-panel-in w-full max-w-3xl mx-auto lg:max-w-[935px]", activeTab === "Posts" ? "pt-0.5 md:pt-1" : "px-4 pt-4 lg:px-0")}>
-        {activeTab === "Insignias" && (
-          <BadgeCollection key={`${username}:${currentUser?.id || "guest"}`} username={username} isOwner={isMyProfile} initialBadgeId={isMyProfile ? badgeToOpen : null} />
-        )}
-        {activeTab === "Posts" && (
-          <ProfilePostsGrid
-            posts={userPosts}
-            isMyProfile={isMyProfile}
-            onCreatePost={handleStartUpload}
-          />
-        )}
-      </div>
-      </>}
-
-      {isMyProfile && (
-        <>
-          {/* Subir foto es de la pestaña Posts: en Insignias no se muestra. */}
-          {activeTab === "Posts" && (
-            <button
-              type="button"
-              onClick={handleStartUpload}
-              aria-label="Subir foto"
-              data-viewport-fixed=""
-              className="fixed right-5 bottom-[calc(var(--root-mobile-nav-clearance)+0.75rem)] md:bottom-8 md:right-8 z-40 size-14 rounded-full bg-accent text-on-accent shadow-[0_8px_30px_rgba(212,255,0,0.35)] flex items-center justify-center hover:scale-105 active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
-            >
-              <Plus className="size-7" strokeWidth={2.4} aria-hidden="true" />
-            </button>
+        <div key={activeTab} id={`profile-tab-${activeTab}`} role="tabpanel" aria-label={activeTab} className={cn("tab-panel-in w-full max-w-3xl mx-auto lg:max-w-[935px]", activeTab === "Posts" ? "pt-0.5 md:pt-1" : "px-4 pt-4 lg:px-0")}>
+          {activeTab === "Insignias" && (
+            <BadgeCollection key={`${username}:${currentUser?.id || "guest"}`} username={username} isOwner={isMyProfile} initialBadgeId={isMyProfile ? badgeToOpen : null} />
           )}
+          {activeTab === "Posts" && (
+            <ProfilePostsGrid
+              posts={userPosts}
+              isMyProfile={isMyProfile}
+              onCreatePost={handleStartUpload}
+            />
+          )}
+        </div>
+        </>}
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleFileChange}
-          />
-          {/* Paso 1: el + abre el selector de fotos. Pasos 2 y 3: recorte + pie de foto y vista previa. */}
-          <CreatePostFlow
-            isOpen={isCreatePostOpen}
-            file={selectedFile}
-            onClose={() => {
-              setIsCreatePostOpen(false);
-              setSelectedFile(null);
-            }}
-            onPostCreated={handlePostCreated}
-            onPickAnother={handleStartUpload}
-            profilePosts={userPosts}
-          />
-        </>
-      )}
-      {!isMyProfile && (
-        <>
-          <ActionSheet
-            isOpen={showActions}
-            onClose={() => setShowActions(false)}
-            title={`@${profileUser.username}`}
-            actions={[
-              {
-                id: "report",
-                label: "Denunciar cuenta",
-                icon: <Flag />,
-                destructive: true,
-                onSelect: requireLogin(() => setShowReport(true)),
-              },
-              isBlocked
-                ? { id: "unblock", label: "Desbloquear", icon: <Ban />, onSelect: requireLogin(() => void handleUnblock()) }
-                : {
-                    id: "block",
-                    label: "Bloquear",
-                    icon: <Ban />,
-                    destructive: true,
-                    onSelect: requireLogin(() => { setBlockError(null); setConfirmBlock(true); }),
-                  },
-            ]}
-          />
-          <ReportSheet
-            isOpen={showReport}
-            onClose={() => setShowReport(false)}
-            target={{ targetType: "user", targetId: profileUser.id }}
-          />
-          <ConfirmModal
-            isOpen={confirmBlock}
-            onClose={() => { if (!blockActions.pending[username]) setConfirmBlock(false); }}
-            title={`¿Bloquear a @${profileUser.username}?`}
-            message="No va a ver tu perfil ni tus publicaciones, no te va a poder escribir y se dejan de seguir. No le avisamos. Lo podés desbloquear cuando quieras desde Configuración."
-            confirmText="Bloquear"
-            variant="danger"
-            isLoading={blockActions.pending[username]}
-            onConfirm={() => void handleBlock()}
-          >
-            {blockError && <p role="alert" className="mt-3 mb-0 text-xs font-semibold text-danger">{blockError}</p>}
-          </ConfirmModal>
-        </>
-      )}
+        {isMyProfile && (
+          <>
+            {/* Subir foto es de la pestaña Posts: en Insignias no se muestra. */}
+            {activeTab === "Posts" && (
+              <button
+                type="button"
+                onClick={handleStartUpload}
+                aria-label="Subir foto"
+                data-viewport-fixed=""
+                className="fixed right-5 bottom-[calc(var(--root-mobile-nav-clearance)+0.75rem)] md:bottom-8 md:right-8 z-40 size-14 rounded-full bg-accent text-on-accent shadow-[0_8px_30px_rgba(212,255,0,0.35)] flex items-center justify-center hover:scale-105 active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent cursor-pointer"
+              >
+                <Plus className="size-7" strokeWidth={2.4} aria-hidden="true" />
+              </button>
+            )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleFileChange}
+            />
+            {/* Paso 1: el + abre el selector de fotos. Pasos 2 y 3: recorte + pie de foto y vista previa. */}
+            <CreatePostFlow
+              isOpen={isCreatePostOpen}
+              file={selectedFile}
+              onClose={() => {
+                setIsCreatePostOpen(false);
+                setSelectedFile(null);
+              }}
+              onPostCreated={handlePostCreated}
+              onPickAnother={handleStartUpload}
+              profilePosts={userPosts}
+            />
+          </>
+        )}
+        {!isMyProfile && (
+          <>
+            <ActionSheet
+              isOpen={showActions}
+              onClose={() => setShowActions(false)}
+              title={`@${profileUser.username}`}
+              actions={[
+                {
+                  id: "report",
+                  label: "Denunciar cuenta",
+                  icon: <Flag />,
+                  destructive: true,
+                  onSelect: requireLogin(() => setShowReport(true)),
+                },
+                isBlocked
+                  ? { id: "unblock", label: "Desbloquear", icon: <Ban />, onSelect: requireLogin(() => void handleUnblock()) }
+                  : {
+                      id: "block",
+                      label: "Bloquear",
+                      icon: <Ban />,
+                      destructive: true,
+                      onSelect: requireLogin(() => { setBlockError(null); setConfirmBlock(true); }),
+                    },
+              ]}
+            />
+            <ReportSheet
+              isOpen={showReport}
+              onClose={() => setShowReport(false)}
+              target={{ targetType: "user", targetId: profileUser.id }}
+            />
+            <ConfirmModal
+              isOpen={confirmBlock}
+              onClose={() => { if (!blockActions.pending[username]) setConfirmBlock(false); }}
+              title={`¿Bloquear a @${profileUser.username}?`}
+              message="No va a ver tu perfil ni tus publicaciones, no te va a poder escribir y se dejan de seguir. No le avisamos. Lo podés desbloquear cuando quieras desde Configuración."
+              confirmText="Bloquear"
+              variant="danger"
+              isLoading={blockActions.pending[username]}
+              onConfirm={() => void handleBlock()}
+            >
+              {blockError && <p role="alert" className="mt-3 mb-0 text-xs font-semibold text-danger">{blockError}</p>}
+            </ConfirmModal>
+          </>
+        )}
+      </div>
     </div>
   );
 }

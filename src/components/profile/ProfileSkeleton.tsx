@@ -1,5 +1,6 @@
 import React from "react";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
+import { SectionGlow } from "@/components/ui/SectionGlow";
 import { cn } from "@/lib/utils";
 
 interface ProfileSkeletonProps {
@@ -19,8 +20,9 @@ export function ProfileSkeleton({ className, showBack = false, isMine = true }: 
         className,
       )}
     >
+      <SectionGlow fixed />
       {/* Header fijo idéntico al del perfil (sin latir) */}
-      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line lg:static lg:border-b-0 lg:bg-transparent">
+      <header className="sticky top-0 z-30 w-full md:relative">
         <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:px-0 lg:pt-2 lg:pb-6">
           {showBack && <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />}
           <ScreenTitle className="flex-1">Perfil</ScreenTitle>
@@ -30,7 +32,7 @@ export function ProfileSkeleton({ className, showBack = false, isMine = true }: 
       </header>
 
       {/* Solo late lo que carga: el header queda fijo, igual que en el perfil ya cargado. */}
-      <div className="flex flex-1 flex-col animate-pulse">
+      <div className="relative flex flex-1 flex-col animate-pulse">
 
       {/* Info de usuario: Avatar circular (88px) + Detalles */}
       <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-5 flex items-center gap-[18px] md:gap-10 md:pt-6 lg:px-0 lg:pt-4 lg:gap-0">

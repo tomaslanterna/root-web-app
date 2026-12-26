@@ -54,6 +54,9 @@ function navItems(withTransfers: boolean) {
   return [...NAV_ITEMS.slice(0, -1), TRANSFERS_ITEM, NAV_ITEMS[NAV_ITEMS.length - 1]];
 }
 
+/** Pantallas con el fondo petróleo (SectionGlow). */
+const TEAL_SCREENS = /^\/($|(events|notifications|events\/submissions|communities|match|transfers|rrpp|terms|privacy|support)$|(profile|settings)(\/|$))/;
+
 export function BottomNav() {
   const router = useRouter();
   const pathname = usePathname();
@@ -144,10 +147,11 @@ export function BottomNav() {
     );
   };
 
-  // Comunidades y Crews tienen fondo celeste fijo (SectionGlow): el vidrio de las barras lo acompaña.
-  const tone = pathname === "/communities" || pathname === "/match" ? "teal" : undefined;
+  // Las pantallas principales tienen el fondo petróleo (SectionGlow): el vidrio de las barras lo acompaña.
+  const tone = TEAL_SCREENS.test(pathname) ? "teal" : undefined;
 
-  const isProfileActive = pathname.startsWith("/profile");
+  // Configuración cuelga del Perfil.
+  const isProfileActive = /^\/(profile|settings)(\/|$)/.test(pathname);
 
   // Items para la cápsula flotante de escritorio
   // Crews y Comunidades se ven siempre: sin sesión abren una pantalla que pide cuenta (AccountRequiredScreen).

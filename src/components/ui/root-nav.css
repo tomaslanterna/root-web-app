@@ -104,7 +104,7 @@
   transition: translate 200ms ease-out, opacity 200ms ease-out,
     left 560ms var(--root-spring), right 560ms var(--root-spring), height 420ms ease-out, background-color 420ms ease;
 }
-/* Root: en Comunidades y Crews el vidrio toma el celeste de su fondo (SectionGlow). */
+/* Root: en las pantallas con el fondo petróleo (SectionGlow) el vidrio toma ese color. */
 .root-nav[data-tone="teal"],
 .root-topnav[data-tone="teal"] {
   --root-glass-tint: rgba(32, 78, 85, 0.3);
