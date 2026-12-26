@@ -1,6 +1,7 @@
 "use client";
 
 import "@/components/events/home/home.css";
+import "@/components/match/crews.css";
 import React, { useEffect, useState } from "react";
 import { debugLog } from "@/lib/debugLog";
 import Link from "next/link";
@@ -14,6 +15,9 @@ import { permissionsLabel } from "@/lib/permissionsPrompt";
 import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
 import { useFindMyCrew } from "@/hooks/useFindMyCrew";
 import { FindCrewSheet } from "@/components/match/finder/FindCrewSheet";
+
+/** Miles con punto (1.015), como en la pantalla de bloqueo. */
+const stepsFormat = new Intl.NumberFormat("es-UY");
 
 function formatStartHour(rawDate: string | Date): string {
   const parsed = parseEventRealDate(rawDate);
@@ -227,7 +231,7 @@ export function LiveEventBanner({
     <Link
       href={targetHref}
       aria-label={`${liveEvent.title}.`}
-      className="glass group flex items-center gap-3 w-full h-[60px] my-2.5 pl-2 pr-2.5 rounded-[20px] text-ink active:scale-[1.015] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-accent"
+      className="glass group flex items-center gap-3 w-full h-[64px] my-2.5 pl-2 pr-2.5 rounded-[20px] text-ink active:scale-[1.015] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-accent"
     >
       {/* 1. Afiche */}
       <div className="relative size-11 shrink-0 rounded-[13px] overflow-hidden bg-white/[0.06]">
@@ -248,7 +252,14 @@ export function LiveEventBanner({
 
       {/* 2. Nombre y, según el estado, "En vivo" (en la fiesta) o la hora (antes de ir). Ya arrancada y sin llegar: solo el nombre. */}
       <div className="flex-1 min-w-0 flex flex-col justify-center gap-[3px]">
-        <h3 className="m-0 text-[15px] font-semibold text-[#F5F5F7] truncate leading-tight">{liveEvent.title}</h3>
+        {/* En el teléfono, la misma letra sin expandir: el ancho de "Destacados" cortaba casi todos los nombres. */}
+        <h3
+          className={`m-0 font-display text-[13px] leading-[1.1] text-[#F5F5F7] [overflow-wrap:anywhere] max-md:[font-stretch:100%] md:text-[15px] ${
+            mode === "started_away" ? "line-clamp-3" : "line-clamp-2"
+          }`}
+        >
+          {liveEvent.title}
+        </h3>
         {mode === "dancing" ? (
           <span className="flex items-center gap-1.5 text-[12.5px] font-semibold leading-none text-live-ink">
             <span className="relative flex size-2 shrink-0" aria-hidden="true">
@@ -269,7 +280,7 @@ export function LiveEventBanner({
       <span className="live-pill shrink-0" data-tone={mode === "started_away" ? "live" : "lime"}>
         {mode === "dancing" ? (
           <span>
-            <span className="tabular-nums">{totalSessionSteps.toLocaleString("en-US")}</span> pasos
+            <span className="tabular-nums">{stepsFormat.format(totalSessionSteps)}</span> pasos
           </span>
         ) : mode === "started_away" ? (
           "¡No te lo pierdas!"
@@ -313,19 +324,21 @@ function FindMyCrewButton({ eventId }: { eventId: string }) {
   const finder = useFindMyCrew(eventId);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => void finder.open()}
-        disabled={finder.isLoading}
-        className="-mt-1 mb-2.5 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-accent/40 bg-accent/10 text-sm font-bold text-accent transition-[background-color,transform] duration-200 hover:bg-accent/15 active:scale-[0.99] disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent motion-safe:animate-fade-in"
-      >
-        {finder.isLoading ? (
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <Crosshair className="size-4" aria-hidden="true" />
-        )}
-        {finder.failed ? "No pudimos cargar tus crews. Reintentar" : "Encontrar a mi crew"}
-      </button>
+      <div className="glass crews-glass crew-glass-btn crew-glass-btn--wide mb-2.5 w-full motion-safe:animate-fade-in">
+        <button
+          type="button"
+          onClick={() => void finder.open()}
+          disabled={finder.isLoading}
+          className="relative flex size-full items-center justify-center gap-2 rounded-[inherit] px-4 text-[15px] font-semibold disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          {finder.isLoading ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Crosshair className="size-4" strokeWidth={2.4} aria-hidden="true" />
+          )}
+          {finder.failed ? "No pudimos cargar tus crews. Reintentar" : "Encontrar a mi crew"}
+        </button>
+      </div>
       <FindCrewSheet
         open={!!finder.choices}
         onClose={finder.close}

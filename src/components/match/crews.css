@@ -80,16 +80,21 @@
   grid-row: span 2;
 }
 
-/* ---------- "+ Armá otra crew" ---------- */
+/* ---------- "+ Armá otra crew" y "Encontrar a mi crew" (home, en la fiesta) ---------- */
 .crew-glass-btn {
   --glass-gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 45%, transparent 60%, rgba(255, 255, 255, 0.07));
   height: 50px;
   border-radius: 25px;
   color: #d4ff00;
 }
+/* "Encontrar a mi crew" en la home: a todo el ancho, crece menos al tocarlo. */
+.crew-glass-btn--wide:has(> button:active) {
+  scale: 1.015;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .steps-card:has(> a:active) {
+  .steps-card:has(> a:active),
+  .crew-glass-btn--wide:has(> button:active) {
     scale: 1;
   }
 }
