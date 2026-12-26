@@ -1,0 +1,150 @@
+/* Configuración (rediseño-config/PROMPT.md, parte 2): tarjetas de filas agrupadas como en Ajustes de iOS. Sin
+   backdrop-filter: detrás hay un degradado liso y un blur por tarjeta traba el scroll en iPhone. */
+.settings-card {
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.025));
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+.settings-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  color: var(--color-ink);
+  text-align: left;
+  transition: background-color 160ms ease-out;
+}
+
+:is(a, button).settings-row {
+  cursor: pointer;
+}
+
+:is(a, button).settings-row:active {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+@media (hover: hover) {
+  :is(a, button).settings-row:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+}
+
+.settings-row:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+/* La línea arranca donde empieza el texto; la última fila no lleva. */
+.settings-row:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 56px;
+  height: 0.5px;
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.settings-row--plain:not(:last-child)::after {
+  left: 14px;
+}
+
+.settings-row--action:not(:last-child)::after {
+  left: 0;
+}
+
+.settings-row__icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+
+.settings-switch {
+  position: relative;
+  width: 51px;
+  height: 31px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  background: rgba(120, 120, 128, 0.32);
+  transition: background-color 200ms ease-out;
+}
+
+.settings-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+  transition: translate 200ms ease-out;
+}
+
+[aria-checked="true"] > .settings-switch {
+  background: var(--color-accent);
+}
+
+[aria-checked="true"] > .settings-switch::after {
+  translate: 20px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-switch,
+  .settings-switch::after {
+    transition: none;
+  }
+}
+
+/* ---------- Hoja "Nombre y usuario" ---------- */
+.new-chat:has(.name-sheet) .new-chat__backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.name-sheet {
+  background: linear-gradient(180deg, rgba(52, 62, 66, 0.72), rgba(28, 32, 35, 0.86) 45%, rgba(18, 20, 22, 0.94));
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 -20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.name-sheet .new-chat__footer {
+  border-top: 0;
+  padding: 0 20px max(40px, var(--root-safe-bottom));
+}
+
+.name-sheet__field {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  transition: box-shadow 160ms ease-out;
+}
+
+.name-sheet__field:focus-within {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+}
+
+@media (max-width: 639px) {
+  .name-sheet {
+    min-height: 470px;
+    border-radius: 38px 38px 0 0;
+  }
+}
+
+@media (min-width: 640px) {
+  .name-sheet .new-chat__footer {
+    padding-bottom: 24px;
+  }
+}

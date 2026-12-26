@@ -2,8 +2,9 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CalendarDays, CheckCheck, ChevronLeft, LockOpen, MessageCircle, RefreshCw, ShieldCheck, Sparkles, Ticket, UserCheck, UserPlus, Users, Wallet } from "lucide-react";
+import { Bell, CalendarDays, CheckCheck, LockOpen, MessageCircle, RefreshCw, ShieldCheck, Sparkles, Ticket, UserCheck, UserPlus, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/hooks/useNotifications";
 import { groupCountLabel, type NotificationGroup } from "@/lib/notificationGroups";
@@ -63,28 +64,20 @@ export default function NotificationsPage() {
   if (!user) return null;
 
   return (
-    <main className="min-h-screen bg-bg pb-24 text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-bg px-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
-        <div className="mx-auto flex w-full max-w-2xl items-center gap-2">
-          <button type="button" onClick={() => router.back()} aria-label="Volver" className="flex size-11 items-center justify-center rounded-full border border-line bg-surface">
-            <ChevronLeft className="size-5" aria-hidden="true" />
-          </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="font-display m-0 truncate text-[26px] sm:text-[28px]">Notificaciones</h1>
-            {/* "Leer todas" va junto al contador: al lado del título lo pisaba en celulares. */}
-            <div className="flex min-h-6 items-center gap-3">
-              <p className="m-0 text-xs text-ink-2">{notifications.unreadCount ? `${notifications.unreadCount} sin leer` : "Estás al día"}</p>
-              {notifications.unreadCount > 0 && (
-                <button type="button" onClick={() => void notifications.markAll()} className="-my-2 flex min-h-10 items-center gap-1 px-1 text-xs font-semibold text-accent">
-                  <CheckCheck className="size-4" aria-hidden="true" /> Leer todas
-                </button>
-              )}
-            </div>
-          </div>
+    <main className="flex min-h-screen flex-col bg-bg pb-24 text-ink">
+      <ScreenHeader title="Notificaciones" onBack={() => router.back()}>
+        {/* "Leer todas" va junto al contador: al lado del título lo pisaba en celulares. */}
+        <div className="flex min-h-6 items-center gap-3 px-1 pb-2">
+          <p className="m-0 text-xs text-ink-2">{notifications.unreadCount ? `${notifications.unreadCount} sin leer` : "Estás al día"}</p>
+          {notifications.unreadCount > 0 && (
+            <button type="button" onClick={() => void notifications.markAll()} className="-my-2 flex min-h-10 items-center gap-1 px-1 text-xs font-semibold text-accent">
+              <CheckCheck className="size-4" aria-hidden="true" /> Leer todas
+            </button>
+          )}
         </div>
-      </header>
+      </ScreenHeader>
 
-      <section className="mx-auto w-full max-w-2xl px-4 py-4">
+      <section className="relative mx-auto w-full max-w-2xl px-4 py-4">
         {!notifications.hasLoaded ? (
           <div className="space-y-2">
             {[1, 2, 3, 4].map((item) => <div key={item} className="h-24 animate-pulse rounded-card bg-surface" />)}

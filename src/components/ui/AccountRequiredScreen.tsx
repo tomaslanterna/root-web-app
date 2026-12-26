@@ -21,7 +21,7 @@ export function AccountRequiredScreen({ title, icon: Icon }: AccountRequiredScre
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-bg text-ink">
       <SectionGlow />
-      <header className="relative shrink-0 border-b border-line">
+      <header className="relative shrink-0">
         <div className="mx-auto w-full max-w-6xl px-5 pb-3 pt-[calc(0.75rem+var(--root-safe-top))] md:px-8 md:pt-24">
           <ScreenTitle>{title}</ScreenTitle>
         </div>

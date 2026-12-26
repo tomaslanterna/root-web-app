@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Plus, Search, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { HeaderGlass } from "@/components/ui/HeaderGlass";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
+import { SectionGlow } from "@/components/ui/SectionGlow";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useScreenState } from "@/hooks/useScreenState";
@@ -46,9 +48,11 @@ function TransfersScreen() {
 
   return (
     <div className="flex flex-col min-h-screen bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
+      <SectionGlow fixed />
 
-      <div className="w-full max-w-2xl mx-auto px-4">
-        <header className="sticky top-0 z-30 -mx-4 pl-5 lg:pl-4 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 lg:pt-2 bg-bg flex items-center gap-3">
+      <div className="relative w-full max-w-2xl mx-auto px-4">
+        <header className="sticky top-0 z-30 -mx-4 pl-5 lg:pl-4 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:relative md:pt-6 lg:pt-2 flex items-center gap-3">
+          <HeaderGlass />
           {/* Sin botón de volver ni SwipeBack: /transfers es una pestaña y el swipe lo maneja TabSwipe (a la derecha, Crews). */}
           <ScreenTitle className="flex-1">Transfers</ScreenTitle>
           <Button onClick={() => router.push("/transfers/sell")} className="h-11 pl-2.5 pr-3.5 shrink-0">

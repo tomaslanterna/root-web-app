@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
-import { SwipeBack } from "@/components/ui/SwipeBack";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { DEFAULT_SERVICE_FEE_PERCENT, RESERVATION_MINUTES } from "@/lib/transfers";
 
 /**
@@ -61,39 +60,28 @@ export default function TransfersHelpPage() {
 
   return (
     <main className="min-h-[100dvh] bg-bg text-ink flex flex-col pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line">
-        <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3">
-          <SwipeBack onBack={goBack} />
-          <button
-            type="button"
-            onClick={goBack}
-            aria-label="Volver"
-            className="size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <ChevronLeft className="size-[22px]" aria-hidden="true" />
-          </button>
-          <h1 className="font-display header-title-fit m-0 flex-1 min-w-0">Cómo funciona</h1>
-        </div>
-      </header>
+      <ScreenHeader title="Cómo funciona" onBack={goBack} />
 
-      <div className="w-full max-w-2xl mx-auto px-4 py-5 flex flex-col gap-6">
-        {SECTIONS.map((section) => (
-          <section key={section.title} className="flex flex-col gap-2.5">
-            <h2 className="m-0 text-[13px] font-bold uppercase tracking-wide text-ink-3">{section.title}</h2>
-            <ul className="m-0 pl-5 flex flex-col gap-2 text-sm text-ink-2 leading-relaxed">
-              {section.items.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        <p className="m-0 text-sm text-ink-2">
-          ¿Algo no salió bien?{" "}
-          <Link href="/support" className="text-ink underline underline-offset-4">
-            Escribinos
-          </Link>
-          .
-        </p>
+      <div className="relative flex flex-1 flex-col">
+        <div className="w-full max-w-2xl mx-auto px-4 py-5 flex flex-col gap-6">
+          {SECTIONS.map((section) => (
+            <section key={section.title} className="flex flex-col gap-2.5">
+              <h2 className="m-0 text-[13px] font-bold uppercase tracking-wide text-ink-3">{section.title}</h2>
+              <ul className="m-0 pl-5 flex flex-col gap-2 text-sm text-ink-2 leading-relaxed">
+                {section.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          <p className="m-0 text-sm text-ink-2">
+            ¿Algo no salió bien?{" "}
+            <Link href="/support" className="text-ink underline underline-offset-4">
+              Escribinos
+            </Link>
+            .
+          </p>
+        </div>
       </div>
     </main>
   );

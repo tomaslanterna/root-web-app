@@ -8,15 +8,15 @@ export const HEADER_ACTION =
 export const HEADER_ACTION_ICON = "size-[19px]";
 
 /**
- * Cápsula de vidrio de arriba a la derecha (Buscar, Mensajes…), la misma en Eventos, Comunidades y Crews. El vidrio es
- * de color fijo, no toma lo que tiene detrás: gris en Eventos y con el celeste del fondo en Comunidades y Crews
- * (`.section-teal`, section-glow.css).
+ * Cápsula de vidrio de arriba a la derecha (Buscar, Mensajes…), la misma en Eventos, Comunidades y Crews. No se mueve
+ * cuando aparece la barra de vidrio del encabezado (HeaderGlass).
+ * `clear`: vidrio casi transparente, para las pantallas con fondo petróleo; en Eventos es gris fijo.
  * El contenedor mide 44px para no cambiar el alto del encabezado.
  */
-export function HeaderCapsule({ children, className }: { children: ReactNode; className?: string }) {
+export function HeaderCapsule({ children, className, clear = false }: { children: ReactNode; className?: string; clear?: boolean }) {
   return (
     <div className={cn("flex h-11 shrink-0 items-center", className)}>
-      <div className="glass glass--neutral flex h-10 items-center rounded-[20px] px-[3px]">{children}</div>
+      <div className={cn("glass flex h-10 items-center rounded-[20px] px-[3px]", clear ? "glass--clear" : "glass--neutral")}>{children}</div>
     </div>
   );
 }

@@ -361,11 +361,27 @@ input, textarea, [contenteditable="true"] {
     pointer-events: none;
   }
 
-  /* Vidrio de color fijo, que no toma el de atrás: la cápsula de los encabezados (HeaderCapsule), igual en todas las pantallas. */
+  /* Vidrio de color fijo, que no toma el de atrás: la cápsula de arriba de Eventos (HeaderCapsule). */
   .glass--neutral {
     --glass-tint: #1c1e21;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+
+  /* El vidrio de los encabezados con fondo petróleo: la cápsula de arriba (HeaderCapsule `clear`) y el botón de volver
+     (ScreenHeader). Casi transparente, con el filo dibujado como borde. */
+  .glass--clear {
+    border: 1.5px solid transparent;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.01)) padding-box,
+      linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.1) 55%, rgba(255, 255, 255, 0.2)) border-box;
+    -webkit-backdrop-filter: blur(22px) saturate(170%);
+    backdrop-filter: blur(22px) saturate(170%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 22px rgba(0, 0, 0, 0.35);
+  }
+
+  .glass--clear::before {
+    content: none;
   }
 
   /* Luz bajo el dedo. */
@@ -403,6 +419,11 @@ input, textarea, [contenteditable="true"] {
       --glass-gloss: linear-gradient(transparent, transparent);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
+    }
+
+    .glass--clear {
+      background: #17262a;
+      border-color: rgba(255, 255, 255, 0.2);
     }
   }
 

@@ -2,10 +2,10 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Check, ChevronLeft, ShieldCheck, Ticket } from "lucide-react";
+import { Check, ShieldCheck, Ticket } from "lucide-react";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { usePaymentAccount } from "@/hooks/useTransfers";
-import { SwipeBack } from "@/components/ui/SwipeBack";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { MercadoPagoConnectCard } from "@/components/transfers/MercadoPagoConnectCard";
 import { SellTicketForm } from "@/components/transfers/SellTicketForm";
 import { Button } from "@/components/ui/Button";
@@ -49,52 +49,41 @@ function SellTransfer() {
 
   return (
     <main className="min-h-[100dvh] bg-bg text-ink flex flex-col pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line">
-        <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3">
-          <SwipeBack onBack={goBack} />
-          <button
-            type="button"
-            onClick={goBack}
-            aria-label="Volver"
-            className="size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <ChevronLeft className="size-[22px]" aria-hidden="true" />
-          </button>
-          <h1 className="font-display header-title-fit m-0 flex-1 min-w-0">Vender una entrada</h1>
-        </div>
-      </header>
+      <ScreenHeader title="Vender una entrada" onBack={goBack} />
 
-      <ol className="w-full max-w-2xl mx-auto px-4 py-5 flex flex-col gap-4 list-none m-0">
-        <li className="flex flex-col gap-3">
-          <StepTitle number={1} done={connected}>
-            Dónde cobrás
-          </StepTitle>
-          <MercadoPagoConnectCard payment={payment} outcome={outcome} />
-        </li>
-        <li className="flex flex-col gap-3">
-          <StepTitle number={2} done={false} muted={!connected}>
-            Tu entrada
-          </StepTitle>
-          {connected && verified ? (
-            <SellTicketForm initialEventId={initialEvent} />
-          ) : connected ? (
-            <div className="rounded-card border border-line bg-surface p-4.5 flex flex-col gap-3.5 text-sm">
-              <p className="m-0 flex items-start gap-3 text-ink-2">
-                <ShieldCheck className="size-5 shrink-0 text-accent" aria-hidden="true" />
-                Para vender entradas tenés que verificar tu identidad. Es una sola vez y protege a quien te compra.
-              </p>
-              <Button size="full" onClick={openKycSheet}>
-                Verificar mi identidad
-              </Button>
-            </div>
-          ) : (
-            <div className="rounded-card border border-line p-4.5 flex items-center gap-3.5 text-sm bg-transparent text-ink-3">
-              <Ticket className="size-5 shrink-0" aria-hidden="true" />
-              <p className="m-0">Primero conectá Mercado Pago.</p>
-            </div>
-          )}
-        </li>
-      </ol>
+      <div className="relative flex flex-1 flex-col">
+        <ol className="w-full max-w-2xl mx-auto px-4 py-5 flex flex-col gap-4 list-none m-0">
+          <li className="flex flex-col gap-3">
+            <StepTitle number={1} done={connected}>
+              Dónde cobrás
+            </StepTitle>
+            <MercadoPagoConnectCard payment={payment} outcome={outcome} />
+          </li>
+          <li className="flex flex-col gap-3">
+            <StepTitle number={2} done={false} muted={!connected}>
+              Tu entrada
+            </StepTitle>
+            {connected && verified ? (
+              <SellTicketForm initialEventId={initialEvent} />
+            ) : connected ? (
+              <div className="rounded-card border border-line bg-surface p-4.5 flex flex-col gap-3.5 text-sm">
+                <p className="m-0 flex items-start gap-3 text-ink-2">
+                  <ShieldCheck className="size-5 shrink-0 text-accent" aria-hidden="true" />
+                  Para vender entradas tenés que verificar tu identidad. Es una sola vez y protege a quien te compra.
+                </p>
+                <Button size="full" onClick={openKycSheet}>
+                  Verificar mi identidad
+                </Button>
+              </div>
+            ) : (
+              <div className="rounded-card border border-line p-4.5 flex items-center gap-3.5 text-sm bg-transparent text-ink-3">
+                <Ticket className="size-5 shrink-0" aria-hidden="true" />
+                <p className="m-0">Primero conectá Mercado Pago.</p>
+              </div>
+            )}
+          </li>
+        </ol>
+      </div>
     </main>
   );
 }

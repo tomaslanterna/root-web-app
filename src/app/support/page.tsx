@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import {
-  ChevronLeft,
   Send,
   Check,
   Copy,
@@ -13,7 +12,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
-import { SwipeBack } from "@/components/ui/SwipeBack";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { Capacitor } from "@capacitor/core";
 import { SUPPORT_EMAIL } from "@/lib/support";
@@ -104,204 +103,190 @@ export default function SupportPage() {
 
   return (
     <main className="min-h-[100dvh] bg-bg text-ink flex flex-col pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-      {/* Header Sticky */}
-      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line">
-        <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3">
-          <SwipeBack onBack={goBack} />
-          <button
-            type="button"
-            onClick={goBack}
-            aria-label="Volver"
-            className="size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
+      <ScreenHeader title="Soporte" onBack={goBack} />
+
+      <div className="relative flex flex-1 flex-col">
+        {/* Contenido Principal */}
+        <div className="w-full max-w-2xl mx-auto px-4 pt-4 space-y-4">
+          {/* Correo de soporte, siempre visible (Apple pide un contacto de soporte a mano) */}
+          <section
+            aria-labelledby="support-contact-title"
+            className="rounded-card border border-line bg-surface p-5 space-y-3"
           >
-            <ChevronLeft className="size-[22px]" aria-hidden="true" />
-          </button>
-          <div className="flex-1 min-w-0">
-            <h1 className="font-display header-title-fit m-0 truncate">Soporte</h1>
-          </div>
-        </div>
-      </header>
-
-      {/* Contenido Principal */}
-      <div className="w-full max-w-2xl mx-auto px-4 pt-4 space-y-4">
-        {/* Correo de soporte, siempre visible (Apple pide un contacto de soporte a mano) */}
-        <section
-          aria-labelledby="support-contact-title"
-          className="rounded-card border border-line bg-surface p-5 space-y-3"
-        >
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
-              <Mail className="size-5" aria-hidden="true" />
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 bg-accent/10 rounded-control text-accent shrink-0">
+                <Mail className="size-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h2 id="support-contact-title" className="text-base font-bold text-ink m-0">
+                  Escribinos
+                </h2>
+                <p className="text-xs text-ink-2 m-0 mt-0.5">
+                  Por cualquier consulta, problema con tu cuenta o denuncia, nuestro correo de soporte es:
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <h2 id="support-contact-title" className="text-base font-bold text-ink m-0">
-                Escribinos
-              </h2>
-              <p className="text-xs text-ink-2 m-0 mt-0.5">
-                Por cualquier consulta, problema con tu cuenta o denuncia, nuestro correo de soporte es:
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <a
-              href={`mailto:${SUPPORT_EMAIL}`}
-              className="flex-1 min-w-0 h-11 px-3.5 rounded-control bg-surface-2 border border-line flex items-center text-sm font-semibold text-ink hover:border-accent transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-            >
-              <span className="truncate">{SUPPORT_EMAIL}</span>
-            </a>
-            <button
-              type="button"
-              onClick={handleCopyEmail}
-              aria-label={copied ? "Correo copiado" : "Copiar correo de soporte"}
-              className="size-11 shrink-0 rounded-control bg-surface-2 border border-line flex items-center justify-center hover:border-accent transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
-            >
-              {copied ? (
-                <Check className="size-4 text-accent" aria-hidden="true" />
-              ) : (
-                <Copy className="size-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-          <span className="sr-only" aria-live="polite">{copied ? "Correo copiado" : ""}</span>
-        </section>
-
-        {/* Mensaje de confirmación si ya se abrió el mail */}
-        {submitted && (
-          <div className="rounded-card border border-accent/30 bg-accent/10 p-4 space-y-2 text-xs">
-            <div className="flex items-center gap-2 text-accent font-bold">
-              <Sparkles className="size-4 shrink-0" />
-              <span>¡Correo preparado!</span>
-            </div>
-            <p className="text-ink-2 m-0">
-              Se abrió tu aplicación de correo para enviar el mensaje. Si no se abrió automáticamente, podés escribirnos directamente a{" "}
+            <div className="flex items-center gap-2">
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="flex-1 min-w-0 h-11 px-3.5 rounded-control bg-surface-2 border border-line flex items-center text-sm font-semibold text-ink hover:border-accent transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <span className="truncate">{SUPPORT_EMAIL}</span>
+              </a>
               <button
                 type="button"
                 onClick={handleCopyEmail}
-                className="font-semibold text-ink underline inline-flex items-center gap-1 cursor-pointer"
+                aria-label={copied ? "Correo copiado" : "Copiar correo de soporte"}
+                className="size-11 shrink-0 rounded-control bg-surface-2 border border-line flex items-center justify-center hover:border-accent transition-colors focus-visible:outline-2 focus-visible:outline-accent cursor-pointer"
               >
-                {SUPPORT_EMAIL}
-                {copied ? <Check className="size-3 text-accent" /> : <Copy className="size-3" />}
-              </button>.
-            </p>
-          </div>
-        )}
+                {copied ? (
+                  <Check className="size-4 text-accent" aria-hidden="true" />
+                ) : (
+                  <Copy className="size-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            <span className="sr-only" aria-live="polite">{copied ? "Correo copiado" : ""}</span>
+          </section>
 
-        {/* Formulario */}
-        <form onSubmit={handleSubmit} className="rounded-card border border-line bg-surface p-5 space-y-4">
-          <h2 className="text-base font-bold text-ink m-0">Enviar mensaje a soporte</h2>
+          {/* Mensaje de confirmación si ya se abrió el mail */}
+          {submitted && (
+            <div className="rounded-card border border-accent/30 bg-accent/10 p-4 space-y-2 text-xs">
+              <div className="flex items-center gap-2 text-accent font-bold">
+                <Sparkles className="size-4 shrink-0" />
+                <span>¡Correo preparado!</span>
+              </div>
+              <p className="text-ink-2 m-0">
+                Se abrió tu aplicación de correo para enviar el mensaje. Si no se abrió automáticamente, podés escribirnos directamente a{" "}
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
+                  className="font-semibold text-ink underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {SUPPORT_EMAIL}
+                  {copied ? <Check className="size-3 text-accent" /> : <Copy className="size-3" />}
+                </button>.
+              </p>
+            </div>
+          )}
 
-          {/* Email y Nombre */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Formulario */}
+          <form onSubmit={handleSubmit} className="rounded-card border border-line bg-surface p-5 space-y-4">
+            <h2 className="text-base font-bold text-ink m-0">Enviar mensaje a soporte</h2>
+
+            {/* Email y Nombre */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label htmlFor="support-email" className="block text-xs font-semibold text-ink-2">
+                  Tu correo electrónico <span className="text-accent">*</span>
+                </label>
+                <input
+                  id="support-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="ejemplo@correo.com"
+                  required
+                  className="w-full bg-surface-2 border border-line rounded-control px-3.5 py-2.5 text-ink placeholder:text-ink-3 text-sm focus:outline-none focus:border-accent transition-colors"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="support-name" className="block text-xs font-semibold text-ink-2">
+                  Tu nombre o alias
+                </label>
+                <input
+                  id="support-name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder={user?.username ? `@${user.username}` : "Tu nombre"}
+                  className="w-full bg-surface-2 border border-line rounded-control px-3.5 py-2.5 text-ink placeholder:text-ink-3 text-sm focus:outline-none focus:border-accent transition-colors"
+                />
+              </div>
+            </div>
+
+            {/* Categoría */}
             <div className="space-y-1.5">
-              <label htmlFor="support-email" className="block text-xs font-semibold text-ink-2">
-                Tu correo electrónico <span className="text-accent">*</span>
+              <label htmlFor="support-category" className="block text-xs font-semibold text-ink-2">
+                Motivo de tu consulta <span className="text-accent">*</span>
+              </label>
+              <select
+                id="support-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full bg-surface-2 border border-line rounded-control px-3.5 py-2.5 text-ink text-sm focus:outline-none focus:border-accent transition-colors cursor-pointer"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c.id} value={c.id} className="bg-surface text-ink">
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Asunto */}
+            <div className="space-y-1.5">
+              <label htmlFor="support-subject" className="block text-xs font-semibold text-ink-2">
+                Asunto <span className="text-accent">*</span>
               </label>
               <input
-                id="support-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="ejemplo@correo.com"
+                id="support-subject"
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="Breve resumen de tu consulta"
                 required
                 className="w-full bg-surface-2 border border-line rounded-control px-3.5 py-2.5 text-ink placeholder:text-ink-3 text-sm focus:outline-none focus:border-accent transition-colors"
               />
             </div>
 
+            {/* Mensaje */}
             <div className="space-y-1.5">
-              <label htmlFor="support-name" className="block text-xs font-semibold text-ink-2">
-                Tu nombre o alias
+              <label htmlFor="support-message" className="block text-xs font-semibold text-ink-2">
+                Mensaje detallado <span className="text-accent">*</span>
               </label>
-              <input
-                id="support-name"
-                type="text"
-                value={name}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder={user?.username ? `@${user.username}` : "Tu nombre"}
-                className="w-full bg-surface-2 border border-line rounded-control px-3.5 py-2.5 text-ink placeholder:text-ink-3 text-sm focus:outline-none focus:border-accent transition-colors"
+              <textarea
+                id="support-message"
+                rows={5}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                placeholder="Describí con el mayor detalle posible qué sucedió, qué problema tuviste o qué duda tenés..."
+                required
+                className="w-full bg-surface-2 border border-line rounded-control p-3.5 text-ink placeholder:text-ink-3 text-sm focus:outline-none focus:border-accent transition-colors resize-none"
               />
             </div>
-          </div>
 
-          {/* Categoría */}
-          <div className="space-y-1.5">
-            <label htmlFor="support-category" className="block text-xs font-semibold text-ink-2">
-              Motivo de tu consulta <span className="text-accent">*</span>
-            </label>
-            <select
-              id="support-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full bg-surface-2 border border-line rounded-control px-3.5 py-2.5 text-ink text-sm focus:outline-none focus:border-accent transition-colors cursor-pointer"
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c.id} value={c.id} className="bg-surface text-ink">
-                  {c.label}
-                </option>
-              ))}
-            </select>
-          </div>
+            {error && (
+              <div className="flex items-center gap-2 p-3 bg-danger/10 border border-danger/25 rounded-control text-xs text-danger font-medium" role="alert">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
 
-          {/* Asunto */}
-          <div className="space-y-1.5">
-            <label htmlFor="support-subject" className="block text-xs font-semibold text-ink-2">
-              Asunto <span className="text-accent">*</span>
-            </label>
-            <input
-              id="support-subject"
-              type="text"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Breve resumen de tu consulta"
-              required
-              className="w-full bg-surface-2 border border-line rounded-control px-3.5 py-2.5 text-ink placeholder:text-ink-3 text-sm focus:outline-none focus:border-accent transition-colors"
-            />
-          </div>
-
-          {/* Mensaje */}
-          <div className="space-y-1.5">
-            <label htmlFor="support-message" className="block text-xs font-semibold text-ink-2">
-              Mensaje detallado <span className="text-accent">*</span>
-            </label>
-            <textarea
-              id="support-message"
-              rows={5}
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Describí con el mayor detalle posible qué sucedió, qué problema tuviste o qué duda tenés..."
-              required
-              className="w-full bg-surface-2 border border-line rounded-control p-3.5 text-ink placeholder:text-ink-3 text-sm focus:outline-none focus:border-accent transition-colors resize-none"
-            />
-          </div>
-
-          {error && (
-            <div className="flex items-center gap-2 p-3 bg-danger/10 border border-danger/25 rounded-control text-xs text-danger font-medium" role="alert">
-              <AlertCircle className="size-4 shrink-0" />
-              <span>{error}</span>
+            {/* Botón de Enviar */}
+            <div className="pt-2">
+              <Button
+                type="submit"
+                variant="primary"
+                className="w-full h-12 rounded-control font-bold flex items-center justify-center gap-2 text-sm shadow-md"
+              >
+                <Send className="size-4" />
+                <span>Enviar consulta por Email</span>
+              </Button>
             </div>
-          )}
+          </form>
 
-          {/* Botón de Enviar */}
-          <div className="pt-2">
-            <Button
-              type="submit"
-              variant="primary"
-              className="w-full h-12 rounded-control font-bold flex items-center justify-center gap-2 text-sm shadow-md"
-            >
-              <Send className="size-4" />
-              <span>Enviar consulta por Email</span>
-            </Button>
+          {/* Enlaces legales */}
+          <div className="flex items-center justify-center gap-3 text-xs text-ink-3 pt-3 pb-6 text-center">
+            <Link href="/terms" className="hover:text-accent transition-colors hover:underline">
+              Términos y Condiciones
+            </Link>
+            <span>·</span>
+            <Link href="/privacy" className="hover:text-accent transition-colors hover:underline">
+              Política de Privacidad
+            </Link>
           </div>
-        </form>
-
-        {/* Enlaces legales */}
-        <div className="flex items-center justify-center gap-3 text-xs text-ink-3 pt-3 pb-6 text-center">
-          <Link href="/terms" className="hover:text-accent transition-colors hover:underline">
-            Términos y Condiciones
-          </Link>
-          <span>·</span>
-          <Link href="/privacy" className="hover:text-accent transition-colors hover:underline">
-            Política de Privacidad
-          </Link>
         </div>
       </div>
     </main>

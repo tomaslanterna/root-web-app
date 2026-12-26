@@ -11,6 +11,7 @@ import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { SearchButton } from "@/components/ui/SearchButton";
+import { HeaderGlass } from "@/components/ui/HeaderGlass";
 import { SectionGlow } from "@/components/ui/SectionGlow";
 import { DanceStatsWidget } from "@/components/profile/DanceStatsWidget";
 import { Avatar } from "@/components/ui/Avatar";
@@ -193,9 +194,10 @@ function MatchScreen() {
   ] as const;
 
   return (
-    <div className="section-teal flex flex-col min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-      <header className="sticky top-0 z-30 w-full bg-bg border-b-[0.5px] border-white/10 md:relative md:border-b-0 md:bg-transparent">
-        <SectionGlow className="-z-10 md:hidden" />
+    <div className="flex flex-col min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
+      <SectionGlow fixed />
+      <header className="sticky top-0 z-30 w-full md:relative">
+        <HeaderGlass />
         <div className="w-full max-w-2xl mx-auto pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3 lg:max-w-none lg:px-0 lg:pt-2 lg:pb-6">
           <ScreenTitle>Crews</ScreenTitle>
           {/* Escritorio: búsqueda y mensajes ya están en la barra flotante; acá va la acción principal. */}
@@ -207,7 +209,7 @@ function MatchScreen() {
           >
             <Plus className="size-4" strokeWidth={2.4} aria-hidden="true" /> Crear crew
           </button>
-          <HeaderCapsule className="lg:hidden">
+          <HeaderCapsule clear className="lg:hidden">
           <button
             type="button"
             onClick={() => setFindSheetOpen(true)}
@@ -235,9 +237,6 @@ function MatchScreen() {
           </HeaderCapsule>
         </div>
       </header>
-
-      {/* La parte del fondo celeste que queda detrás del contenido; en escritorio, la única. */}
-      <SectionGlow fixed />
 
       <div className="relative z-[1] w-full max-w-2xl mx-auto px-5 pt-[18px] lg:max-w-none lg:px-0 lg:pt-0 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8 lg:items-start">
         <div className="mb-5 lg:mb-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-start lg:sticky lg:top-28">

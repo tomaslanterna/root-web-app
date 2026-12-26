@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, ChevronLeft, Loader2, Paperclip, RotateCcw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Paperclip, RotateCcw } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { transferErrorText, useAdminTransferDisputes } from "@/hooks/useTransfers";
-import { SwipeBack } from "@/components/ui/SwipeBack";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { ConfirmModal } from "@/components/ui/Modal";
 import { TabIndicator } from "@/components/ui/TabIndicator";
@@ -60,20 +60,8 @@ function TransferDisputes() {
 
   return (
     <main className="min-h-[100dvh] bg-bg text-ink flex flex-col pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-      <header className="sticky top-0 z-30 w-full bg-bg border-b border-line">
-        <div className="w-full max-w-2xl mx-auto px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3">
-          <SwipeBack onBack={goBack} />
-          <button
-            type="button"
-            onClick={goBack}
-            aria-label="Volver"
-            className="size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <ChevronLeft className="size-[22px]" aria-hidden="true" />
-          </button>
-          <h1 className="font-display header-title-fit m-0 flex-1 min-w-0">Reclamos</h1>
-        </div>
-        <div className="w-full max-w-2xl mx-auto px-4 relative flex" role="tablist" aria-label="Reclamos">
+      <ScreenHeader title="Reclamos" onBack={goBack}>
+        <div className="relative flex" role="tablist" aria-label="Reclamos">
           <TabIndicator variant="underline" inset={16} />
           {TABS.map((t) => (
             <button
@@ -88,29 +76,31 @@ function TransferDisputes() {
             </button>
           ))}
         </div>
-      </header>
+      </ScreenHeader>
 
-      <div className="w-full max-w-2xl mx-auto px-4 py-5 flex flex-col gap-4">
-        {admin.isLoading && cases.length === 0 ? (
-          <p className="m-0 text-sm text-ink-2 flex items-center gap-2">
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Cargando…
-          </p>
-        ) : admin.loadError ? (
-          <div className="flex flex-col gap-3 items-start">
-            <p className="m-0 text-sm text-danger" role="alert">
-              {transferErrorText(admin.loadError, "No pudimos cargar los reclamos.")}
+      <div className="relative flex flex-1 flex-col">
+        <div className="w-full max-w-2xl mx-auto px-4 py-5 flex flex-col gap-4">
+          {admin.isLoading && cases.length === 0 ? (
+            <p className="m-0 text-sm text-ink-2 flex items-center gap-2">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" /> Cargando…
             </p>
-            <Button variant="secondary" onClick={admin.refresh}>
-              Reintentar
-            </Button>
-          </div>
-        ) : cases.length === 0 ? (
-          <p className="m-0 py-12 text-center text-[15px] text-ink-2">
-            {tab === "open" ? "No hay reclamos abiertos." : "Todavía no hay reclamos resueltos."}
-          </p>
-        ) : (
-          cases.map((item) => <DisputeCaseCard key={item.dispute.id} item={item} admin={admin} />)
-        )}
+          ) : admin.loadError ? (
+            <div className="flex flex-col gap-3 items-start">
+              <p className="m-0 text-sm text-danger" role="alert">
+                {transferErrorText(admin.loadError, "No pudimos cargar los reclamos.")}
+              </p>
+              <Button variant="secondary" onClick={admin.refresh}>
+                Reintentar
+              </Button>
+            </div>
+          ) : cases.length === 0 ? (
+            <p className="m-0 py-12 text-center text-[15px] text-ink-2">
+              {tab === "open" ? "No hay reclamos abiertos." : "Todavía no hay reclamos resueltos."}
+            </p>
+          ) : (
+            cases.map((item) => <DisputeCaseCard key={item.dispute.id} item={item} admin={admin} />)
+          )}
+        </div>
       </div>
     </main>
   );

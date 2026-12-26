@@ -1,0 +1,43 @@
+/* Encabezado con título grande (celular). `--header-p` va de 0 (arriba) a 1 (40px de scroll); lo escribe HeaderGlass.
+   El título grande se va subiendo un poco y aparece la barra de vidrio con el título chico. */
+.header-glass {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: var(--header-p, 0);
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(22, 70, 77, 0.78), rgba(13, 30, 34, 0.84));
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  box-shadow: inset 0 -0.5px 0 rgba(255, 255, 255, 0.16), 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* Arriba de todo no se ve: sin esto el blur se calcularía igual. */
+.header-glass[data-off] {
+  visibility: hidden;
+}
+
+.header-title-big {
+  opacity: calc(1 - var(--header-p, 0) * 1.7);
+  transform: translateY(calc(var(--header-p, 0) * -6px));
+}
+
+/* Recién cuando el grande ya casi no está: si no, a mitad de camino se leen los dos encimados. */
+.header-title-small {
+  opacity: calc(var(--header-p, 0) * 2.2 - 1.2);
+}
+
+@media (min-width: 768px) {
+  .header-glass,
+  .header-title-small {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .header-glass {
+    background: #10272b;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

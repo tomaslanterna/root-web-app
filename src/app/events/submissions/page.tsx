@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, Plus } from "lucide-react";
-import { SwipeBack } from "@/components/ui/SwipeBack";
+import { Check, Plus } from "lucide-react";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { EventSubmissionCard } from "@/components/events/EventSubmissionCard";
 import { useAuth } from "@/context/AuthContext";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
@@ -35,16 +35,9 @@ export default function MySubmissionsPage() {
   }, [sent]);
 
   return (
-    <div className="min-h-[100dvh] bg-bg text-ink pb-[calc(3rem+var(--root-safe-bottom))] lg:pb-16">
-      <SwipeBack onBack={goBack} />
-      <div className="w-full max-w-2xl mx-auto px-4 lg:px-0">
-        <header className="sticky top-0 z-30 -mx-4 px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg flex items-center gap-3 lg:static lg:mx-0 lg:px-0 lg:pt-2 lg:pb-6 lg:bg-transparent">
-          <button type="button" onClick={goBack} aria-label="Volver" className="size-11 shrink-0 rounded-full bg-surface-2 border border-line-strong flex items-center justify-center hover:bg-[#23272D] transition-colors focus-visible:outline-2 focus-visible:outline-accent">
-            <ChevronLeft className="size-[22px]" aria-hidden="true" />
-          </button>
-          <h1 className="font-display text-[22px] m-0 flex-1 lg:text-[40px]">Mis envíos</h1>
-        </header>
-
+    <div className="flex min-h-[100dvh] flex-col bg-bg text-ink pb-[calc(3rem+var(--root-safe-bottom))] lg:pb-16">
+      <ScreenHeader title="Mis envíos" onBack={goBack} />
+      <div className="relative w-full max-w-2xl mx-auto px-4">
         <div className="pt-2.5 flex flex-col gap-4">
           {sent && !toastHidden && (
             <div role="status" className="flex items-center gap-2.5 px-4 py-3 rounded-card bg-ink text-bg text-sm font-semibold shadow-[0_12px_40px_rgba(0,0,0,0.5)] animate-fade-in">

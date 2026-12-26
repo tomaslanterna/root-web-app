@@ -17,9 +17,9 @@ export function MatchSkeleton({ className }: MatchSkeletonProps) {
         className,
       )}
     >
+      <SectionGlow fixed />
       {/* Header fijo */}
-      <header className="sticky top-0 z-30 w-full bg-bg border-b-[0.5px] border-white/10 md:relative md:border-b-0 md:bg-transparent">
-        <SectionGlow className="-z-10 md:hidden" />
+      <header className="sticky top-0 z-30 w-full md:relative">
         <div className="w-full max-w-2xl mx-auto pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3">
           <ScreenTitle>Crews</ScreenTitle>
           <div className="h-11 flex items-center">
@@ -27,9 +27,6 @@ export function MatchSkeleton({ className }: MatchSkeletonProps) {
           </div>
         </div>
       </header>
-
-      {/* El fondo queda quieto: laten solo las piezas. */}
-      <SectionGlow fixed />
 
       <div className="relative z-[1] w-full max-w-2xl mx-auto px-5 pt-[18px] flex flex-col animate-pulse">
         {/* Tus pasos */}
