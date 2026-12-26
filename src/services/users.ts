@@ -17,6 +17,8 @@ export interface UpdateMeInput {
   documentId?: string;
   dob?: string;
   country?: string;
+  /** "" la borra. */
+  bio?: string;
   /** Aceptación de Términos y Privacidad (usuarios que entraron con Google o anteriores a los términos). */
   acceptedTerms?: boolean;
   termsVersion?: string;
