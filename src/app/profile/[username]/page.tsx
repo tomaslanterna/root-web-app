@@ -3,6 +3,7 @@
 import { TabScreen } from "@/components/TabScreen";
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import Link from "next/link";
 import Image from "next/image";
 import { useAuth } from "@/context/AuthContext";
@@ -410,7 +411,7 @@ function ProfileScreen({ username }: { username: string }) {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
       <header className="sticky top-0 z-30 w-full bg-bg border-b border-line lg:static lg:border-b-0 lg:bg-transparent">
-        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:px-0 lg:pt-2 lg:pb-6">
+        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:px-0 lg:pt-2 lg:pb-6">
         {/* Volver: en el perfil de otra persona siempre; en el propio solo si se llegó desde búsqueda o una comunidad
             (desde la barra de abajo es una pestaña raíz). */}
         {showBack && <SwipeBack onBack={handleProfileBack} />}
@@ -424,7 +425,7 @@ function ProfileScreen({ username }: { username: string }) {
             <ChevronLeft className="size-[22px]" aria-hidden="true" />
           </button>
         )}
-        <h1 className="font-display text-[32px] m-0 flex-1 min-w-0">Perfil</h1>
+        <ScreenTitle className="flex-1">Perfil</ScreenTitle>
         <button
           type="button"
           onClick={() => void shareProfile()}

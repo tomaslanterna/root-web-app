@@ -10,7 +10,7 @@ import { CommunitiesEmptyState } from "@/components/communities/CommunitiesEmpty
 import { CommunityList } from "@/components/communities/CommunityList";
 import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
 import { Button } from "@/components/ui/Button";
-import { RootLogo } from "@/components/ui/RootLogo";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { SearchButton } from "@/components/ui/SearchButton";
 import { HeaderGlow } from "@/components/events/home/HeaderGlow";
@@ -102,14 +102,14 @@ function CommunitiesScreen() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-bg pb-[calc(var(--root-mobile-nav-clearance)+1rem)] text-ink md:pb-16">
-      {/* Mismo encabezado que la home: logo y la cápsula de vidrio. Desde md ya está la barra de arriba (BottomNav). */}
+      {/* El encabezado de la home con el nombre de la pestaña en lugar del logo. Desde md ya está la barra de arriba (BottomNav). */}
       <header
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         className="sticky top-0 z-40 w-full border-b border-line bg-bg md:hidden"
       >
         <HeaderGlow src={glowSrc} className="-z-10" />
-        <div className="flex w-full items-center justify-between gap-3 px-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
-          <RootLogo size={30} />
+        <div className="flex w-full items-center justify-between gap-3 pl-5 pr-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
+          <ScreenTitle>Comunidades</ScreenTitle>
           <HeaderCapsule>
             <SearchButton />
             <Link
@@ -130,7 +130,8 @@ function CommunitiesScreen() {
       </div>
 
       <main className="relative z-[1] mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 md:px-6">
-        <h1 className="m-0 pb-1 pt-4 font-display text-[22px] leading-none tracking-[0.02em] text-[#F5F5F7]">Comunidades</h1>
+        {/* En el celular el título va en el encabezado de arriba. */}
+        <ScreenTitle className="hidden md:mt-6 md:flex lg:mt-2">Comunidades</ScreenTitle>
 
         {/* Crear comunidad (solo RRPP y ADMIN), con la tarjeta de organizadores de la home. Siempre visible, en las dos pestañas. */}
         {canCreate && (

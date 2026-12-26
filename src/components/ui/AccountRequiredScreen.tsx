@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { cn } from "@/lib/utils";
 
 interface AccountRequiredScreenProps {
@@ -19,8 +20,8 @@ export function AccountRequiredScreen({ title, icon: Icon }: AccountRequiredScre
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-bg text-ink">
       <header className="shrink-0 border-b border-line">
-        <div className="mx-auto w-full max-w-6xl px-4 pb-4 pt-[calc(0.75rem+var(--root-safe-top))] md:px-8 md:pt-24">
-          <h1 className="m-0 font-display header-title-fit">{title}</h1>
+        <div className="mx-auto w-full max-w-6xl px-5 pb-3 pt-[calc(0.75rem+var(--root-safe-top))] md:px-8 md:pt-24">
+          <ScreenTitle>{title}</ScreenTitle>
         </div>
       </header>
 
