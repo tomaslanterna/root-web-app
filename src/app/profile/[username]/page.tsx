@@ -4,6 +4,7 @@ import { TabScreen } from "@/components/TabScreen";
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { HeaderGlass } from "@/components/ui/HeaderGlass";
+import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { SectionGlow } from "@/components/ui/SectionGlow";
 import Link from "next/link";
@@ -376,8 +377,6 @@ function ProfileScreen({ username }: { username: string }) {
   const showBack = !isMyProfile || fromSearch || fromCommunities;
   const showContent = isMyProfile || (canViewContent && !isBlocked);
   const roleLabel = profileUser.role === "USER" ? "Raver" : profileUser.role;
-  const squareButton =
-    "size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent";
   const actionButton =
     "h-11 rounded-xl bg-surface-2 border border-line-strong text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-[#23272D] transition-colors focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -420,24 +419,27 @@ function ProfileScreen({ username }: { username: string }) {
             (desde la barra de abajo es una pestaña raíz). */}
         {showBack && <SwipeBack onBack={handleProfileBack} />}
         {showBack && (
+          <div className="glass glass--clear size-[42px] shrink-0 rounded-full">
           <button
             type="button"
             onClick={handleProfileBack}
             aria-label={fromCommunities ? "Volver a la comunidad" : "Volver"}
-            className={squareButton}
+            className="relative flex size-full items-center justify-center rounded-full text-ink before:absolute before:-inset-px before:content-[''] focus-visible:outline-2 focus-visible:outline-accent"
           >
             <ChevronLeft className="size-[22px]" aria-hidden="true" />
           </button>
+          </div>
         )}
         <ScreenTitle className="flex-1">Perfil</ScreenTitle>
+        <HeaderCapsule clear>
         <button
           type="button"
           onClick={() => void shareProfile()}
           aria-label="Compartir perfil"
           title="Compartir perfil"
-          className={squareButton}
+          className={HEADER_ACTION}
         >
-          <Share2 className="size-5" aria-hidden="true" />
+          <Share2 className={HEADER_ACTION_ICON} aria-hidden="true" />
         </button>
         {!isMyProfile && (
           <button
@@ -446,9 +448,9 @@ function ProfileScreen({ username }: { username: string }) {
             aria-label="Más opciones"
             aria-haspopup="menu"
             title="Más opciones"
-            className={squareButton}
+            className={HEADER_ACTION}
           >
-            <MoreHorizontal className="size-5" aria-hidden="true" />
+            <MoreHorizontal className={HEADER_ACTION_ICON} aria-hidden="true" />
           </button>
         )}
         {isMyProfile && (
@@ -456,9 +458,9 @@ function ProfileScreen({ username }: { username: string }) {
             href="/notifications"
             aria-label="Notificaciones"
             title="Notificaciones"
-            className={squareButton}
+            className={HEADER_ACTION}
           >
-            <Bell className="size-5" aria-hidden="true" />
+            <Bell className={HEADER_ACTION_ICON} aria-hidden="true" />
           </Link>
         )}
         {isMyProfile && (
@@ -466,11 +468,12 @@ function ProfileScreen({ username }: { username: string }) {
             href="/settings"
             aria-label="Configuración"
             title="Configuración"
-            className={squareButton}
+            className={HEADER_ACTION}
           >
-            <Settings className="size-5" aria-hidden="true" />
+            <Settings className={HEADER_ACTION_ICON} aria-hidden="true" />
           </Link>
         )}
+        </HeaderCapsule>
         </div>
       </header>
 

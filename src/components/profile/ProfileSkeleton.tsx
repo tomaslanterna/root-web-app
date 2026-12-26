@@ -1,4 +1,5 @@
 import React from "react";
+import { HEADER_ACTION, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { SectionGlow } from "@/components/ui/SectionGlow";
 import { cn } from "@/lib/utils";
@@ -24,10 +25,11 @@ export function ProfileSkeleton({ className, showBack = false, isMine = true }: 
       {/* Header fijo idéntico al del perfil (sin latir) */}
       <header className="sticky top-0 z-30 w-full md:relative">
         <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:px-0 lg:pt-2 lg:pb-6">
-          {showBack && <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />}
+          {showBack && <div className="glass glass--clear size-[42px] shrink-0 rounded-full" />}
           <ScreenTitle className="flex-1">Perfil</ScreenTitle>
-          <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />
-          {isMine && <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />}
+          <HeaderCapsule clear>
+            {Array.from({ length: isMine ? 3 : 2 }, (_, i) => <span key={i} className={HEADER_ACTION} />)}
+          </HeaderCapsule>
         </div>
       </header>
 

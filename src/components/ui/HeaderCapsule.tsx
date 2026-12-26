@@ -8,7 +8,7 @@ export const HEADER_ACTION =
 export const HEADER_ACTION_ICON = "size-[19px]";
 
 /**
- * Cápsula de vidrio de arriba a la derecha (Buscar, Mensajes…), la misma en Eventos, Comunidades y Crews. No se mueve
+ * Cápsula de vidrio de arriba a la derecha (Buscar, Mensajes…), la misma en Eventos, Comunidades, Crews y Perfil. No se mueve
  * cuando aparece la barra de vidrio del encabezado (HeaderGlass).
  * `clear`: vidrio casi transparente, para las pantallas con fondo petróleo; en Eventos es gris fijo.
  * El contenedor mide 44px para no cambiar el alto del encabezado.
