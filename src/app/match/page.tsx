@@ -81,8 +81,9 @@ function MatchScreen() {
   const [searchCrewsQuery, setSearchCrewsQuery] = useState("");
   // Hoja "¿A qué crew buscás?" del radar del header. Se cierra al irse de la pantalla (cacheComponents la guarda).
   const [findSheetOpen, setFindSheetOpen] = useState(false);
-  // El radar sale como "New" hasta que se toca por primera vez en este teléfono.
-  const [finderIsNew, markFinderSeen] = useNewBadge("crewFinderRadar");
+  // El radar sale como "New" hasta entrar desde él a buscar a una crew. Tocarlo y cerrar la hoja no lo saca.
+  // La clave es otra que la vieja `crewFinderRadar`, que se marcaba con el primer toque: así vuelve a salir a todos.
+  const [finderIsNew, markFinderUsed] = useNewBadge("crewFinderRadarUsed");
   useLayoutEffect(() => () => setFindSheetOpen(false), []);
   // "Armá tu crew" desde el menú de un evento en la home llega con ?crear=1: abre el formulario y limpia la URL.
   React.useEffect(() => {
@@ -209,10 +210,7 @@ function MatchScreen() {
           <HeaderCapsule className="lg:hidden">
           <button
             type="button"
-            onClick={() => {
-              markFinderSeen();
-              setFindSheetOpen(true);
-            }}
+            onClick={() => setFindSheetOpen(true)}
             aria-label={finderIsNew ? "Radar (nuevo)" : "Radar"}
             className={HEADER_ACTION}
           >
@@ -577,6 +575,7 @@ function MatchScreen() {
         onClose={() => setFindSheetOpen(false)}
         choices={findChoices}
         onChoose={(crewId) => {
+          markFinderUsed();
           setFindSheetOpen(false);
           router.push(finderPath(crewId));
         }}
