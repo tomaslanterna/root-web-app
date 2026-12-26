@@ -6,13 +6,13 @@ const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const badge = read("./VerifiedBadge.tsx");
 
 test("the badge is a lime seal with an accessible label", () => {
-  assert.match(badge, /fill="var\(--color-accent\)"/);
-  assert.match(badge, /aria-label="Identidad verificada"/);
+  assert.match(badge, /fill=\{verified \? "var\(--color-accent\)" : "none"\}/);
+  assert.match(badge, /verified \? "Identidad verificada" : "Identidad sin verificar"/);
 });
 
 test("the profile shows the tick next to the name instead of the 'Verificado' chip", () => {
   const profile = read("../../app/profile/[username]/page.tsx");
-  assert.match(profile, /profileUser\.isKycVerified && <VerifiedBadge size="lg" \/>/);
+  assert.match(profile, /<VerifiedBadge size="lg" verified=\{!!profileUser\.isKycVerified\} \/>/);
   assert.doesNotMatch(profile, />Verificado</);
 });
 

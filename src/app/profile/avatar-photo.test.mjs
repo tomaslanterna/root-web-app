@@ -8,8 +8,9 @@ const settings = read("../settings/page.tsx");
 const sheet = read("../../components/profile/ProfilePhotoSheet.tsx");
 const longPress = read("../../hooks/useLongPress.ts");
 
-test("en tu perfil, tocar la foto abre la hoja para cambiarla", () => {
-  assert.match(profile, /onTap:\s*\(\)\s*=>\s*\{\s*if \(isMyProfile\) setShowPhotoSheet\(true\)/);
+test("tocar la foto la muestra grande; en tu perfil sin foto abre la hoja para subirla", () => {
+  assert.match(profile, /onTap:\s*\(\)\s*=>\s*\{\s*if \(avatarSrc\) setViewingAvatar\(true\);\s*else if \(isMyProfile\) setShowPhotoSheet\(true\)/);
+  assert.match(profile, /<EditProfileSheet[\s\S]{0,120}onChangePhoto=\{\(\) => setShowPhotoSheet\(true\)\}/, "la foto se cambia desde Editar perfil");
   assert.match(profile, /<ProfilePhotoSheet\s+isOpen=\{showPhotoSheet\}/);
   assert.match(profile, /\{\.\.\.avatarPress\}/, "la foto recibe los handlers de toque y mantener");
 });
@@ -17,7 +18,7 @@ test("en tu perfil, tocar la foto abre la hoja para cambiarla", () => {
 test("mantener apretada la foto muestra la vista previa y soltar la cierra", () => {
   assert.match(profile, /onLongPress:\s*\(\)\s*=>\s*\{\s*if \(avatarSrc\) setPeekingAvatar\(true\)/);
   assert.match(profile, /onRelease:\s*\(\)\s*=>\s*setPeekingAvatar\(false\)/);
-  assert.match(profile, /<AvatarPeek open=\{peekingAvatar\}/);
+  assert.match(profile, /<AvatarPeek\s+open=\{peekingAvatar \|\| viewingAvatar\}/);
   assert.match(profile, /\[-webkit-touch-callout:none\]/, "sin el menú del sistema de iOS al mantener");
 });
 

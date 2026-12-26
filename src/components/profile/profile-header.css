@@ -1,0 +1,259 @@
+/* `font-sans` (body) no llega a cargar Geist y cae en la letra del sistema; el rediseño pide Geist. */
+.profile-geist {
+  font-family: var(--font-geist-sans), sans-serif;
+}
+
+/* Cabecera del perfil (rediseño-perfil/PROMPT.md de Emil): foto con aro lima, nombre con el tick, tres números y dos
+   botones de vidrio. En escritorio los botones van debajo de los números, al lado de la foto. */
+.profile-top {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-areas: "photo info" "actions actions";
+  align-items: center;
+  column-gap: 22px;
+  row-gap: 18px;
+  font-family: var(--font-geist-sans), sans-serif;
+  padding: 0 20px 0 16px;
+}
+
+.profile-photo {
+  grid-area: photo;
+  width: 92px;
+  height: 92px;
+  padding: 2.5px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.profile-photo__image {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 3px solid #0a0a0d;
+  border-radius: 50%;
+  font-size: 30px;
+}
+
+.profile-info {
+  grid-area: info;
+  min-width: 0;
+}
+
+/* Tres columnas repartidas. Los tamaños ceden en pantallas angostas para que "999,9 mil" en las tres no las desarme. */
+.profile-counts {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  white-space: nowrap;
+}
+
+.profile-count {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border-radius: 8px;
+  color: rgba(245, 245, 247, 0.75);
+  font-size: min(13.5px, 3.5vw);
+  line-height: 1.35;
+}
+
+.profile-count b {
+  color: #f5f5f7;
+  font-size: min(17px, 4.4vw);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.profile-actions {
+  grid-area: actions;
+  display: flex;
+  gap: 8px;
+  margin-left: 4px;
+}
+
+.profile-actions > .profile-action {
+  flex: 1 1 0;
+}
+
+/* El vidrio de la cápsula del encabezado (`.glass--clear`, globals.css) en forma de botón. El principal lleva el texto en
+   lima y un brillo lima muy leve por dentro. */
+.profile-action {
+  min-width: 0;
+  height: 34px;
+  font-family: var(--font-geist-sans), sans-serif;
+  border-radius: 17px;
+  color: #f5f5f7;
+}
+
+.profile-action > :is(a, button) {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Área táctil de 44px. */
+.profile-action > :is(a, button)::before {
+  content: "";
+  position: absolute;
+  inset: -6.5px 0;
+}
+
+.profile-action > :is(a, button):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.profile-action > button:disabled {
+  opacity: 0.6;
+}
+
+.profile-action--main {
+  color: var(--color-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 0 14px rgba(212, 255, 0, 0.1),
+    0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+/* Son anchos: crecen menos que un botón redondo al tocarlos. */
+.profile-action:has(> :is(a, button):active) {
+  scale: 1.02;
+}
+
+/* Cuenta privada: círculo de vidrio con el candado. */
+.profile-lock {
+  display: flex;
+  width: 64px;
+  height: 64px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #f5f5f7;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.025) 55%, rgba(255, 255, 255, 0.045));
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    inset 0 12px 18px -14px rgba(255, 255, 255, 0.22),
+    0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
+/* Esqueleto: gris parejo con un brillo suave que lo cruza. */
+.profile-bone {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.profile-photo.profile-bone {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.profile-bone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
+  translate: -100% 0;
+  animation: profile-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes profile-shimmer {
+  to {
+    translate: 100% 0;
+  }
+}
+
+/* Foto de la grilla a pantalla completa. */
+.post-viewer {
+  animation: post-viewer-in 180ms ease-out backwards;
+}
+
+@keyframes post-viewer-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 768px) {
+  .profile-top {
+    grid-template-columns: 128px minmax(0, 1fr);
+    grid-template-areas: "photo info" "photo actions";
+    column-gap: 40px;
+    max-width: 620px;
+  }
+
+  .profile-photo {
+    width: 128px;
+    height: 128px;
+    padding: 3px;
+  }
+
+  .profile-photo__image {
+    font-size: 40px;
+  }
+
+  .profile-info {
+    align-self: end;
+  }
+
+  .profile-actions {
+    align-self: start;
+    margin-left: 0;
+  }
+
+  .profile-counts {
+    justify-content: flex-start;
+    gap: 44px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .profile-top {
+    grid-template-columns: 150px minmax(0, 1fr);
+    column-gap: 56px;
+    padding-inline: 0;
+  }
+
+  .profile-photo {
+    width: 150px;
+    height: 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-bone::after,
+  .post-viewer {
+    animation: none;
+  }
+
+  .profile-action:has(> :is(a, button):active) {
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .profile-lock {
+    background: #1e1e22;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
