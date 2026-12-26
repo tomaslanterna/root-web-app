@@ -263,7 +263,10 @@ export function BottomNav() {
               : "-translate-y-24 opacity-0 pointer-events-none",
           )}
         >
-          <div className="root-topnav pointer-events-auto">
+          <div
+            className="root-topnav pointer-events-auto"
+            style={{ "--root-nav-tabs": desktopCenterItems.length } as CSSProperties}
+          >
             <Link href="/events" title="root" aria-label="root, inicio" className="root-topnav__logo">
               <RootLogo size={24} />
             </Link>
@@ -274,7 +277,7 @@ export function BottomNav() {
               data-moving={isDesktopPillMoving ? "" : undefined}
               data-choosing={desktopPendingIndex !== null ? "" : undefined}
               data-idle={desktopShownIndex < 0 ? "" : undefined}
-              style={{ "--i": desktopPillIndex, "--root-nav-tabs": desktopCenterItems.length } as CSSProperties}
+              style={{ "--i": desktopPillIndex } as CSSProperties}
             >
               <div className="root-nav__pill" aria-hidden="true" />
               {desktopCenterItems.map((item, index) => {
@@ -327,7 +330,8 @@ export function BottomNav() {
               {user ? (
                 <Link
                   href={`/profile/${user.username || ""}`}
-                  title="Mi perfil"
+                  title={user.username ? `Mi perfil (@${user.username})` : "Mi perfil"}
+                  aria-label="Mi perfil"
                   aria-current={isProfileActive ? "page" : undefined}
                   className="root-topnav__chip"
                 >

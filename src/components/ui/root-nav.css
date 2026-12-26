@@ -305,7 +305,8 @@
   justify-content: space-between;
   gap: 16px;
   width: 100%;
-  max-width: 56rem;
+  /* Con Transfers hay una pestaña más: la cápsula crece lo que ocupa, si no el usuario se sale por la derecha. */
+  max-width: calc(56rem + (var(--root-nav-tabs, 3) - 3) * 136px);
   height: 56px;
   padding: 0 8px 0 20px;
   border-radius: var(--root-radius-pill);
@@ -322,6 +323,7 @@
 .root-topnav__logo {
   position: relative;
   z-index: 2;
+  flex: none;
   display: flex;
   align-items: center;
   height: 44px;
@@ -334,12 +336,15 @@
   opacity: 0.85;
 }
 
-/* Pestañas: slots iguales (3, o 4 con Transfers); la píldora ocupa uno y se desliza con el mismo spring. */
+/* Pestañas: slots iguales (3, o 4 con Transfers); la píldora ocupa uno y se desliza con el mismo spring.
+   Miden 136px y son lo único que cede si la ventana es angosta. */
 .root-topnav__tabs {
   position: relative;
   z-index: 2;
+  flex: 0 1 calc(var(--root-nav-tabs, 3) * 136px);
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(var(--root-nav-tabs, 3), 136px);
+  grid-template-columns: repeat(var(--root-nav-tabs, 3), minmax(0, 1fr));
   height: 44px;
 }
 .root-topnav__tabs .root-nav__pill {
@@ -391,6 +396,7 @@
 .root-topnav__actions {
   position: relative;
   z-index: 2;
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -448,7 +454,7 @@
   font: 800 11px / 1 var(--root-font);
 }
 .root-topnav__chip-label {
-  max-width: 120px;
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -484,6 +490,27 @@
 }
 .root-topnav__item:focus-visible {
   outline-offset: -4px;
+}
+
+/* Ventana angosta o tablet: el usuario queda solo con la foto y las pestañas se ajustan. */
+@media (max-width: 1023px) {
+  .root-topnav {
+    gap: 8px;
+    padding-left: 14px;
+  }
+  .root-topnav__item {
+    gap: 6px;
+  }
+  .root-topnav__item svg {
+    width: 18px;
+    height: 18px;
+  }
+  .root-topnav__chip {
+    padding: 0 6px;
+  }
+  .root-topnav__chip-label {
+    display: none;
+  }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

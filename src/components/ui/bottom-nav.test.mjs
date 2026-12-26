@@ -25,7 +25,7 @@ test("Transfers shows only for who can use transfers, before Perfil, in the bar 
   assert.match(tabSwipe, /\["\/events", "\/communities", "\/match", "\/transfers", `\/profile\/\$\{user\.username\}`\]/);
   // El ancho de la barra achicada y la cápsula de escritorio siguen la cantidad de pestañas.
   assert.match(css, /--root-nav-compact-w: calc\(var\(--root-nav-tabs, 4\) \* 58px/);
-  assert.match(css, /grid-template-columns: repeat\(var\(--root-nav-tabs, 3\), 136px\);/);
+  assert.match(css, /grid-template-columns: repeat\(var\(--root-nav-tabs, 3\), minmax\(0, 1fr\)\);/);
 });
 
 test("tab roots leave the side swipe to TabSwipe (no SwipeBack, or it would go back instead of changing tab)", () => {
@@ -66,6 +66,14 @@ test("the desktop capsule uses the same glass, order and sliding pill", () => {
   assert.match(nav, /className="root-topnav__item"/);
   assert.match(css, /\.root-topnav \{[\s\S]*?background: var\(--root-glass-gloss\), var\(--root-glass-tint\);/);
   assert.match(css, /\.root-topnav__tabs\[data-moving\] \.root-nav__pill \{\s*scale: 1\.14 0\.92;/);
+});
+
+test("the desktop capsule always contains the user chip: it grows with the tabs, the tabs give way and narrow windows show only the photo", () => {
+  assert.match(nav, /className="root-topnav pointer-events-auto"\s+style=\{\{ "--root-nav-tabs": desktopCenterItems\.length \} as CSSProperties\}/);
+  assert.match(css, /\.root-topnav \{[^}]*max-width: calc\(56rem \+ \(var\(--root-nav-tabs, 3\) - 3\) \* 136px\);/);
+  assert.match(css, /\.root-topnav__tabs \{[^}]*flex: 0 1 calc\(var\(--root-nav-tabs, 3\) \* 136px\);[^}]*min-width: 0;/);
+  assert.match(css, /\.root-topnav__actions \{[^}]*flex: none;/);
+  assert.match(css, /@media \(max-width: 1023px\) \{[\s\S]*?\.root-topnav__chip-label \{\s*display: none;/);
 });
 
 test("like Instagram, the mobile bar shrinks while scrolling down and grows back when scrolling up", () => {
