@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
+import { SectionGlow } from "@/components/ui/SectionGlow";
 import { cn } from "@/lib/utils";
 
 interface AccountRequiredScreenProps {
@@ -19,13 +20,14 @@ export function AccountRequiredScreen({ title, icon: Icon }: AccountRequiredScre
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-bg text-ink">
-      <header className="shrink-0 border-b border-line">
+      <SectionGlow />
+      <header className="relative shrink-0 border-b border-line">
         <div className="mx-auto w-full max-w-6xl px-5 pb-3 pt-[calc(0.75rem+var(--root-safe-top))] md:px-8 md:pt-24">
           <ScreenTitle>{title}</ScreenTitle>
         </div>
       </header>
 
-      <main className="flex min-h-0 flex-1 items-center justify-center px-6 pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-12">
+      <main className="relative flex min-h-0 flex-1 items-center justify-center px-6 pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-12">
         <section aria-labelledby="account-required-title" className="flex w-full max-w-sm flex-col items-center text-center motion-safe:animate-fade-in">
           <div className="mb-6 flex size-16 items-center justify-center rounded-2xl border border-accent/25 bg-accent/10">
             <Icon className="size-8 text-accent" aria-hidden="true" />

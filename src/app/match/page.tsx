@@ -11,9 +11,10 @@ import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { SearchButton } from "@/components/ui/SearchButton";
+import { SectionGlow } from "@/components/ui/SectionGlow";
 import { DanceStatsWidget } from "@/components/profile/DanceStatsWidget";
 import { Avatar } from "@/components/ui/Avatar";
-import { cn, isValidImageUrl } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
@@ -21,13 +22,8 @@ import { DiscoBallIcon } from "@/components/ui/DancerIcon";
 import { MatchSkeleton } from "@/components/match/MatchSkeleton";
 import { useRouter } from "next/navigation";
 import { CrewCard } from "@/components/match/CrewCard";
-import { HeaderGlow } from "@/components/events/home/HeaderGlow";
 import { DayHeader } from "@/components/events/home/ViewSwitch";
-import { useEventCountry } from "@/hooks/useEventCountry";
 import { mainCrewRank } from "@/lib/crewCards";
-import { readScreenData } from "@/lib/screenData";
-import { featuredFromResponse } from "@/lib/sponsoredEvents";
-import type { Event } from "@/types/events";
 import { useDiscoverTempCrews, useMyTempCrews } from "@/hooks/useTempCrews";
 import { EventMiniCard, TempCrewCard, TemporalTag, formatTempCrewEventDate } from "@/components/match/TempCrewCards";
 import { JoinTempCrewSheet } from "@/components/match/TempCrewSheets";
@@ -104,15 +100,6 @@ function MatchScreen() {
     createCrew,
     joinPublicCrew,
   } = useMatcherCatalog();
-  // El mismo reflejo de la home: su primer destacado. Si ya se abrió, sale de su respuesta guardada; si no, de los eventos
-  // que esta pantalla ya carga. No pide nada.
-  const { country } = useEventCountry();
-  const homeFeatured = country ? readScreenData<{ data?: Event[] }>(`featured-request:${user?.id ?? ""}:${country}`)?.data : undefined;
-  const glowEvent = featuredFromResponse(homeFeatured ?? [])[0] ?? featuredFromResponse(events)[0] ?? events[0];
-  const glowUrl = glowEvent?.cinematicBannerUrl;
-  const glowImage = isValidImageUrl(glowUrl) ? glowUrl.trim() : null;
-  const [glowSrc, setGlowSrc] = useState(glowImage);
-  if (glowImage && glowImage !== glowSrc) setGlowSrc(glowImage);
   const [joiningCrewId, setJoiningCrewId] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const myTempCrews = useMyTempCrews(!!user);
@@ -206,8 +193,8 @@ function MatchScreen() {
 
   return (
     <div className="flex flex-col min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
-      <header className="sticky top-0 z-30 w-full bg-bg border-b-[0.5px] border-white/10 lg:static lg:border-b-0 lg:bg-transparent">
-        <HeaderGlow src={glowSrc} className="-z-10" />
+      <header className="sticky top-0 z-30 w-full bg-bg border-b-[0.5px] border-white/10 md:relative md:border-b-0 md:bg-transparent">
+        <SectionGlow className="-z-10 md:hidden" />
         <div className="w-full max-w-2xl mx-auto pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3 lg:max-w-none lg:px-0 lg:pt-2 lg:pb-6">
           <ScreenTitle>Crews</ScreenTitle>
           {/* Escritorio: búsqueda y mensajes ya están en la barra flotante; acá va la acción principal. */}
@@ -251,10 +238,8 @@ function MatchScreen() {
         </div>
       </header>
 
-      {/* La parte del reflejo que queda detrás del contenido. */}
-      <div aria-hidden="true" data-viewport-fixed="" className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[300px] md:hidden">
-        <HeaderGlow src={glowSrc} />
-      </div>
+      {/* La parte del fondo celeste que queda detrás del contenido; en escritorio, la única. */}
+      <SectionGlow fixed />
 
       <div className="relative z-[1] w-full max-w-2xl mx-auto px-5 pt-[18px] lg:max-w-none lg:px-0 lg:pt-0 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-8 lg:items-start">
         <div className="mb-5 lg:mb-0 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-start lg:sticky lg:top-28">

@@ -1,0 +1,25 @@
+/* Fondo de Comunidades y Crews (SectionGlow). Los valores salen del bosquejo del perfil de Emil: la luz entra por
+   arriba, a la derecha del centro, y a los 300px ya es el negro de la app. Solo un degradado, sin blur. */
+.section-glow {
+  --section-glow-height: 300px;
+  pointer-events: none;
+  background: radial-gradient(
+      ellipse 118% var(--section-glow-height) at 70% 0,
+      rgba(47, 125, 134, 0.38) 0%,
+      rgba(47, 125, 134, 0.27) 18%,
+      rgba(47, 125, 134, 0.165) 37%,
+      rgba(47, 125, 134, 0.115) 50%,
+      rgba(47, 125, 134, 0.07) 62%,
+      rgba(47, 125, 134, 0.032) 77%,
+      rgba(47, 125, 134, 0.01) 90%,
+      rgba(47, 125, 134, 0) 100%
+    )
+    no-repeat;
+}
+
+/* En escritorio los primeros 96px quedan detrás de la barra de arriba. */
+@media (min-width: 768px) {
+  .section-glow {
+    --section-glow-height: 420px;
+  }
+}

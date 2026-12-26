@@ -13,15 +13,13 @@ import { Button } from "@/components/ui/Button";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { SearchButton } from "@/components/ui/SearchButton";
-import { HeaderGlow } from "@/components/events/home/HeaderGlow";
+import { SectionGlow } from "@/components/ui/SectionGlow";
 import { useAuth } from "@/context/AuthContext";
 import { useScreenState } from "@/hooks/useScreenState";
 import { useCommunityDirectory, useCreateCommunity } from "@/hooks/useCommunities";
 import type { CommunityFilters, CreateCommunityInput } from "@/types/communities";
 import { GlassSheet } from "@/components/ui/GlassSheet";
 import { canCreateCommunity } from "@/lib/communityPermissions";
-import { getCommunityCoverSources } from "@/lib/communityCovers";
-import { isValidImageUrl } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
 
@@ -77,13 +75,6 @@ function CommunitiesScreen() {
     router.push(`/communities/${community.slug || community.id}?origin=%2Fcommunities`);
   });
 
-  // El reflejo de arriba sale de la primera portada, como en la home sale del primer destacado.
-  const firstCover = communities[0] ? getCommunityCoverSources(communities[0].coverImageUrl, communities[0].category)[0] : null;
-  const coverSrc = isValidImageUrl(firstCover) ? firstCover : null;
-  // Como en la home, el reflejo no se apaga: con la lista vacía o cargando queda el último.
-  const [glowSrc, setGlowSrc] = useState(coverSrc);
-  if (coverSrc && coverSrc !== glowSrc) setGlowSrc(coverSrc);
-
   const handleOpenCreate = () => setShowCreate(true);
 
   const loadMore = () => {
@@ -107,7 +98,7 @@ function CommunitiesScreen() {
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         className="sticky top-0 z-40 w-full border-b border-line bg-bg md:hidden"
       >
-        <HeaderGlow src={glowSrc} className="-z-10" />
+        <SectionGlow className="-z-10" />
         <div className="flex w-full items-center justify-between gap-3 pl-5 pr-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
           <ScreenTitle>Comunidades</ScreenTitle>
           <HeaderCapsule>
@@ -124,10 +115,8 @@ function CommunitiesScreen() {
         </div>
       </header>
 
-      {/* La parte del reflejo que queda detrás del contenido. */}
-      <div aria-hidden="true" data-viewport-fixed="" className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[300px] md:hidden">
-        <HeaderGlow src={glowSrc} />
-      </div>
+      {/* La parte del fondo celeste que queda detrás del contenido; en escritorio, la única. */}
+      <SectionGlow fixed />
 
       <main className="relative z-[1] mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 md:px-6">
         {/* En el celular el título va en el encabezado de arriba. */}
