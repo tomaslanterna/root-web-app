@@ -9,6 +9,7 @@ import { ChevronRight, LocateFixed, MessageSquare, Plus, Radar, Search, Users } 
 import Link from "next/link";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { SearchButton } from "@/components/ui/SearchButton";
 import { DanceStatsWidget } from "@/components/profile/DanceStatsWidget";
 import { Avatar } from "@/components/ui/Avatar";
@@ -208,7 +209,7 @@ function MatchScreen() {
       <header className="sticky top-0 z-30 w-full bg-bg border-b-[0.5px] border-white/10 lg:static lg:border-b-0 lg:bg-transparent">
         <HeaderGlow src={glowSrc} className="-z-10" />
         <div className="w-full max-w-2xl mx-auto pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3 lg:max-w-none lg:px-0 lg:pt-2 lg:pb-6">
-          <h1 className="font-display text-[30px] m-0 lg:text-[44px]">Crews</h1>
+          <ScreenTitle>Crews</ScreenTitle>
           {/* Escritorio: búsqueda y mensajes ya están en la barra flotante; acá va la acción principal. */}
           <button
             data-dsk

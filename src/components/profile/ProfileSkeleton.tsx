@@ -1,4 +1,5 @@
 import React from "react";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { cn } from "@/lib/utils";
 
 interface ProfileSkeletonProps {
@@ -20,9 +21,9 @@ export function ProfileSkeleton({ className, showBack = false, isMine = true }: 
     >
       {/* Header fijo idéntico al del perfil (sin latir) */}
       <header className="sticky top-0 z-30 w-full bg-bg border-b border-line lg:static lg:border-b-0 lg:bg-transparent">
-        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:px-0 lg:pt-2 lg:pb-6">
+        <div className="w-full max-w-3xl mx-auto lg:max-w-[935px] pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center gap-3 lg:px-0 lg:pt-2 lg:pb-6">
           {showBack && <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />}
-          <h1 className="font-display text-[32px] m-0 flex-1 min-w-0">Perfil</h1>
+          <ScreenTitle className="flex-1">Perfil</ScreenTitle>
           <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />
           {isMine && <div className="size-11 shrink-0 rounded-control bg-surface border border-line" />}
         </div>

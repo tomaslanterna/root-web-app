@@ -1,4 +1,5 @@
 import React from "react";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { cn } from "@/lib/utils";
 
 interface MatchSkeletonProps {
@@ -18,7 +19,7 @@ export function MatchSkeleton({ className }: MatchSkeletonProps) {
       {/* Header fijo */}
       <header className="sticky top-0 z-30 w-full bg-bg border-b-[0.5px] border-white/10">
         <div className="w-full max-w-2xl mx-auto pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3">
-          <div className="h-8 w-32 rounded-lg bg-white/10" />
+          <ScreenTitle>Crews</ScreenTitle>
           <div className="h-11 flex items-center">
             <div className="h-10 w-[132px] rounded-[20px] bg-white/[0.06]" />
           </div>

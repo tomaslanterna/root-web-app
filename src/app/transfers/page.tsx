@@ -4,8 +4,9 @@ import { TabScreen } from "@/components/TabScreen";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, Plus, Search, ShieldCheck } from "lucide-react";
+import { Plus, Search, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { ScreenTitle } from "@/components/ui/ScreenTitle";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useScreenState } from "@/hooks/useScreenState";
@@ -13,7 +14,6 @@ import { useTransfers } from "@/hooks/useTransfers";
 import { TransferListSkeleton } from "@/components/transfers/TransferSkeletons";
 import { TabIndicator } from "@/components/ui/TabIndicator";
 import { formatMoney, transferBreakdown, transferRole, transferStatusLabel } from "@/lib/transfers";
-import { useBackNavigation } from "@/hooks/useBackNavigation";
 
 export default function TransfersPage() {
   return (
@@ -25,7 +25,6 @@ export default function TransfersPage() {
 
 function TransfersScreen() {
   const router = useRouter();
-  const goBack = useBackNavigation();
   const { user } = useAuth();
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useScreenState<"explorar" | "mis-ofertas">(`transfers-tab:${user?.id ?? ""}`, "explorar");
@@ -49,19 +48,9 @@ function TransfersScreen() {
     <div className="flex flex-col min-h-screen bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
 
       <div className="w-full max-w-2xl mx-auto px-4">
-        <header className="sticky top-0 z-30 -mx-4 px-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 bg-bg flex items-center gap-3">
-          {/* Sin SwipeBack: /transfers es una pestaña y el swipe lo maneja TabSwipe (a la derecha, Crews). Con los dos,
-              el gesto también hacía "volver" y quedaba en la pestaña anterior (Perfil). */}
-          <button
-            type="button"
-            onClick={goBack}
-            aria-label="Volver"
-            className="size-11 shrink-0 rounded-control bg-surface border border-line flex items-center justify-center hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-          >
-            <ChevronLeft className="size-[22px]" aria-hidden="true" />
-          </button>
-          {/* "Transfers" es más ancho que "Reventa": se achica en celulares angostos para que "Vender" no se salga. */}
-          <h1 className="font-display text-[clamp(20px,5.8vw,26px)] m-0 flex-1 min-w-0 truncate">Transfers</h1>
+        <header className="sticky top-0 z-30 -mx-4 pl-5 lg:pl-4 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 lg:pt-2 bg-bg flex items-center gap-3">
+          {/* Sin botón de volver ni SwipeBack: /transfers es una pestaña y el swipe lo maneja TabSwipe (a la derecha, Crews). */}
+          <ScreenTitle className="flex-1">Transfers</ScreenTitle>
           <Button onClick={() => router.push("/transfers/sell")} className="h-11 pl-2.5 pr-3.5 shrink-0">
             <Plus className="size-[18px]" strokeWidth={2.4} aria-hidden="true" /> Vender
           </Button>
