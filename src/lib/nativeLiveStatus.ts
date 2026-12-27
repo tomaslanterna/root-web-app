@@ -114,10 +114,13 @@ export interface CatchUpHint {
   done: string[];
 }
 
-/** El hint actualizado con un live-status que trae tu llegada a `eventId`. */
+/**
+ * El hint actualizado con un live-status que trae tu llegada a `eventId`. `left`: una ubicación fresca te pone claramente
+ * afuera (hasLeftVenue). Ni adentro ni afuera (sin GPS): la salida queda como estaba.
+ */
 export function updateCatchUpHint(
   hint: CatchUpHint | null,
-  input: { userId: string; eventId: string; endMs: number; atVenue: boolean; now: number },
+  input: { userId: string; eventId: string; endMs: number; atVenue: boolean; left: boolean; now: number },
 ): CatchUpHint {
   const same = hint && hint.eventId === input.eventId && hint.userId === input.userId;
   const base: CatchUpHint = same
@@ -125,7 +128,7 @@ export function updateCatchUpHint(
     : { userId: input.userId, eventId: input.eventId, endMs: input.endMs, leftAt: null, lastAttemptAt: null, done: [] };
   base.endMs = input.endMs;
   if (input.atVenue) base.leftAt = null;
-  else if (base.leftAt == null) base.leftAt = input.now;
+  else if (input.left && base.leftAt == null) base.leftAt = input.now;
   return base;
 }
 

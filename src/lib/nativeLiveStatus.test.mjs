@@ -37,15 +37,19 @@ test("la página usa el live-status del nativo si es reciente, de esta cuenta y 
 
 test("el hint recuerda la fiesta y la primera vez que la app te vio afuera", () => {
   const endMs = now + 3 * HOUR;
-  let hint = n.updateCatchUpHint(null, { userId: "u1", eventId: "ev", endMs, atVenue: true, now });
+  let hint = n.updateCatchUpHint(null, { userId: "u1", eventId: "ev", endMs, atVenue: true, left: false, now });
   assert.deepEqual(plain(hint), { userId: "u1", eventId: "ev", endMs, leftAt: null, lastAttemptAt: null, done: [] });
-  hint = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev", endMs, atVenue: false, now: now + HOUR });
+  hint = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev", endMs, atVenue: false, left: true, now: now + HOUR });
   assert.equal(hint.leftAt, now + HOUR);
-  hint = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev", endMs, atVenue: false, now: now + 2 * HOUR });
+  hint = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev", endMs, atVenue: false, left: true, now: now + 2 * HOUR });
   assert.equal(hint.leftAt, now + HOUR, "se queda la primera salida");
-  hint = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev", endMs, atVenue: true, now: now + 2 * HOUR });
+  hint = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev", endMs, atVenue: true, left: false, now: now + 2 * HOUR });
   assert.equal(hint.leftAt, null, "volviste a entrar");
-  const other = n.updateCatchUpHint({ ...hint, done: ["ev"] }, { userId: "u1", eventId: "ev2", endMs, atVenue: true, now });
+  hint = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev", endMs, atVenue: false, left: false, now: now + 2 * HOUR });
+  assert.equal(hint.leftAt, null, "sin GPS no se anota la salida");
+  hint = n.updateCatchUpHint({ ...hint, leftAt: now }, { userId: "u1", eventId: "ev", endMs, atVenue: false, left: false, now: now + 2 * HOUR });
+  assert.equal(hint.leftAt, now, "sin GPS tampoco se borra una salida ya vista");
+  const other = n.updateCatchUpHint({ ...hint, done: ["ev"] }, { userId: "u1", eventId: "ev2", endMs, atVenue: true, left: false, now });
   assert.deepEqual(plain(other.done), [], "otra fiesta arranca de cero");
 });
 

@@ -92,6 +92,16 @@ export function stillAtVenue(input: {
   return true;
 }
 
+/**
+ * ¿Te fuiste? Solo si una lectura fresca te pone claramente afuera. Que el backend no te confirme no alcanza: sin
+ * ubicación (el GPS falló adentro del boliche) responde lo mismo que si estuvieras afuera, y anotar ahí la salida
+ * cortaba los pasos de la puesta al día en ese momento. Sin salida anotada se cuenta hasta el fin de la fiesta.
+ */
+export function hasLeftVenue(input: { atVenue: boolean; fix: GeoFix | null; fixIsFresh: boolean; event: VenueGeofence }): boolean {
+  if (input.atVenue || !input.fix || !input.fixIsFresh) return false;
+  return isClearlyOutside(input.fix, input.event);
+}
+
 function read<T>(key: string, valid: (value: unknown) => value is T): T | null {
   if (typeof window === "undefined") return null;
   try {

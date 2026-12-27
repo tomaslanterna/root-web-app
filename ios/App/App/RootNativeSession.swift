@@ -548,8 +548,12 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
                 hint = RootCatchUpHint(userId: session.userId, eventId: eventId,
                                        endMs: end.timeIntervalSince1970 * 1000, leftAtMs: nil)
             }
-            // La primera vez que la app te ve afuera después de haber llegado: hasta ahí se cuentan los pasos.
-            if !isAtVenue, hint?.leftAtMs == nil { hint?.leftAtMs = now.timeIntervalSince1970 * 1000 }
+            // La primera vez que la app te ve afuera después de haber llegado: hasta ahí se cuentan los pasos. Solo con
+            // una ubicación reciente claramente afuera: sin GPS (adentro del boliche) el backend responde lo mismo que
+            // si te hubieras ido, y anotar ahí la salida cortaba los pasos de la puesta al día.
+            if !isAtVenue, hint?.leftAtMs == nil, Self.isClearlyOutside(fix, event: event, now: now) {
+                hint?.leftAtMs = now.timeIntervalSince1970 * 1000
+            }
             if isAtVenue { hint?.leftAtMs = nil }
             RootNativeStore.catchUpHint = hint
         }
@@ -559,6 +563,17 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
             let serverSteps = (json["userSteps"] as? Int) ?? 0
             startLiveActivity(event: event, eventId: eventId, start: start, end: end, countFrom: countFrom, serverSteps: serverSteps)
         }
+    }
+
+    /// true solo si la lectura te pone afuera con seguridad: aun descontando su error quedás más allá del radio + 150 m.
+    /// Igual que `isClearlyOutside` de la página (src/lib/venuePresence.ts).
+    private static func isClearlyOutside(_ fix: CLLocation?, event: [String: Any], now: Date) -> Bool {
+        guard let fix = fix, fix.horizontalAccuracy >= 0, now.timeIntervalSince(fix.timestamp) < 120,
+              let lat = event["latitude"] as? Double, let lng = event["longitude"] as? Double else { return false }
+        let stored = (event["geofenceRadiusMeters"] as? Double) ?? 0
+        let radius = stored > 0 ? stored : 300
+        let distance = fix.distance(from: CLLocation(latitude: lat, longitude: lng))
+        return distance - fix.horizontalAccuracy > radius + 150
     }
 
     // MARK: Live Activity
