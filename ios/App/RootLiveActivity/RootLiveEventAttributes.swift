@@ -21,6 +21,13 @@ public struct RootLiveEventAttributes: ActivityAttributes {
         public var crewLine: String?
         /// Adónde va el toque mientras se muestra `crewLine` (deep link, ej. "root://crews/<id>/find?u=<userId>").
         public var crewLink: String?
+        /// Hora de fin de la fiesta (ms epoch). Es también el `staleDate`: a esa hora iOS vuelve a dibujar el banner,
+        /// aunque la app esté cerrada, y pasa a "La fiesta terminó". Opcional por los estados de builds anteriores.
+        public var eventEndEpochMs: Double?
+
+        public var eventEnd: Date? {
+            eventEndEpochMs.map { Date(timeIntervalSince1970: $0 / 1000.0) }
+        }
 
         public init(
             mode: String,
@@ -32,7 +39,8 @@ public struct RootLiveEventAttributes: ActivityAttributes {
             thumbnailBase64: String? = nil,
             refreshing: Bool? = nil,
             crewLine: String? = nil,
-            crewLink: String? = nil
+            crewLink: String? = nil,
+            eventEndEpochMs: Double? = nil
         ) {
             self.mode = mode
             self.headerTitle = headerTitle
@@ -44,6 +52,7 @@ public struct RootLiveEventAttributes: ActivityAttributes {
             self.refreshing = refreshing
             self.crewLine = crewLine
             self.crewLink = crewLink
+            self.eventEndEpochMs = eventEndEpochMs
         }
     }
 

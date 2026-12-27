@@ -9,16 +9,18 @@ export function supportsLiveActivity(): boolean {
   return platform === "ios" || platform === "android";
 }
 
-/** Datos que solo usa Android; iOS no los recibe. */
-export interface AndroidLiveActivityExtras {
-  /** Hora de fin del evento (ms epoch): el servicio de pasos en segundo plano se apaga ahí. */
+export interface LiveActivityExtras {
+  /**
+   * Hora de fin del evento (ms epoch). En Android el servicio de pasos se apaga ahí; en iOS el banner pasa a "La fiesta
+   * terminó" aunque la app esté cerrada (los builds que no la conocen la ignoran).
+   */
   eventEndEpochMs?: number;
 }
 
-export function syncLiveActivity(options: SyncLiveActivityOptions, androidExtras?: AndroidLiveActivityExtras) {
+export function syncLiveActivity(options: SyncLiveActivityOptions, extras?: LiveActivityExtras) {
   return Capacitor.getPlatform() === "android"
-    ? AndroidLiveActivity.syncLiveActivity({ ...options, ...androidExtras })
-    : NativePedometer.syncLiveActivity(options);
+    ? AndroidLiveActivity.syncLiveActivity({ ...options, ...extras })
+    : NativePedometer.syncLiveActivity({ ...options, ...extras });
 }
 
 export function stopLiveActivity(): Promise<unknown> {

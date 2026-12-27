@@ -35,6 +35,9 @@ struct RootLiveEventLockScreenView: View {
     let state: RootLiveEventAttributes.ContentState
     /// true cuando se muestra dentro de la Dynamic Island expandida: sin tarjeta propia (la isla ya es negra).
     var embedded: Bool = false
+    /// iOS lo pone en true al llegar el `staleDate`, que es la hora de fin de la fiesta (vuelve a dibujar el banner
+    /// aunque la app esté cerrada).
+    var isStale: Bool = false
 
     private let cardBg = Color(red: 20.0 / 255.0, green: 20.0 / 255.0, blue: 22.0 / 255.0) // #141416
     private let obsidianBg = Color(red: 11.0 / 255.0, green: 13.0 / 255.0, blue: 16.0 / 255.0) // #0B0D10
@@ -61,6 +64,12 @@ struct RootLiveEventLockScreenView: View {
     /// El flyer actualiza los pasos solo en la fiesta y en la pantalla de bloqueo (no en la isla).
     private var canRefreshSteps: Bool {
         state.mode == "dancing" && !embedded
+    }
+
+    /// Pasó la hora de fin: "La fiesta terminó" en lugar de "En vivo". El banner se va al abrir la app.
+    private var hasEnded: Bool {
+        guard state.mode == "dancing", let end = state.eventEnd else { return false }
+        return isStale || Date() >= end
     }
 
     private var isRefreshing: Bool {
@@ -141,13 +150,21 @@ struct RootLiveEventLockScreenView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if state.mode == "dancing" {
                     // Estado 3 (Cuando ya ingresó): punto rojo con "En vivo" y abajo el nombre
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(liveRed)
-                            .frame(width: 8, height: 8)
-                        Text("EN VIVO")
-                            .font(.system(size: 14, weight: .black))
-                            .foregroundColor(liveRed)
+                    if hasEnded {
+                        Text("LA FIESTA TERMINÓ")
+                            .font(.system(size: 13, weight: .black))
+                            .foregroundColor(subtitleGray)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    } else {
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(liveRed)
+                                .frame(width: 8, height: 8)
+                            Text("EN VIVO")
+                                .font(.system(size: 14, weight: .black))
+                                .foregroundColor(liveRed)
+                        }
                     }
 
                     RootEventTitle(text: attributes.eventTitle)
@@ -578,7 +595,8 @@ struct RootLiveActivityWidget: Widget {
         ActivityConfiguration(for: RootLiveEventAttributes.self) { context in
             RootLiveEventLockScreenView(
                 attributes: context.attributes,
-                state: context.state
+                state: context.state,
+                isStale: context.isStale
             )
             .widgetURL(Self.tapURL(context))
             .activityBackgroundTint(cardBg)

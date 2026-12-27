@@ -113,7 +113,7 @@ export function LiveEventBanner({
   // misma que usa la app (usePedometer), si no sumaría los pasos de antes de llegar.
   const countingStartMsForEffect =
     !forcedMode && context.countingStartMs != null ? context.countingStartMs : eventStartMsForEffect;
-  // Hora de fin del evento (solo la usa Android para apagar el servicio de pasos). Sin end_date, inicio + 7 h; se
+  // Hora de fin del evento (Android apaga ahí el servicio de pasos; en iOS el banner pasa a "La fiesta terminó"). Sin end_date, inicio + 7 h; se
   // manda siempre porque Android, si no viene, la calcula desde eventStartEpochMs, que ahora es tu llegada.
   const eventEndRaw = (liveEvent as { endDate?: string | null } | null)?.endDate;
   const eventEndParsed = eventEndRaw ? parseEventRealDate(eventEndRaw).getTime() : NaN;

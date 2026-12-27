@@ -49,7 +49,8 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         stepsCount: Int,
         subtitle: String,
         footerLabel: String,
-        eventStartEpochMs: Double
+        eventStartEpochMs: Double,
+        eventEndEpochMs: Double?
     )?
 
     private let isoFormatter: ISO8601DateFormatter = {
@@ -139,6 +140,8 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         guard var current = latestLiveActivityState, current.mode == "dancing" else { return }
         // Una lectura de otra ventana (otra fiesta, o una hora de llegada anterior) no son pasos de esta.
         guard countsFromLiveActivityStart(start, current.eventStartEpochMs) else { return }
+        // Terminada la fiesta, lo que camines ya no se suma al banner.
+        if let endMs = current.eventEndEpochMs, Date().timeIntervalSince1970 * 1000.0 > endMs { return }
         guard let anchor = lockScreenSensorAnchor, newSensorSteps >= anchor else {
             // Primera lectura después de un sync de la app (o el sensor se reinició): queda como referencia.
             lockScreenSensorAnchor = newSensorSteps
@@ -161,7 +164,8 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
             subtitle: current.subtitle,
             footerLabel: current.footerLabel,
             eventStartEpochMs: current.eventStartEpochMs,
-            thumbnailBase64: cachedThumbnailBase64
+            thumbnailBase64: cachedThumbnailBase64,
+            eventEndEpochMs: current.eventEndEpochMs
         )
         // Solo actualiza la que ya existe (nunca la crea) y en la misma fila que la página y el nativo.
         let attributes = RootLiveEventAttributes(
@@ -457,6 +461,8 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
         let subtitle = string("subtitle") ?? ""
         let footerLabel = string("footerLabel") ?? "Ver entradas y detalles"
         let eventStartEpochMs = number("eventStartEpochMs") ?? (Date().timeIntervalSince1970 * 1000.0)
+        // Sin hora de fin (página vieja) el banner queda como antes: "En vivo" hasta que se abre la app.
+        let eventEndEpochMs = number("eventEndEpochMs").flatMap { $0 > eventStartEpochMs ? $0 : nil }
 
         // Ventana de 5 horas: la Live Activity con cuenta regresiva en Pantalla de Bloqueo
         // únicamente se activa cuando faltan 5 horas o menos para el inicio del evento.
@@ -491,7 +497,8 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
             stepsCount: safeSteps,
             subtitle: subtitle,
             footerLabel: footerLabel,
-            eventStartEpochMs: eventStartEpochMs
+            eventStartEpochMs: eventStartEpochMs,
+            eventEndEpochMs: eventEndEpochMs
         )
 
         if mode == "dancing" {
@@ -511,7 +518,8 @@ public class NativePedometerPlugin: CAPPlugin, CAPBridgedPlugin {
                 subtitle: subtitle,
                 footerLabel: footerLabel,
                 eventStartEpochMs: eventStartEpochMs,
-                thumbnailBase64: thumbB64
+                thumbnailBase64: thumbB64,
+                eventEndEpochMs: eventEndEpochMs
             )
 
             let attributes = RootLiveEventAttributes(
@@ -669,6 +677,7 @@ actor RootLiveActivityStore {
                 // La línea de la crew la maneja el nativo (`setCrewLine`): las actualizaciones de pasos no la borran.
                 newState.crewLine = await self.crewLine
                 newState.crewLink = await self.crewLink
+                if newState.eventEndEpochMs == nil { newState.eventEndEpochMs = keep.content.state.eventEndEpochMs }
                 // El timer no siempre tiene el flyer a mano: se conserva el que ya muestra.
                 if newState.thumbnailBase64 == nil {
                     newState.thumbnailBase64 = keep.content.state.thumbnailBase64
@@ -681,10 +690,10 @@ actor RootLiveActivityStore {
                    abs(newState.eventStartEpochMs - shown.eventStartEpochMs) <= 1000.0 {
                     newState.stepsCount = max(newState.stepsCount, shown.stepsCount)
                 }
-                await keep.update(ActivityContent(state: newState, staleDate: nil, relevanceScore: 100.0))
+                await keep.update(ActivityContent(state: newState, staleDate: newState.eventEnd, relevanceScore: 100.0))
                 return .updated(keep.id)
             }
-            let content = ActivityContent(state: state, staleDate: nil, relevanceScore: 100.0)
+            let content = ActivityContent(state: state, staleDate: state.eventEnd, relevanceScore: 100.0)
             guard allowStart else { return .notRunning }
             do {
                 let activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
@@ -710,7 +719,7 @@ actor RootLiveActivityStore {
             guard state.crewLine != line || state.crewLink != link else { return true }
             state.crewLine = line
             state.crewLink = link
-            await activity.update(ActivityContent(state: state, staleDate: nil, relevanceScore: 100.0))
+            await activity.update(ActivityContent(state: state, staleDate: state.eventEnd, relevanceScore: 100.0))
             return true
         }
     }
@@ -796,7 +805,8 @@ enum RootLiveStepsRefresher {
         await apply(spinning, to: activity)
 
         async let wait: Void? = try? Task.sleep(nanoseconds: minimumSpinnerNanos)
-        let sensorSteps = await querySensorSteps(from: start)
+        // Después del fin se cuenta solo hasta esa hora: el toque deja el total de la fiesta, no lo de la vuelta.
+        let sensorSteps = await querySensorSteps(from: start, to: min(Date(), shown.eventEnd ?? .distantFuture))
         _ = await wait
 
         // Parte de lo que muestra ahora (pudo cambiar mientras se leía el sensor).
@@ -831,10 +841,10 @@ enum RootLiveStepsRefresher {
         )
     }
 
-    private static func querySensorSteps(from start: Date) async -> Int? {
+    private static func querySensorSteps(from start: Date, to end: Date) async -> Int? {
         let pedometer = CMPedometer()
         return await withCheckedContinuation { continuation in
-            pedometer.queryPedometerData(from: start, to: Date()) { data, error in
+            pedometer.queryPedometerData(from: start, to: end) { data, error in
                 // Retiene el podómetro hasta que responde.
                 _ = pedometer
                 continuation.resume(returning: error == nil ? data?.numberOfSteps.intValue : nil)

@@ -601,6 +601,7 @@ final class RootNativeLiveStatus: NSObject, URLSessionDataDelegate {
                 "subtitle": "",
                 "footerLabel": "Ver estadísticas de baile",
                 "eventStartEpochMs": countFrom.timeIntervalSince1970 * 1000,
+                "eventEndEpochMs": end.timeIntervalSince1970 * 1000,
             ]
             DispatchQueue.main.async {
                 guard UIApplication.shared.applicationState != .background else { return }
