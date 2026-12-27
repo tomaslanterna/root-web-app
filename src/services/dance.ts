@@ -1,3 +1,4 @@
+import type { PermanentCrewMember } from "@/services/match";
 import { api } from "@/lib/api";
 
 export interface DanceSession {
@@ -16,6 +17,7 @@ export interface DanceCrew {
   memberCount: number;
   topSteps: number;
   userRank: number;
+  members?: PermanentCrewMember[];
 }
 
 export interface CrewRankingEntry {
