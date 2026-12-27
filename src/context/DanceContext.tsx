@@ -36,6 +36,8 @@ import {
   updateCatchUpHint,
 } from "@/lib/nativeLiveStatus";
 import {
+  hasLeftVenue,
+  loadDeparture,
   loadLastFix,
   loadVenueMemory,
   pickFix,
@@ -233,10 +235,13 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           saveVenueMemory(null);
         }
 
+        // La salida se anota solo con una ubicación fresca que te ponga claramente afuera (src/lib/venuePresence.ts).
+        const left = hasLeftVenue({ atVenue, fix: picked?.fix ?? null, fixIsFresh: Boolean(picked?.fresh), event: ev });
+
         // Ya llegaste: hasta 7 días después del fin se pregunta por la puesta al día (runPostEventCatchUp).
         if (status.arrivedAt && !Number.isNaN(backendEndMs)) {
           saveCatchUpHint(
-            updateCatchUpHint(loadCatchUpHint(), { userId: user.id, eventId: ev.id, endMs: backendEndMs, atVenue, now }),
+            updateCatchUpHint(loadCatchUpHint(), { userId: user.id, eventId: ev.id, endMs: backendEndMs, atVenue, left, now }),
           );
         }
 
@@ -259,11 +264,13 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           // De vuelta en el lugar: si después se va, se toma una salida nueva.
           saveDeparture(null);
           if (!holdSensors) startDanceSession(ev, existingSteps, picked ? { lat: picked.fix.lat, lng: picked.fix.lng } : undefined, countFrom);
-        } else if (status.arrivedAt) {
+        } else if (status.arrivedAt && (left || loadDeparture()?.eventId === ev.id)) {
           // Ya habías llegado y ahora estás afuera: una puesta al día con lo que contó el teléfono mientras la app
           // estaba frenada o cerrada, y se corta el conteo (src/lib/danceCatchUp.ts).
           void catchUpAndStop(ev, { countingStartMs: countFrom, serverSteps: status.userSteps || 0, holdSensors });
         } else {
+          // Todavía no llegaste, o llegaste y no se sabe dónde estás (sin GPS): se frena el conteo sin anotar la salida.
+          // Los pasos de ese rato se recuperan del sensor al confirmarte de nuevo o en la puesta al día del final.
           stopDanceSession();
         }
       } else {
@@ -301,7 +308,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     // Una llegada que registró el nativo (por ejemplo, subida sin conexión después de la fiesta) y esta página no vio.
     const seen = await readNativeArrival(user.id);
     if (seen && (!hint || hint.userId !== user.id || hint.eventId !== seen.eventId) && (!hint || seen.endMs >= hint.endMs)) {
-      hint = updateCatchUpHint(null, { userId: user.id, eventId: seen.eventId, endMs: seen.endMs, atVenue: true, now });
+      hint = updateCatchUpHint(null, { userId: user.id, eventId: seen.eventId, endMs: seen.endMs, atVenue: true, left: false, now });
       saveCatchUpHint(hint);
     }
     if (isCatchUpHintExpired(hint, { userId: user.id, now })) {

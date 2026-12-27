@@ -27,6 +27,7 @@ export interface SyncLiveActivityOptions {
   subtitle: string;
   footerLabel: string;
   eventStartEpochMs: number;
+  eventEndEpochMs?: number;
 }
 
 interface NativePedometerPlugin {

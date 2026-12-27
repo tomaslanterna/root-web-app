@@ -29,6 +29,16 @@ test("una lectura que salta un poco o con mala precisión no te saca del lugar",
   assert.equal(p.isClearlyOutside(at(400), { ...venue, geofenceRadiusMeters: null }), false); // 300 por defecto
 });
 
+test("la salida se anota solo con una ubicación fresca claramente afuera", () => {
+  const base = { atVenue: false, fix: at(600), fixIsFresh: true, event: venue };
+  assert.equal(p.hasLeftVenue(base), true);
+  assert.equal(p.hasLeftVenue({ ...base, fix: null, fixIsFresh: false }), false, "sin GPS no se sabe");
+  assert.equal(p.hasLeftVenue({ ...base, fixIsFresh: false }), false, "una lectura vieja no alcanza");
+  assert.equal(p.hasLeftVenue({ ...base, fix: at(600, 200) }), false, "lejos pero con 200 m de error");
+  assert.equal(p.hasLeftVenue({ ...base, fix: at(400) }), false, "dentro del margen");
+  assert.equal(p.hasLeftVenue({ ...base, atVenue: true }), false);
+});
+
 test("si el GPS falla se usa la última ubicación buena solo si es reciente", () => {
   const fresh = at(0);
   assert.deepEqual({ ...p.pickFix(fresh, at(0, 20, 60_000), now) }, { fix: fresh, fresh: true });
