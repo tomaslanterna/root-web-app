@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useChat, useVisibleMessageReceipts, type ChatMessage } from "@/hooks/useChat";
 import { useChatInfo } from "@/hooks/useChatDirectory";
+import { chatLinkPath } from "@/lib/crewChatInfo";
 import { resolveDeepLinkPath } from "@/lib/deepLinks";
 import { ChatConversationSkeleton, ChatMessagesSkeleton } from "@/components/chat/ChatSkeletons";
 import { SwipeBack } from "@/components/ui/SwipeBack";
@@ -378,11 +379,12 @@ export function ChatConversation({ chatId }: { chatId: string }) {
                   <span className="whitespace-pre-wrap break-words">
                     {msg.content.split(/((?:https?:\/\/|root:\/\/)[^\s]+)/gi).map((part, idx) => {
                       if (/^(?:https?:\/\/|root:\/\/)/i.test(part)) {
-                        const internalRoute = resolveDeepLinkPath(part);
+                        const internalRoute = chatLinkPath(part, resolveDeepLinkPath);
                         return (
                           <a
                             key={idx}
                             href={part}
+                            {...(internalRoute ? {} : { target: "_blank", rel: "noopener noreferrer" })}
                             onClick={(e) => {
                               if (internalRoute) {
                                 e.preventDefault();

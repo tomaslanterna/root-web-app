@@ -11,7 +11,7 @@
  */
 
 /** Lo que pone el backend en `?mp=` (payment_account_handler.go). */
-export type MercadoPagoConnectOutcome = "connected" | "denied" | "expired" | "taken" | "error";
+export type MercadoPagoConnectOutcome = "connected" | "denied" | "expired" | "taken" | "open_sales" | "error";
 
 export function parseConnectOutcome(value: string | null | undefined): MercadoPagoConnectOutcome | null {
   switch ((value ?? "").trim().toLowerCase()) {
@@ -23,6 +23,8 @@ export function parseConnectOutcome(value: string | null | undefined): MercadoPa
       return "expired";
     case "taken":
       return "taken";
+    case "open_sales":
+      return "open_sales";
     case "error":
       return "error";
     default:
@@ -49,6 +51,12 @@ export function connectOutcomeMessage(outcome: MercadoPagoConnectOutcome): Conne
         tone: "error",
         title: "Esa cuenta ya está en uso",
         body: "Esa cuenta de Mercado Pago está conectada a otra persona en root. Conectá una cuenta tuya.",
+      };
+    case "open_sales":
+      return {
+        tone: "error",
+        title: "Tenés transfers en curso",
+        body: "No se puede cambiar la cuenta de Mercado Pago hasta que se cierren. Seguís cobrando en la de antes.",
       };
     case "error":
       return { tone: "error", title: "No se pudo conectar", body: "Algo falló con Mercado Pago. Probá de nuevo en un rato." };

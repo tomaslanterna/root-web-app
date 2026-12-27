@@ -55,6 +55,9 @@ test("eventos donde no se puede vender", () => {
   assert.equal(s.eventSellBlocker({ date: future, country: "UY", ticketTiers: tiers }, now), null);
   assert.equal(s.eventSellBlocker({ date: future, ticketTiers: tiers }, now), null);
   assert.match(s.eventSellBlocker({ date: future, country: "AR", ticketTiers: tiers }, now), /Uruguay/);
+  // `events.date` es la hora de Montevideo con una "Z" de más: a las 21:00 de allá, una fiesta de las 23:00 no empezó.
+  assert.equal(s.eventSellBlocker({ date: "2026-12-19T23:00:00Z", country: "UY", ticketTiers: tiers }, Date.parse("2026-12-20T00:00:00Z")), null);
+  assert.match(s.eventSellBlocker({ date: "2026-12-19T23:00:00Z", country: "UY", ticketTiers: tiers }, Date.parse("2026-12-20T02:00:00Z")), /empezó/);
   assert.match(s.eventSellBlocker({ date: "2026-12-01T00:00:00Z", country: "UY", ticketTiers: tiers }, now), /empezó/);
   assert.match(s.eventSellBlocker({ date: future, country: "UY", ticketTiers: [] }, now), /tandas/);
 });

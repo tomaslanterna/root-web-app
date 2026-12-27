@@ -3,6 +3,7 @@
 import { use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
+import { safeInternalPath } from "@/lib/kycRedirect";
 import { useRouter, useSearchParams } from "next/navigation";
 import { parseEventRealDate } from "@/hooks/useDanceSync";
 import { ChevronLeft, FlaskConical, MapPin, Share, Users } from "lucide-react";
@@ -61,7 +62,7 @@ export default function EventDetailPage({ params }: { params: Promise<{ id: stri
   const rrppAlias = canUseRrppTools(user) ? user?.username ?? null : null;
   const [showRrppShare, setShowRrppShare] = useState(false);
   const searchParams = useSearchParams();
-  const origin = searchParams.get("origin");
+  const origin = safeInternalPath(searchParams.get("origin"));
   // Volver de verdad en el historial (si no, desde el buscador quedaba un bucle evento ↔ buscador);
   // `origin` solo se usa si se entró directo, sin pantalla previa en la app.
   const goBack = useBackNavigation(origin || "/events");

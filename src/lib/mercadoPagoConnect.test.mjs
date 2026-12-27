@@ -15,7 +15,7 @@ function load() {
 const mp = load();
 
 test("resultado de la vuelta: solo los valores del backend", () => {
-  for (const value of ["connected", "denied", "expired", "taken", "error"]) assert.equal(mp.parseConnectOutcome(value), value);
+  for (const value of ["connected", "denied", "expired", "taken", "open_sales", "error"]) assert.equal(mp.parseConnectOutcome(value), value);
   assert.equal(mp.parseConnectOutcome(" Connected "), "connected");
   assert.equal(mp.parseConnectOutcome("pwned"), null);
   assert.equal(mp.parseConnectOutcome(""), null);
@@ -24,7 +24,7 @@ test("resultado de la vuelta: solo los valores del backend", () => {
 
 test("mensajes de la vuelta", () => {
   assert.equal(mp.connectOutcomeMessage("connected").tone, "success");
-  for (const value of ["denied", "expired", "taken", "error"]) {
+  for (const value of ["denied", "expired", "taken", "open_sales", "error"]) {
     const message = mp.connectOutcomeMessage(value);
     assert.equal(message.tone, "error", value);
     assert.ok(message.title && message.body, value);

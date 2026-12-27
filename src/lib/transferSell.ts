@@ -85,7 +85,8 @@ export function sellableTiers(event: EventLike): SellableTier[] {
 /** Por qué no se puede vender una entrada de este evento (null si se puede). */
 export function eventSellBlocker(event: EventLike, now = Date.now()): string | null {
   if (eventCountry(event.country) !== "UY") return "Por ahora solo se pueden vender entradas de eventos en Uruguay.";
-  const start = Date.parse(event.date);
+  // El backend manda la hora de Montevideo escrita como UTC (`Event.StartsAt` en Go hace lo mismo).
+  const start = Date.parse(`${event.date.replace(/(?:Z|[+-]\d{2}:?\d{2})$/i, "")}-03:00`);
   if (Number.isNaN(start) || start <= now) return "El evento ya empezó.";
   if (sellableTiers(event).length === 0) return "Este evento no tiene tandas con precio publicado: no se puede revender.";
   return null;

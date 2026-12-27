@@ -61,3 +61,12 @@ test("slugTitle: un UUID queda como Evento", () => {
   assert.equal(f.slugTitle("7f1c2a4e-1111-4222-8333-944445555666"), "Evento");
   assert.equal(f.slugTitle("fiesta-28-nov"), "Fiesta 28 nov");
 });
+
+test("chatLinkPath: solo los links de root abren una pantalla de la app", () => {
+  const toInternal = (url) => new URL(url).pathname;
+  assert.equal(f.chatLinkPath("https://www.estoesroot.com/events/fiesta", toInternal), "/events/fiesta");
+  assert.equal(f.chatLinkPath("root://crews/abc", () => "/crews/abc"), "/crews/abc");
+  assert.equal(f.chatLinkPath("https://www.instagram.com/p/abc", toInternal), null);
+  assert.equal(f.chatLinkPath("https://estoesroot.com.evil.com/login", toInternal), null);
+  assert.equal(f.chatLinkPath("https://estoesroot.com@evil.com/login", toInternal), null);
+});

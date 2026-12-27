@@ -77,7 +77,7 @@ export function sharedLinks(
       const key = url.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      const internalPath = isRootUrl(url) ? toInternal(url) : null;
+      const internalPath = chatLinkPath(url, toInternal);
       const eventSlug = internalPath?.match(/^\/events\/([^/?#]+)/)?.[1];
       out.push({
         messageId: message.id,
@@ -91,6 +91,14 @@ export function sharedLinks(
     }
   }
   return out;
+}
+
+/**
+ * Pantalla de la app a la que lleva un link del chat, o `null` si es de otro sitio (se abre afuera). Sin mirar el
+ * dominio, `https://otrositio.com/x` abría `/x` en root.
+ */
+export function chatLinkPath(url: string, toInternal: (url: string) => string | null): string | null {
+  return isRootUrl(url) ? toInternal(url) : null;
 }
 
 function isRootUrl(url: string): boolean {

@@ -9,7 +9,7 @@ import { useEventCountry } from "@/hooks/useEventCountry";
 import { DEFAULT_EVENT_COUNTRY, type EventCountry } from "@/lib/eventCountry";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import Link from "next/link";
-import { Check, ChevronLeft, Clock3, Link2, Lock, MessageCircle, MessageSquare, Navigation, Plus, Share2, Trash2, UserPlus } from "lucide-react";
+import { Check, ChevronLeft, Clock3, Link2, Lock, LogOut, MessageCircle, MessageSquare, Navigation, Plus, Share2, Trash2, UserPlus } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { isNetworkError } from "@/lib/apiErrors";
@@ -118,6 +118,7 @@ export default function CrewDetailPage() {
   const goBack = useBackNavigation("/match");
   const router = useRouter();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const { user } = useAuth();
   const { country } = useEventCountry();
   // Referencia fija para separar eventos próximos de finalizados.
@@ -319,10 +320,11 @@ export default function CrewDetailPage() {
         String(id),
         friends.map((f) => f.id),
       );
-      await loadCrewData();
     } catch (err) {
-      console.warn("Endpoint /members fallback local:", err);
+      console.warn("No se pudo sumar a la crew:", err);
     }
+    // También si falló, o si el backend no sumó a alguien: la lista vuelve a ser la real.
+    await loadCrewData();
   };
 
   const loadAvailableEvents = async () => {
@@ -420,6 +422,10 @@ export default function CrewDetailPage() {
   );
   // Borrar la crew (solo quien la creó): se va con su chat, como "Eliminar grupo" en WhatsApp.
   const { mutate: deleteCrew, isLoading: isDeleting, error: deleteError } = useMutation(matchApi.deleteCrew, {
+    onSuccess: () => router.replace("/match"),
+  });
+  // Salir de la crew (quien no la creó): deja de estar en el chat y de compartir su ubicación ahí.
+  const { mutate: leaveCrew, isLoading: isLeaving, error: leaveError } = useMutation(matchApi.leaveCrew, {
     onSuccess: () => router.replace("/match"),
   });
   const toggleVisibility = () => {
@@ -869,7 +875,7 @@ export default function CrewDetailPage() {
         </section>
 
         {/* Ajustes juntos al final y chicos: lo que se usa poco no compite con el ranking. */}
-        {isMember && (isHost || isTempHost || crew.inviteCode) && (
+        {isMember && (
           <section aria-labelledby="crew-settings" className="mt-7">
             <h2 id="crew-settings" className="label-mono text-ink-2 m-0 mb-2.5">Ajustes</h2>
             <div className="rounded-card overflow-hidden bg-surface border border-line divide-y divide-white/[0.06]">
@@ -918,6 +924,15 @@ export default function CrewDetailPage() {
                   className="w-full min-h-12 px-3.5 flex items-center gap-3 text-left text-[15px] font-semibold text-danger hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-danger"
                 >
                   <Trash2 className="size-5 shrink-0" aria-hidden="true" /> Eliminar crew
+                </button>
+              )}
+              {!isHost && !isTempHost && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmLeave(true)}
+                  className="w-full min-h-12 px-3.5 flex items-center gap-3 text-left text-[15px] font-semibold text-danger hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-danger"
+                >
+                  <LogOut className="size-5 shrink-0" aria-hidden="true" /> Salir de la crew
                 </button>
               )}
             </div>
@@ -991,6 +1006,21 @@ export default function CrewDetailPage() {
           onConfirm={() => void deleteCrew(String(id)).catch(() => undefined)}
         >
           {deleteError && <p role="alert" className="mt-3 mb-0 text-xs font-semibold text-danger">No se pudo eliminar la crew. Probá de nuevo.</p>}
+        </ConfirmModal>
+      )}
+
+      {isMember && !isHost && !isTempHost && (
+        <ConfirmModal
+          isOpen={confirmLeave}
+          onClose={() => { if (!isLeaving) setConfirmLeave(false); }}
+          title={`¿Salir de ${crew.name}?`}
+          message="Dejás de ver el chat y el ranking, y la crew deja de ver tu ubicación en las fiestas."
+          confirmText="Salir"
+          variant="danger"
+          isLoading={isLeaving}
+          onConfirm={() => void leaveCrew(String(id)).catch(() => undefined)}
+        >
+          {leaveError && <p role="alert" className="mt-3 mb-0 text-xs font-semibold text-danger">No pudimos sacarte de la crew. Probá de nuevo.</p>}
         </ConfirmModal>
       )}
 

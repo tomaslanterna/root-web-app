@@ -56,7 +56,8 @@ const SWIPE_LEFT = "[data-swipe-left]";
 /** Donde el gesto no empieza: campos, sliders y la propia barra. */
 const NO_SWIPE = 'input,textarea,select,nav,[contenteditable="true"],[data-no-swipe],[role="slider"]';
 
-const pageRoot = () => document.querySelector<HTMLElement>("[data-page-root]");
+/** Sin la copia oculta que deja React al entrar directo a una pantalla (ver `overlayRoot.ts`). */
+const pageRoot = () => document.querySelector<HTMLElement>("[data-page-root]:not([hidden] *)");
 const screensOf = (href: string) =>
   Array.from(pageRoot()?.querySelectorAll<HTMLElement>("[data-tab-screen]") ?? []).filter((el) => el.dataset.tabScreen === href);
 const previewOf = (href: string) =>

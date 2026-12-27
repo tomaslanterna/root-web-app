@@ -3,6 +3,7 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
+import { safeInternalPath } from "@/lib/kycRedirect";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { CommunityCover } from "@/components/communities/CommunityCover";
@@ -42,7 +43,7 @@ export default function CommunityDetailPage({ params }: CommunityDetailPageProps
   const { id } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const origin = searchParams.get("origin");
+  const origin = safeInternalPath(searchParams.get("origin"));
   const tabParam = searchParams.get("tab");
 
   const { user, isLoading: isAuthLoading } = useAuth();

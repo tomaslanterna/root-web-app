@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { Button } from "./Button";
 import { useNativeBackHandler } from "@/hooks/useNativeBack";
+import { pickOverlayRoot } from "@/lib/overlayRoot";
 
 /**
  * Dónde se montan los overlays (modales y lo que tenga que quedar por encima de ellos). Van fuera del árbol de la
@@ -13,7 +14,7 @@ import { useNativeBackHandler } from "@/hooks/useNativeBack";
  */
 export function getOverlayRoot(): HTMLElement | null {
   if (typeof document === "undefined") return null;
-  return document.querySelector<HTMLElement>("[data-theme]") ?? document.body;
+  return pickOverlayRoot(document.querySelectorAll<HTMLElement>("[data-theme]")) ?? document.body;
 }
 
 interface ModalProps {
