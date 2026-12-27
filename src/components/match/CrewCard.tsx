@@ -30,9 +30,9 @@ function MosaicTile({ member, color }: { member: PermanentCrewMember; color: str
 }
 
 /** Las crews no tienen foto propia: se arma con las de hasta 4 integrantes. */
-function CrewMosaic({ crew }: { crew: PermanentCrew }) {
+export function CrewMosaic({ crew, monogramClassName = "size-14 rounded-2xl" }: { crew: Pick<PermanentCrew, "name" | "members">; monogramClassName?: string }) {
   const members = mosaicMembers(crew.members);
-  if (members.length === 0) return <CrewMonogram name={crew.name} className="size-14 rounded-2xl" />;
+  if (members.length === 0) return <CrewMonogram name={crew.name} className={monogramClassName} />;
   return (
     <span aria-hidden="true" data-count={members.length} className="crew-mosaic shrink-0">
       {members.map((member, index) => (
