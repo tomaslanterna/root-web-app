@@ -10,6 +10,8 @@
 export const AUTO_SHARE_KEY = "root.crewFinder.autoShare";
 /** Cuentas que, en este teléfono, dieron el sí para todas sus crews (`PUT /v1/finder/auto-share`). */
 export const AUTO_SHARE_ALL_KEY = "root.crewFinder.autoShareAll";
+/** Crews donde cada cuenta aceptó "Compartir mi ubicación y buscar" en este teléfono. Reemplaza a `root.crewFinder.consent`. */
+export const FINDER_CONSENT_KEY = "root.crewFinder.consentByUser";
 /** Con una fiesta en la ventana (el backend la guardó en alguna crew): cada 2 min con la app abierta. */
 export const AUTO_SHARE_ACTIVE_MS = 2 * 60_000;
 /** Sin fiesta en la ventana: se vuelve a probar a los 10 min (o al volver a abrir la app). */
@@ -26,10 +28,10 @@ interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
-function readStore(storage: StorageLike | null): Store {
+function readStore(storage: StorageLike | null, key: string = AUTO_SHARE_KEY): Store {
   if (!storage) return {};
   try {
-    const parsed = JSON.parse(storage.getItem(AUTO_SHARE_KEY) || "{}");
+    const parsed = JSON.parse(storage.getItem(key) || "{}");
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
     const out: Store = {};
     for (const [user, crews] of Object.entries(parsed)) {
@@ -54,15 +56,50 @@ export function rememberAutoShare(
   crewId: string,
   enabled: boolean,
 ): string[] {
+  return rememberCrew(storage, AUTO_SHARE_KEY, userId, crewId, enabled);
+}
+
+/** Anota (o saca) que userId aceptó compartir su ubicación con esa crew en este teléfono. */
+export function rememberFinderConsent(
+  storage: StorageLike | null,
+  userId: string | null | undefined,
+  crewId: string,
+  accepted: boolean,
+): void {
+  rememberCrew(storage, FINDER_CONSENT_KEY, userId, crewId, accepted);
+}
+
+/**
+ * Si al abrir "Buscar a la crew" se comparte sin volver a preguntar: solo si esa cuenta lo aceptó para esa crew, o si
+ * el backend dice que tiene "Compartir en las fiestas" ahí. Antes la marca era una sola para todo el teléfono, así que
+ * empezaba a mandar la ubicación de otra cuenta, o a una crew donde te sumó alguien que no seguís.
+ */
+export function sharesOnOpen(
+  storage: StorageLike | null,
+  userId: string | null | undefined,
+  crewId: string,
+  autoShare: boolean | undefined,
+): boolean {
+  if (!userId) return false;
+  return autoShare === true || (readStore(storage, FINDER_CONSENT_KEY)[userId] ?? []).includes(crewId);
+}
+
+function rememberCrew(
+  storage: StorageLike | null,
+  key: string,
+  userId: string | null | undefined,
+  crewId: string,
+  enabled: boolean,
+): string[] {
   if (!userId || !storage) return [];
-  const store = readStore(storage);
+  const store = readStore(storage, key);
   const current = new Set(store[userId] ?? []);
   if (enabled) current.add(crewId);
   else current.delete(crewId);
   if (current.size) store[userId] = Array.from(current);
   else delete store[userId];
   try {
-    storage.setItem(AUTO_SHARE_KEY, JSON.stringify(store));
+    storage.setItem(key, JSON.stringify(store));
   } catch {
     // modo privado
   }

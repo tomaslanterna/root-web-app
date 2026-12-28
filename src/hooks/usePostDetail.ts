@@ -3,7 +3,14 @@ import { useEffect, useState } from "react";
 import { useMutation } from "@/hooks/useMutation";
 import { getPostDetail } from "@/services/postDetail";
 import { api } from "@/lib/api";
+import { forgetLocalPost } from "@/lib/localPosts";
 import type { Post } from "@/types/posts";
+
+/** El backend contestó que no existe o que no la podés ver: la copia del teléfono no se muestra. */
+function isGone(error: { response?: { status?: number } }) {
+  const status = error.response?.status;
+  return status === 404 || status === 403 || status === 410;
+}
 
 export function usePostDetail(id: string) {
   const [post, setPost] = useState<Post | null>(null);
@@ -14,7 +21,12 @@ export function usePostDetail(id: string) {
       setPost(data);
       setHasLoaded(true);
     },
-    onError: async () => {
+    onError: async (error) => {
+      if (isGone(error)) {
+        forgetLocalPost(id);
+        setHasLoaded(true);
+        return;
+      }
       // 1. Fallback a posts en localStorage
       let candidate: Post | null = null;
       if (typeof window !== "undefined") {

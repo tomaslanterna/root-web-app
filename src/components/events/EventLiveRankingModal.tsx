@@ -12,6 +12,7 @@ import {
   type EventLiveRankingEntry,
   type EventLiveRankingResponse,
 } from "@/services/events";
+import { withMySteps } from "@/lib/liveRanking";
 import { useAuth } from "@/context/AuthContext";
 import { useDanceContext } from "@/context/DanceContext";
 import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
@@ -83,56 +84,26 @@ export function useEventLiveRankingData(eventId: string, enabled = true) {
     };
   }, [enabled, eventId, fetchRanking]);
 
-  // Combinar los pasos en vivo del usuario actual si está en este evento
-  const mergedEntries = useMemo<EventLiveRankingEntry[]>(() => {
-    const base = rankingData?.data ? [...rankingData.data] : [];
-    const isCurrentUserLiveHere =
-      Boolean(user?.id) && liveEvent?.id === eventId && (isAtVenue || totalSessionSteps > 0);
-
-    if (isCurrentUserLiveHere && user) {
-      const existingIdx = base.findIndex((e) => e.userId === user.id);
-      if (existingIdx >= 0) {
-        const current = base[existingIdx];
-        base[existingIdx] = {
-          ...current,
-          steps: Math.max(current.steps, totalSessionSteps),
-          isActive: true,
-        };
-      } else {
-        base.push({
-          rank: base.length + 1,
-          userId: user.id,
-          name: user.name || user.username || "Vos",
-          username: user.username || "",
-          avatarUrl: user.avatarUrl,
-          steps: totalSessionSteps,
-          isActive: true,
-        });
-      }
-    }
-
-    base.sort((a, b) => b.steps - a.steps);
-    return base.map((entry, idx) => ({
-      ...entry,
-      rank: idx + 1,
-    }));
-  }, [rankingData, user, liveEvent?.id, eventId, isAtVenue, totalSessionSteps]);
-
-  const totalEventSteps = useMemo(
-    () => mergedEntries.reduce((acc, item) => acc + (Number(item.steps) || 0), 0),
-    [mergedEntries],
-  );
-
-  const activeDancers = useMemo(
-    () => mergedEntries.filter((item) => item.isActive).length,
-    [mergedEntries],
+  const liveHere = Boolean(user?.id) && liveEvent?.id === eventId && (isAtVenue || totalSessionSteps > 0);
+  const view = useMemo(
+    () =>
+      withMySteps(
+        rankingData,
+        liveHere && user
+          ? {
+              userId: user.id,
+              name: user.name || user.username || "Vos",
+              username: user.username || "",
+              avatarUrl: user.avatarUrl,
+              steps: totalSessionSteps,
+            }
+          : null,
+      ),
+    [rankingData, user, liveHere, totalSessionSteps],
   );
 
   return {
-    entries: mergedEntries,
-    totalDancers: mergedEntries.length,
-    activeDancers,
-    totalEventSteps,
+    ...view,
     isLoading,
     isRefreshing,
     refresh: () => fetchRanking(false),
@@ -324,10 +295,7 @@ export function EventLiveRankingContent({
     refresh,
   } = useEventLiveRankingData(eventId, true);
 
-  const myEntry = useMemo(
-    () => (user?.id ? entries.find((e) => e.userId === user.id) : undefined),
-    [entries, user?.id],
-  );
+  const myEntry = user?.id ? entries.find((e) => e.userId === user.id) : undefined;
 
   const isSameLiveEvent = liveEvent?.id === eventId;
   const displayTitle =
@@ -414,7 +382,7 @@ export function EventLiveRankingContent({
               <span className="label-mono text-accent">Tu posición</span>
               <span className="text-[15px]">
                 <span className="num-mono text-[26px] font-semibold leading-none">#{myEntry.rank}</span>
-                <span className="text-ink-2"> de {entries.length}</span>
+                <span className="text-ink-2"> de {totalDancers}</span>
               </span>
             </span>
             <span className="flex flex-col items-end gap-1 shrink-0">

@@ -66,3 +66,31 @@ test("un solo sí para todas las crews, por cuenta", () => {
   assert.equal(lib.shouldAutoShare(storage, "u1"), true);
   assert.equal(lib.autoShareAll(memoryStorage({ [lib.AUTO_SHARE_ALL_KEY]: "{roto" }), "u1"), false);
 });
+
+test("aceptar compartir vale para esa cuenta y esa crew, no para otra que use el mismo teléfono", () => {
+  const storage = memoryStorage({ "root.crewFinder.consent": "1" });
+  assert.equal(lib.sharesOnOpen(storage, "u1", "c1", false), false, "la marca vieja no decía de quién era");
+  lib.rememberFinderConsent(storage, "u1", "c1", true);
+  assert.equal(lib.sharesOnOpen(storage, "u1", "c1", false), true);
+  assert.equal(lib.sharesOnOpen(storage, "u2", "c1", false), false, "otra cuenta en el mismo teléfono");
+  assert.equal(lib.sharesOnOpen(storage, null, "c1", true), false);
+  lib.rememberFinderConsent(storage, "u1", "c1", false);
+  assert.equal(lib.sharesOnOpen(storage, "u1", "c1", false), false);
+});
+
+test("abrir la crew de alguien que te sumó sin que lo sigas no comparte sola, aunque hayas dado el sí para todas", () => {
+  const storage = memoryStorage();
+  lib.rememberFinderConsent(storage, "u1", "c1", true);
+  lib.rememberAutoShareAll(storage, "u1", true);
+  // El backend manda autoShare=true en tus crews y false en las que quedaron afuera (te sumó alguien que no seguís).
+  assert.equal(lib.sharesOnOpen(storage, "u1", "mia", true), true);
+  assert.equal(lib.sharesOnOpen(storage, "u1", "extraña", false), false);
+  assert.equal(lib.sharesOnOpen(storage, "u1", "extraña", undefined), false);
+});
+
+test("la pantalla de buscar decide con sharesOnOpen y nunca arranca sola por el link", () => {
+  const hook = readFileSync(new URL("../hooks/useCrewFinder.ts", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../app/crews/[id]/find/page.tsx", import.meta.url), "utf8");
+  assert.match(hook, /if \(sharesOnOpen\(localStore\(\), userId, crewId, next\.autoShare\)\) setActive\(true\)/);
+  assert.doesNotMatch(page, /void start\(\)/);
+});
