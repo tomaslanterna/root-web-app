@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Clock3, ImageOff, XCircle } from "lucide-react";
+import { TicketClicks } from "@/components/events/TicketClicks";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import { formatAfterDay } from "@/lib/afters";
 import type { EventSubmission } from "@/types/eventSubmissions";
@@ -42,7 +43,10 @@ export function EventSubmissionCard({ submission }: { submission: EventSubmissio
   const flyer = isValidImageUrl(submission.flyerUrl) ? submission.flyerUrl.trim() : null;
   const footer =
     submission.status === "published" && submission.eventId ? (
-      <Link href={`/events/${submission.eventId}`} className="text-[13px] font-semibold text-accent hover:text-accent-hover">Ver evento</Link>
+      <div className="flex items-baseline justify-between gap-3">
+        {submission.ticketClicks !== undefined && <TicketClicks count={submission.ticketClicks} />}
+        <Link href={`/events/${submission.eventId}`} className="text-[13px] font-semibold text-accent hover:text-accent-hover">Ver evento</Link>
+      </div>
     ) : submission.status === "rejected" && submission.rejectReason ? (
       <span className="text-[13px] leading-snug text-ink-2">{submission.rejectReason}</span>
     ) : null;

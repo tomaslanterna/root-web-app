@@ -10,8 +10,8 @@
 export const APP_ID = "com.emnetwork.root";
 export const DEFAULT_APPLE_TEAM_ID = "P95GFU79VQ";
 
-// Rutas que nunca abren la app: callbacks de login web y la API interna.
-export const EXCLUDED_PATHS = ["/auth/*", "/api/*", "/.well-known/*"];
+// Rutas que nunca abren la app: callbacks de login web, la API interna y la salida a la ticketera.
+export const EXCLUDED_PATHS = ["/auth/*", "/api/*", "/.well-known/*", "/r/*"];
 
 const SHA256_FINGERPRINT = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 

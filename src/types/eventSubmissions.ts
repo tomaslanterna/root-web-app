@@ -25,6 +25,8 @@ export interface EventSubmission {
   rejectReason: string | null;
   /** Evento creado al publicarlo. */
   eventId: string | null;
+  /** Clics al link de entradas; solo en los publicados que mandó como organizador. */
+  ticketClicks?: number;
   createdAt: string;
 }
 
