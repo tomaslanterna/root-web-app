@@ -491,17 +491,42 @@
   scale: 1.02;
 }
 
-/* ---------- Hoja "Root para organizadores" (GlassSheet variante alta) ---------- */
+/* ---------- Organizadores (GlassSheet a pantalla completa, con el fondo de las pantallas) ---------- */
 .new-chat__sheet.org-sheet {
-  border-radius: 38px 38px 0 0;
-  background: linear-gradient(180deg, #2a2a2e, #1c1c1f 45%, #131315);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 -12px 48px rgba(0, 0, 0, 0.45);
+  top: 0;
+  border-radius: 0;
+  background: var(--color-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* Sin manija: es una pantalla y se cierra con la X (también deslizando hacia abajo desde el título). */
+.org-sheet [aria-hidden="true"].h-\[5px\] {
+  display: none;
+}
+
+/* La X queda a la altura del volver de las demás pantallas (ScreenHeader); la hoja ya trae 8px. */
+.org-sheet__header {
+  padding: calc(7px + var(--root-safe-top)) 0 16px;
+}
+
+.org-sheet .new-chat__footer {
+  gap: 10px;
+  padding: 14px 20px calc(20px + var(--root-safe-bottom));
+  border-top: 0;
 }
 
 @media (min-width: 640px) {
   .new-chat__sheet.org-sheet {
+    top: 50%;
+    height: min(780px, 92vh);
     border-radius: 32px;
-    height: min(720px, 86vh);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 24px 80px rgba(0, 0, 0, 0.6);
+  }
+
+  .org-sheet__header {
+    padding-top: 0;
   }
 }
 

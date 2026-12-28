@@ -155,6 +155,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || request.headers.has("range")) return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname === "/sw.js") return;
+  // Salida a la ticketera: cuenta un clic y redirige afuera, nunca una copia.
+  if (url.pathname.startsWith("/r/")) return;
   // Navegación cliente de Next (RSC): siempre a la red.
   if (url.searchParams.has("_rsc") || request.headers.has("rsc")) return;
 

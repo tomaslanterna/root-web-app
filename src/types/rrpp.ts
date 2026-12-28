@@ -3,6 +3,8 @@ export interface RrppFunnel {
   referred: number;
   going: number;
   arrived: number;
+  /** Clics al link de entradas que llegaron por él. Falta con un backend anterior. */
+  ticketClicks?: number;
 }
 
 export interface RrppPanelEvent extends RrppFunnel {
@@ -36,6 +38,8 @@ export interface RrppRankingEntry extends RrppFunnel {
 export interface RrppRanking {
   eventId: string;
   title: string;
+  /** Todos los clics al link de entradas del evento, con y sin RRPP. */
+  ticketClicks?: number;
   rrpps: RrppRankingEntry[];
 }
 

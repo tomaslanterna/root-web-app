@@ -115,7 +115,7 @@ test("los afters se listan por país y al mandar un evento se elige el país", (
   assert.match(hook, /const cacheKey = `\$\{country \?\? ""\}/, "la copia en memoria es por país");
   assert.match(read("../../services/afters.ts"), /country: params\.country/);
   const form = read("../events/EventSubmissionForm.tsx");
-  assert.match(form, /¿En qué país es\?/);
+  assert.match(form, /label="País"/);
   assert.match(form, /const country = chosenCountry \?\? currentCountry/);
   assert.match(form, /if \(!isValid \|\| !flyer \|\| !country\)/);
 });

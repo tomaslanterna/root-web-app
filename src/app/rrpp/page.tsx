@@ -10,6 +10,7 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { LoginRequired } from "@/components/ui/LoginRequired";
 import { Avatar } from "@/components/ui/Avatar";
 import { RrppShareSheet } from "@/components/rrpp/RrppShareSheet";
+import { TicketClicks } from "@/components/events/TicketClicks";
 import { eventPath } from "@/lib/eventPath";
 import { canUseRrppTools } from "@/lib/rrppPermissions";
 import { rrppLink } from "@/lib/rrppReferral";
@@ -49,35 +50,48 @@ function EventRanking({ eventId, viewerId }: { eventId: string; viewerId?: strin
   if (error && !ranking) return <p className="m-0 py-3 text-sm text-ink-2">No pudimos cargar el ranking.</p>;
   if (!ranking || ranking.rrpps.length === 0) return <p className="m-0 py-3 text-sm text-ink-2">Todavía no hay RRPP con gente en este evento.</p>;
   return (
-    <ol className="m-0 list-none space-y-1.5 p-0">
-      {ranking.rrpps.map((entry, index) => (
-        <li
-          key={entry.userId}
-          className={cn("flex items-center gap-3 rounded-xl px-2.5 py-2", entry.userId === viewerId ? "bg-accent/10" : "bg-surface-2")}
-        >
-          <span className="num-display w-5 text-center text-sm font-black text-ink-3">{index + 1}</span>
-          <Avatar src={entry.avatarUrl ?? undefined} fallback={(entry.name || entry.username).charAt(0).toUpperCase()} name={entry.name || entry.username} username={entry.username} size="sm" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold text-ink">
-              {entry.name || entry.username}
+    <>
+      {ranking.ticketClicks !== undefined && (
+        <p className="m-0 mb-2 px-2.5 text-xs text-ink-2">
+          <b className="text-ink">{ranking.ticketClicks}</b> {ranking.ticketClicks === 1 ? "clic" : "clics"} a entradas en todo el evento
+        </p>
+      )}
+      <ol className="m-0 list-none space-y-1.5 p-0">
+        {ranking.rrpps.map((entry, index) => (
+          <li
+            key={entry.userId}
+            className={cn("flex items-center gap-3 rounded-xl px-2.5 py-2", entry.userId === viewerId ? "bg-accent/10" : "bg-surface-2")}
+          >
+            <span className="num-display w-5 text-center text-sm font-black text-ink-3">{index + 1}</span>
+            <Avatar src={entry.avatarUrl ?? undefined} fallback={(entry.name || entry.username).charAt(0).toUpperCase()} name={entry.name || entry.username} username={entry.username} size="sm" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-ink">
+                {entry.name || entry.username}
+              </span>
+              <span className="block truncate text-xs text-ink-3">
+                @{entry.username}
+                {entry.official ? " · oficial" : ""}
+                {entry.userId === viewerId && <span className="text-accent"> · vos</span>}
+              </span>
             </span>
-            <span className="block truncate text-xs text-ink-3">
-              @{entry.username}
-              {entry.official ? " · oficial" : ""}
-              {entry.userId === viewerId && <span className="text-accent"> · vos</span>}
+            {entry.ticketClicks !== undefined && (
+              <span className="text-right text-xs leading-tight text-ink-2">
+                <span className="num-display block text-base font-black text-ink">{entry.ticketClicks}</span>
+                {entry.ticketClicks === 1 ? "clic" : "clics"}
+              </span>
+            )}
+            <span className="text-right text-xs leading-tight text-ink-2">
+              <span className="num-display block text-base font-black text-ink">{entry.arrived}</span>
+              llegaron
             </span>
-          </span>
-          <span className="text-right text-xs leading-tight text-ink-2">
-            <span className="num-display block text-base font-black text-ink">{entry.arrived}</span>
-            llegaron
-          </span>
-          <span className="text-right text-xs leading-tight text-ink-2">
-            <span className="num-display block text-base font-black text-ink">{entry.going}</span>
-            voy
-          </span>
-        </li>
-      ))}
-    </ol>
+            <span className="text-right text-xs leading-tight text-ink-2">
+              <span className="num-display block text-base font-black text-ink">{entry.going}</span>
+              voy
+            </span>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -96,6 +110,11 @@ function EventCard({ event, viewerId }: { event: RrppPanelEvent; viewerId?: stri
           <span className="shrink-0 rounded-full bg-accent/12 px-2.5 py-1 text-[11px] font-bold text-accent">RRPP oficial</span>
         )}
       </div>
+      {event.ticketClicks !== undefined && (
+        <div className="mt-3">
+          <TicketClicks count={event.ticketClicks} />
+        </div>
+      )}
       <div className="mt-3">
         <FunnelBars funnel={event} />
       </div>
