@@ -44,7 +44,7 @@ import { skipPageTransition } from "@/lib/navDirection";
 import { ProfilePhotoSheet } from "@/components/profile/ProfilePhotoSheet";
 import { AvatarPeek } from "@/components/profile/AvatarPeek";
 import { useLongPress } from "@/hooks/useLongPress";
-import { POST_DELETED_EVENT } from "@/lib/localPosts";
+import { POST_DELETED_EVENT, takeLocalPosts } from "@/lib/localPosts";
 
 interface ProfileUser extends AuthUser {
   followers?: string[];
@@ -254,9 +254,12 @@ function ProfileScreen({ username }: { username: string }) {
 
         // 1. Posts del perfil. Si es privado y no lo seguís no se piden.
         let backendUserPosts: Post[] = [];
+        // Un perfil que no podés ver también es una respuesta: no se muestra ninguna copia.
+        let postsAnswered = !canView;
         if (canView) {
           try {
             backendUserPosts = await loadScreenData(`profile-posts:${username}`, () => usersApi.getUserPosts(username), reloadKey > 0);
+            postsAnswered = true;
           } catch (postsErr) {
             const status = (postsErr as { response?: { status?: number } })?.response?.status;
             // Backend anterior sin /users/{username}/posts: se filtran del feed global como antes.
@@ -274,30 +277,13 @@ function ProfileScreen({ username }: { username: string }) {
               }
             } else if (status === 403) {
               setCanViewContent(false);
+              postsAnswered = true;
             }
           }
         }
 
-        // 2. Cargar posts locales descartando posts con key cruda ya sincronizados
-        let storedPosts: Post[] = [];
-        if (typeof window !== "undefined") {
-          try {
-            const raw = localStorage.getItem(`root_user_posts_${username}`);
-            if (raw) {
-              const parsed: Post[] = JSON.parse(raw);
-              storedPosts = parsed.filter((s) => {
-                // Si ya existe en backend o tiene key cruda y coincide en contenido, usar la versión del backend
-                if (backendUserPosts.some((b) => b.id === s.id || (b.content && b.content === s.content))) {
-                  return false;
-                }
-                return true;
-              });
-            }
-          } catch (e) {
-            console.error("Error loading stored posts", e);
-          }
-        }
-
+        // 2. Copia local, solo si el backend no pudo mandar las fotos.
+        const storedPosts = takeLocalPosts(username, postsAnswered);
         const combinedPosts = [...backendUserPosts, ...storedPosts];
 
         setUserPosts(combinedPosts);

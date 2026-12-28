@@ -20,7 +20,7 @@ import { LocateView } from "@/components/match/finder/LocateView";
 import { PersonSheet } from "@/components/match/finder/PersonSheet";
 import { useFinderPermissions, type FinderPermissionsView } from "@/hooks/useFinderPermissions";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
-import { FINDER_POLL_MS, hasFinderConsent, useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
+import { FINDER_POLL_MS, useCrewFinder, type CrewFinderView } from "@/hooks/useCrewFinder";
 import { useKeepScreenAwake } from "@/hooks/useKeepScreenAwake";
 import {
   STALE_LOCATION_MS,
@@ -60,22 +60,16 @@ function displayName(member: CrewFinderMember) {
 }
 
 /**
- * Desde "Encontrar a mi crew" de la home llega con `?start=1`: si en este teléfono ya se aceptó compartir, arranca sola
- * (pide ubicación y brújula si faltan). Si nunca se aceptó, queda la pantalla que lo explica, con un solo botón.
+ * "Encontrar a mi crew" llega con `?start=1`: se saca de la URL. Si se comparte sin preguntar lo decide `useCrewFinder`
+ * (`sharesOnOpen`), nunca un link.
  */
-function useAutoStart(finder: CrewFinderView) {
-  const done = useRef(false);
-  const ready = !finder.loading && !!finder.state;
-  const { active, start } = finder;
+function useCleanStartParam() {
   useEffect(() => {
-    if (done.current || !ready) return;
     const url = new URL(window.location.href);
-    if (url.searchParams.get("start") !== "1") return;
-    done.current = true;
+    if (!url.searchParams.has("start")) return;
     url.searchParams.delete("start");
     window.history.replaceState(null, "", url.pathname + url.search);
-    if (!active && hasFinderConsent()) void start();
-  }, [ready, active, start]);
+  }, []);
 }
 
 /** Escritorio: la lista va en la página; en el celular es una hoja fija abajo. */
@@ -209,7 +203,7 @@ export default function CrewFinderPage() {
     [],
   );
 
-  useAutoStart(finder);
+  useCleanStartParam();
   const permissions = useFinderPermissions(finder);
 
   if (finder.loading) {

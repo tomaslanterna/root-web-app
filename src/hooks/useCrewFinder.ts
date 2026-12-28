@@ -9,7 +9,7 @@ import { watchAppVisibility, isDocumentHidden } from "@/lib/appVisibility";
 import { PERMISSIONS_CHANGED } from "@/lib/nativePermissions";
 import { useAuth } from "@/context/AuthContext";
 import { AUTO_SHARE_CHANGED } from "@/hooks/useCrewFinderAutoShare";
-import { rememberAutoShare, rememberAutoShareAll } from "@/lib/crewFinderAutoShare";
+import { rememberAutoShare, rememberAutoShareAll, rememberFinderConsent, sharesOnOpen } from "@/lib/crewFinderAutoShare";
 import {
   TREND_SAMPLES,
   UWB_FRESH_MS,
@@ -88,7 +88,6 @@ const FIX_SEND_MAX_AGE_MS = 9 * 60_000;
  */
 const FIX_REFRESH_AFTER_MS = 5000;
 const FIX_REFRESH_EVERY_MS = 5000;
-const CONSENT_KEY = "root.crewFinder.consent";
 const PING_COOLDOWN_MS = 3 * 60_000;
 /**
  * Mientras buscás a alguien y UWB todavía no conectó, el PUT va cada 1,5 s (el intercambio de tokens necesita dos o
@@ -177,28 +176,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 export type LocationPermission = "unknown" | "granted" | "denied";
-
-function readConsent(): boolean {
-  try {
-    return localStorage.getItem(CONSENT_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/** Si en este teléfono ya se aceptó compartir la ubicación con la crew (para entrar directo desde la home). */
-export function hasFinderConsent(): boolean {
-  return readConsent();
-}
-
-function writeConsent(value: boolean) {
-  try {
-    if (value) localStorage.setItem(CONSENT_KEY, "1");
-    else localStorage.removeItem(CONSENT_KEY);
-  } catch {
-    // modo privado
-  }
-}
 
 function localStore(): Storage | null {
   try {
@@ -457,9 +434,9 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
         setState(next);
         setError(false);
         if (typeof next.autoShare === "boolean") rememberAutoShare(localStore(), userId, crewId, next.autoShare);
-        // Si ya aceptaste en este teléfono (o tenés "compartir en las fiestas"), entra directo al radar: no se vuelve a
+        // Si esta cuenta ya aceptó compartir con esta crew (o tenés "compartir en las fiestas"), entra directo al radar: no se vuelve a
         // preguntar cada vez (Mathi, dic 2026). "Dejar de compartir" borra la aceptación.
-        if (next.autoShare || readConsent()) setActive(true);
+        if (sharesOnOpen(localStore(), userId, crewId, next.autoShare)) setActive(true);
       })
       .catch(() => !cancelled && setError(true))
       .finally(() => !cancelled && setLoading(false));
@@ -496,10 +473,10 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
     void requestCompassPermission();
     const permission = await ensureLocationPermission();
     if (permission !== "unknown") setLocationPermission(permission);
-    writeConsent(true);
+    rememberFinderConsent(localStore(), userId, crewId, true);
     setActive(true);
     if (permission !== "denied") void enableEverywhere();
-  }, [enableEverywhere]);
+  }, [crewId, enableEverywhere, userId]);
 
   const setAutoShare = useCallback(
     async (enabled: boolean) => {
@@ -520,7 +497,7 @@ export function useCrewFinder(crewId: string, targetId: string | null): CrewFind
   const stopSharing = useCallback(async () => {
     const wasAuto = !!state?.autoShare;
     setActive(false);
-    writeConsent(false);
+    rememberFinderConsent(localStore(), userId, crewId, false);
     if (rootFinderAvailable()) void RootFinder.stopAll().catch(() => undefined);
     tokensRef.current.clear();
     startedRef.current.clear();

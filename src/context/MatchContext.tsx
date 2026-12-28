@@ -66,8 +66,10 @@ export function MatchProvider({ children }: { children: React.ReactNode }) {
     void Promise.resolve().then(() => {
       if (!active) return;
       try {
-        const savedProfile = localStorage.getItem(STORAGE_KEYS.VIBE_PROFILE);
-        if (savedProfile) setPreferences(JSON.parse(savedProfile));
+        // Por cuenta. La copia vieja era una sola para todo el teléfono (no decía de quién): se descarta.
+        localStorage.removeItem(STORAGE_KEYS.VIBE_PROFILE);
+        const savedProfile = userId ? localStorage.getItem(`${STORAGE_KEYS.VIBE_PROFILE}:${userId}`) : null;
+        setPreferences(savedProfile ? JSON.parse(savedProfile) : DEFAULT_CURRENT_VIBE_PROFILE);
         const savedSwipes = userId ? localStorage.getItem(`${STORAGE_KEYS.SWIPES}:${userId}`) : null;
         setSwipes({ userId, data: savedSwipes ? JSON.parse(savedSwipes) : {} });
       } catch { /* Storage unavailable; keep defaults. */ }
@@ -110,10 +112,10 @@ export function MatchProvider({ children }: { children: React.ReactNode }) {
   const updateVibeProfile = useCallback((updates: Partial<UserVibeProfile>) => {
     setPreferences((previous) => {
       const next = { ...previous, ...updates };
-      try { localStorage.setItem(STORAGE_KEYS.VIBE_PROFILE, JSON.stringify(next)); } catch { /* Storage unavailable. */ }
+      try { if (userId) localStorage.setItem(`${STORAGE_KEYS.VIBE_PROFILE}:${userId}`, JSON.stringify(next)); } catch { /* Storage unavailable. */ }
       return next;
     });
-  }, []);
+  }, [userId]);
 
   const swipeEvent = useCallback(async (event: Event, direction: SwipeDirection) => {
     if (!userId) return;
