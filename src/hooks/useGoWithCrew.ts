@@ -55,6 +55,7 @@ export function useGoWithCrew() {
       type: "text",
       content: `Voy a ${event.title} 🙌 ¿Quién se suma? ${appUrl(eventPath(event))}`,
       client_message_id: generateUUID(),
+      event_id: event.id,
     });
   });
 

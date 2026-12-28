@@ -21,6 +21,8 @@ export interface SendMessageRequest {
   content: string;
   type: MessageType;
   client_message_id?: string;
+  /** Evento que se comparte desde la app: vuelve en `metadata.eventId` del mensaje (un backend anterior lo ignora). */
+  event_id?: string;
 }
 
 export interface ChatParticipant { id: string; name: string; username?: string; avatarUrl?: string; isKycVerified?: boolean }

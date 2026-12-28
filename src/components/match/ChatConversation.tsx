@@ -14,6 +14,7 @@ import { resolveDeepLinkPath } from "@/lib/deepLinks";
 import { ChatConversationSkeleton, ChatMessagesSkeleton } from "@/components/chat/ChatSkeletons";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { CrewChatHeader, CrewChatInfoSheet } from "@/components/chat/CrewChatInfo";
+import { MessageBody } from "@/components/chat/MessageEventCard";
 import { ActionSheet } from "@/components/ui/ActionSheet";
 import { ReportSheet } from "@/components/ui/ReportSheet";
 import { ConfirmModal } from "@/components/ui/Modal";
@@ -375,8 +376,10 @@ export function ChatConversation({ chatId }: { chatId: string }) {
                   {!isMe && chatInfo.type === "CREWS" && !hasPreviousFromSameSender && (
                     <p className="mb-1 text-[10px] font-bold text-[#D4FF00]">{chatInfo.participants?.find((p) => p.id === msg.sender_id)?.name || "Integrante"}</p>
                   )}
+                  {/* Un link a un evento de root sale como tarjeta debajo del texto. */}
+                  <MessageBody content={msg.content} metadata={msg.metadata} isMe={isMe}>{(text) => (
                   <span className="whitespace-pre-wrap break-words">
-                    {msg.content.split(/((?:https?:\/\/|root:\/\/)[^\s]+)/gi).map((part, idx) => {
+                    {text.split(/((?:https?:\/\/|root:\/\/)[^\s]+)/gi).map((part, idx) => {
                       if (/^(?:https?:\/\/|root:\/\/)/i.test(part)) {
                         const internalRoute = resolveDeepLinkPath(part);
                         return (
@@ -400,6 +403,7 @@ export function ChatConversation({ chatId }: { chatId: string }) {
                       return <React.Fragment key={idx}>{part}</React.Fragment>;
                     })}
                   </span>
+                  )}</MessageBody>
                 </div>
                 {msg.status === "failed" && !composerBlocked && <button onClick={() => void retryMessage(msg.id).catch(() => undefined)} className="mt-1 text-[10px] text-red-300">No se envió. Reintentar</button>}
                 {!hasNextFromSameSender && (
