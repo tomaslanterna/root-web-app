@@ -15,6 +15,7 @@ const ICONS = {
   panel: <><path d="M4 20h16" /><rect x="6" y="11" width="3" height="6" rx="1" /><rect x="11" y="7" width="3" height="10" rx="1" /><rect x="16" y="13" width="3" height="4" rx="1" /></>,
   link: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>,
   send: <path d="M20 4L9.5 14.5M20 4l-6.5 16-4-6.5L3 9.5z" />,
+  review: <><rect x="4.5" y="4" width="15" height="16.5" rx="2.5" /><path d="M8.5 12.3l2.4 2.4 4.6-4.9M9 4V2.8h6V4" /></>,
   card: <><rect x="3.5" y="6" width="17" height="12" rx="2.5" /><path d="M3.5 10h17M7 15h3" /></>,
   transfers: <path d="M5 8h13l-3-3M19 16H6l3 3" />,
   flag: <path d="M6 21V4M6 4h10l-1.5 3.5L16 11H6" />,

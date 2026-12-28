@@ -33,6 +33,8 @@ import { BioSheet } from '@/components/settings/BioSheet';
 import { NameUsernameSheet } from '@/components/settings/NameUsernameSheet';
 import { SettingsChevron, SettingsRow, SettingsSection, SettingsSwitchRow } from '@/components/settings/SettingsList';
 import { SUPPORT_EMAIL } from '@/lib/support';
+import { canReviewEventSubmissions } from '@/lib/eventSubmissionsAdmin';
+import { usePendingSubmissionCount } from '@/hooks/useEventSubmissions';
 import { canUseRrppTools, rrppTicketLinksMode } from '@/lib/rrppPermissions';
 
 /** Palabra que hay que escribir para confirmar la eliminación de la cuenta. */
@@ -61,6 +63,9 @@ export default function SettingsPage() {
   const paymentAccount = usePaymentAccount(canTransfer);
   const paymentNeedsAction = paymentAccount.state === 'reconnect' || paymentAccount.state === 'wrong_country';
   const canReviewDisputes = canReviewTransferDisputes(user, TRANSFERS_MODE);
+  // Eventos que manda la gente para publicar: los revisa un ADMIN.
+  const canReviewSubmissions = canReviewEventSubmissions(user);
+  const pendingSubmissions = usePendingSubmissionCount(canReviewSubmissions);
   const { mutate: savePrivacy, isLoading: savingPrivacy, error: privacyError } = useMutation(usersApi.setPrivacy, {
     onSuccess: (value) => {
       if (user && token) login(token, { ...user, isPrivate: value });
@@ -208,6 +213,9 @@ export default function SettingsPage() {
                 <SettingsRow icon="link" label={ticketLinksMode === 'all' ? 'Links de entradas de RRPP' : 'Mis links de entradas'} href="/settings/rrpp-links" />
               )}
               <SettingsRow icon="send" label="Mandanos tu evento" href="/events/submissions" />
+              {canReviewSubmissions && (
+                <SettingsRow icon="review" label="Eventos enviados" admin value={pendingSubmissions || undefined} valueActive href="/settings/event-submissions" />
+              )}
               {!canTransfer && testEventsRow}
             </SettingsSection>
 
