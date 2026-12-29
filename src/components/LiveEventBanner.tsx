@@ -16,6 +16,7 @@ import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
 import { useFindMyCrew } from "@/hooks/useFindMyCrew";
 import { confirmedRecently, goingEventToday, stepsNotBelow, type PreviewEvent } from "@/lib/partyPreview";
 import type { Event } from "@/types/events";
+import { Reveal } from "@/components/ui/Reveal";
 import { FindCrewSheet } from "@/components/match/finder/FindCrewSheet";
 
 /** Miles con punto (1.015), como en la pantalla de bloqueo. */
@@ -193,7 +194,15 @@ export function LiveEventBanner({
     holdPartyRequests,
   ]);
 
-  if (!shownEvent) return null;
+  // Los mismos lugares siempre montados: al llegar el evento (o irse) se abren y se cierran de a poco (Reveal).
+  const nothing = (
+    <>
+      <Reveal open={false} className="z-[1]" />
+      <Reveal open={false} />
+      <Reveal open={false} />
+    </>
+  );
+  if (!shownEvent) return nothing;
 
   const eventStart = parseEventRealDate(shownEvent.date);
   const eventEnd = shownEvent.endDate
@@ -201,7 +210,7 @@ export function LiveEventBanner({
     : new Date(eventStart.getTime() + EVENT_DEFAULT_DURATION_MS);
 
   if (!forcedMode && !Number.isNaN(eventEnd.getTime()) && nowMs > eventEnd.getTime()) {
-    return null;
+    return nothing;
   }
 
   const rawMsUntilStart = !Number.isNaN(eventStart.getTime())
@@ -243,8 +252,6 @@ export function LiveEventBanner({
       : mode === "dancing"
         ? totalSessionSteps
         : (preview?.steps ?? 0);
-  // El lugar del botón de la crew se reserva si la última vez estabas ahí, así al confirmarlo no se mueve la pantalla.
-  const crewSlot = mode === "dancing" || (mode === "checking" && preview?.confirmedAt != null);
 
   const targetHref = isLive ? "/dance-ranker" : eventPath(shownEvent);
   const startHour = formatStartHour(shownEvent.date);
@@ -256,6 +263,7 @@ export function LiveEventBanner({
 
   return (
     <>
+    <Reveal open className="z-[1]">
     <Link
       href={targetHref}
       aria-label={`${shownEvent.title}.`}
@@ -326,11 +334,15 @@ export function LiveEventBanner({
         </span>
       )}
     </Link>
-    {crewSlot && <FindMyCrewButton eventId={shownEvent.id} ready={verified} />}
-    {missing.length > 0 && (
-      <div
+    </Reveal>
+    {/* Sale desde atrás del banner recién cuando live-status confirma que estás ahí. */}
+    <Reveal open={mode === "dancing"}>
+      <FindMyCrewButton eventId={shownEvent.id} />
+    </Reveal>
+    <Reveal open={missing.length > 0}>
+      {missing.length > 0 && <div
         role="status"
-        className="-mt-1 mb-2.5 flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-3 py-2.5 text-ink motion-safe:animate-fade-in"
+        className="-mt-1 mb-2.5 flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-3 py-2.5 text-ink"
       >
         <TriangleAlert className="size-4 shrink-0 text-live" aria-hidden="true" />
         <p className="m-0 min-w-0 flex-1 text-xs leading-snug text-ink-2">
@@ -346,40 +358,34 @@ export function LiveEventBanner({
             Activar
           </button>
         )}
-      </div>
-    )}
+      </div>}
+    </Reveal>
     </>
   );
 }
 
 /**
  * Abajo del contador de pasos durante la fiesta: lleva a "Buscar a tu crew" (`?start=1`: si ya aceptaste compartir
- * antes, arranca sola y pide los permisos que falten; si no, la pantalla explica y los pide con un toque). Sin `ready`
- * (todavía no se verificó que estés en la fiesta) es solo el lugar, vacío y sin tocar.
+ * antes, arranca sola y pide los permisos que falten; si no, la pantalla explica y los pide con un toque).
  */
-function FindMyCrewButton({ eventId, ready }: { eventId: string; ready: boolean }) {
+function FindMyCrewButton({ eventId }: { eventId: string }) {
   const finder = useFindMyCrew(eventId);
   return (
     <>
-      <div
-        aria-hidden={!ready}
-        className="glass crews-glass crew-glass-btn crew-glass-btn--wide mb-2.5 w-full motion-safe:animate-fade-in"
-      >
-        {ready && (
-          <button
-            type="button"
-            onClick={() => void finder.open()}
-            disabled={finder.isLoading}
-            className="relative flex size-full items-center justify-center gap-2 rounded-[inherit] px-4 text-[15px] font-semibold disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            {finder.isLoading ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Crosshair className="size-4" strokeWidth={2.4} aria-hidden="true" />
-            )}
-            {finder.failed ? "No pudimos cargar tus crews. Reintentar" : "Encontrar a mi crew"}
-          </button>
-        )}
+      <div className="glass crews-glass crew-glass-btn crew-glass-btn--wide mb-2.5 w-full">
+        <button
+          type="button"
+          onClick={() => void finder.open()}
+          disabled={finder.isLoading}
+          className="relative flex size-full items-center justify-center gap-2 rounded-[inherit] px-4 text-[15px] font-semibold disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          {finder.isLoading ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Crosshair className="size-4" strokeWidth={2.4} aria-hidden="true" />
+          )}
+          {finder.failed ? "No pudimos cargar tus crews. Reintentar" : "Encontrar a mi crew"}
+        </button>
       </div>
       <FindCrewSheet
         open={!!finder.choices}
