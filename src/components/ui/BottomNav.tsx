@@ -151,6 +151,11 @@ export function BottomNav() {
   // Las pantallas principales tienen el fondo petróleo (SectionGlow): el vidrio de las barras lo acompaña.
   const tone = TEAL_SCREENS.test(pathname) ? "teal" : undefined;
 
+  // Mensajes y el buscador general van solo en Eventos, igual que en el celular (Emil, 29/12), y en sus propias pantallas.
+  // Guardan su lugar aunque no se vean: si no, las pestañas se correrían al cambiar de una a otra.
+  const showsInboxAndSearch = /^\/($|(events|chat|search)(\/|$))/.test(pathname);
+  const eventsActionProps = showsInboxAndSearch ? {} : { "data-away": "", tabIndex: -1, "aria-hidden": true };
+
   // Configuración cuelga del Perfil.
   const isProfileActive = /^\/(profile|settings)(\/|$)/.test(pathname);
 
@@ -329,11 +334,12 @@ export function BottomNav() {
                   title="Mensajes"
                   aria-current={pathname.startsWith("/chat") ? "page" : undefined}
                   className="root-topnav__btn"
+                  {...eventsActionProps}
                 >
                   <MessageSquare aria-hidden="true" />
                 </Link>
               )}
-              <Link href="/search" aria-label="Buscar" title="Buscar" className="root-topnav__btn">
+              <Link href="/search" aria-label="Buscar" title="Buscar" className="root-topnav__btn" {...eventsActionProps}>
                 <Search aria-hidden="true" />
               </Link>
               {user ? (

@@ -4,15 +4,14 @@ import { TabScreen } from "@/components/TabScreen";
 import { FormEvent, useEffect, useState } from "react";
 import type { AxiosError } from "axios";
 import { useRouter } from "next/navigation";
-import { Loader2, MessageSquare, Users } from "lucide-react";
-import Link from "next/link";
+import { Loader2, Users } from "lucide-react";
 import { CommunitiesEmptyState } from "@/components/communities/CommunitiesEmptyState";
+import { CommunitiesNoResults } from "@/components/communities/CommunitiesNoResults";
 import { CommunityList } from "@/components/communities/CommunityList";
 import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
 import { Button } from "@/components/ui/Button";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
-import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
-import { SearchButton } from "@/components/ui/SearchButton";
+import { SearchField } from "@/components/ui/SearchField";
 import { HeaderGlass } from "@/components/ui/HeaderGlass";
 import { SectionGlow } from "@/components/ui/SectionGlow";
 import { useAuth } from "@/context/AuthContext";
@@ -21,8 +20,11 @@ import { useCommunityDirectory, useCreateCommunity } from "@/hooks/useCommunitie
 import type { CommunityFilters, CreateCommunityInput } from "@/types/communities";
 import { GlassSheet } from "@/components/ui/GlassSheet";
 import { canCreateCommunity } from "@/lib/communityPermissions";
+import { matchesSearch } from "@/lib/textSearch";
 
 const PAGE_SIZE = 12;
+/** Al buscar se trae lo que falta del directorio de a páginas grandes (el máximo del backend). */
+const SEARCH_PAGE_SIZE = 50;
 
 function createCommunityErrorMessage(error: unknown): string {
   const response = (error as AxiosError<{ message?: string }> | undefined)?.response;
@@ -51,6 +53,7 @@ function CommunitiesScreen() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
   const [scope, setScope] = useScreenState<"mine" | "explore">(`communities-tab:${user?.id ?? ""}`, "explore");
+  const [search, setSearch] = useScreenState(`communities-search:${user?.id ?? ""}`, "");
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState<CreateCommunityInput>(emptyCommunity);
   const { communities, meta, loadedScope, load, isLoading, error } = useCommunityDirectory(scope);
@@ -67,12 +70,27 @@ function CommunitiesScreen() {
 
   const directoryFilters: CommunityFilters = { scope, limit: PAGE_SIZE, offset: 0 };
 
+  // El buscador filtra acá: el `query` del backend mira nombre y descripción, no género ni ciudad. Si el directorio no
+  // está entero, al buscar se trae el resto; si una página falla, se corta y queda "Ver más".
+  const isSearching = search.trim() !== "";
+  const results = isSearching
+    ? communities.filter((community) => matchesSearch(search, [community.name, community.category, community.zone]))
+    : communities;
+  const resultCount = isSearching ? results.length : meta.total;
+  const isCompleting = isSearching && !isPending && meta.hasMore && !error;
+
+  useEffect(() => {
+    if (!isCompleting || isLoading) return;
+    void load({ scope, limit: SEARCH_PAGE_SIZE, offset: communities.length }, true).catch(() => undefined);
+  }, [communities.length, isCompleting, isLoading, load, scope]);
+
   const creator = useCreateCommunity((community) => {
     setShowCreate(false);
     setForm(emptyCommunity);
     // Quien la crea queda como miembro, y "Descubrir" muestra solo las comunidades donde no estás: al volver, la
     // nueva tiene que verse en "Mis comunidades".
     setScope("mine");
+    setSearch("");
     router.push(`/communities/${community.slug || community.id}?origin=%2Fcommunities`);
   });
 
@@ -101,25 +119,23 @@ function CommunitiesScreen() {
         className="sticky top-0 z-40 w-full md:hidden"
       >
         <HeaderGlass />
-        <div className="flex w-full items-center justify-between gap-3 pl-5 pr-4 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
+        {/* Sin botones: el buscador propio va debajo del título. `min-h-11` conserva el alto de las otras pestañas. */}
+        <div className="box-content flex min-h-11 items-center px-5 pb-3 pt-[calc(0.75rem+var(--root-safe-top))]">
           <ScreenTitle>Comunidades</ScreenTitle>
-          <HeaderCapsule clear>
-            <SearchButton />
-            <Link
-              href="/chat?from=events"
-              aria-label="Mensajes"
-              onClick={(event) => event.stopPropagation()}
-              className={HEADER_ACTION}
-            >
-              <MessageSquare className={HEADER_ACTION_ICON} aria-hidden="true" />
-            </Link>
-          </HeaderCapsule>
         </div>
       </header>
 
       <main className="relative z-[1] mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 md:px-6">
         {/* En el celular el título va en el encabezado de arriba. */}
         <ScreenTitle className="hidden md:mt-6 md:flex lg:mt-2">Comunidades</ScreenTitle>
+
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          label="Buscar comunidades"
+          placeholder="Nombre, género o ciudad"
+          className="mt-1.5 md:mt-5 md:max-w-md"
+        />
 
         {/* Crear comunidad (solo RRPP y ADMIN), con la tarjeta de organizadores de la home. Siempre visible, en las dos pestañas. */}
         {canCreate && (
@@ -152,7 +168,7 @@ function CommunitiesScreen() {
               </div>
             ))}
           </div>
-          {!isPending && !error && meta.total > 0 && <span className="shrink-0 text-[13px] tabular-nums text-[#8E8E93] max-[380px]:hidden">{meta.total} {meta.total === 1 ? "comunidad" : "comunidades"}</span>}
+          {!isPending && !error && !isCompleting && resultCount > 0 && <span className="shrink-0 text-[13px] tabular-nums text-[#8E8E93] max-[380px]:hidden">{resultCount} {resultCount === 1 ? "comunidad" : "comunidades"}</span>}
         </div>
 
         {error && communities.length === 0 ? (
@@ -163,13 +179,19 @@ function CommunitiesScreen() {
         ) : (
           <CommunityList
             key={scope}
-            communities={communities}
-            isLoading={isPending}
-            empty={<CommunitiesEmptyState scope={scope} canCreate={canCreate} onExplore={() => setScope("explore")} />}
+            communities={results}
+            isLoading={isPending || (isCompleting && results.length === 0)}
+            empty={
+              isSearching ? (
+                <CommunitiesNoResults query={search.trim()} scope={scope} onSwitch={() => setScope(scope === "mine" ? "explore" : "mine")} />
+              ) : (
+                <CommunitiesEmptyState scope={scope} canCreate={canCreate} onExplore={() => setScope("explore")} />
+              )
+            }
           />
         )}
 
-        {meta.hasMore && (
+        {meta.hasMore && !isCompleting && (
           <div className="flex justify-center pt-5">
             <Button variant="secondary" onClick={loadMore} disabled={isLoading}>
               {isLoading && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
