@@ -1141,7 +1141,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
 
            {/* Live Activity Banner */}
            <div ref={liveBannerRef} className="flow-root !my-0">
-             <LiveEventBanner />
+             <LiveEventBanner events={events} />
            </div>
 
            {/* Punto de anclaje para fijar el bloque bajo el header */}

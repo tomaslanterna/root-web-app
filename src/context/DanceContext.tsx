@@ -50,6 +50,7 @@ import {
   type GeoFix,
 } from "@/lib/venuePresence";
 import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
+import { loadPartyPreview, savePartyPreview, type PartyPreview } from "@/lib/partyPreview";
 
 /**
  * Tiempos del chequeo de live-status. Todos con azar: miles de teléfonos con la misma fiesta no tienen que pegarle al
@@ -84,6 +85,11 @@ interface DanceContextProps {
    * que al abrir la app puede haber arrancado el nativo (RootNativeSession) con los pasos del sensor.
    */
   liveStatusResolved: boolean;
+  /**
+   * La fiesta de hoy según lo último que se supo, solo mientras `liveStatusResolved` es false (src/lib/partyPreview.ts).
+   * Es para mostrar el banner sin esperar al GPS: no dice que estés ahí ni sirve para contar pasos.
+   */
+  partyPreview: PartyPreview | null;
   forceStartNative?: () => void;
   simulateSteps?: () => void;
   refreshLiveStatus?: () => Promise<void>;
@@ -98,12 +104,14 @@ const DanceContext = createContext<DanceContextProps>({
   isTracking: false,
   countingStartMs: null,
   liveStatusResolved: false,
+  partyPreview: null,
 });
 
 export function DanceProvider({ children }: { children: React.ReactNode }) {
   const { user, isLoading: authLoading } = useAuth();
   const [liveEvent, setLiveEvent] = useState<LiveEvent | null>(null);
   const [liveStatusResolved, setLiveStatusResolved] = useState(false);
+  const [partyPreview, setPartyPreview] = useState<PartyPreview | null>(null);
   const [isAtVenue, setIsAtVenue] = useState(false);
   const [attendanceConfirmed, setAttendanceConfirmed] = useState(false);
   const [countingStart, setCountingStart] = useState<number | null>(null);
@@ -137,6 +145,8 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
 
     // La memoria de la fiesta guardada en el teléfono es de una sola cuenta: si es de otra, se borra antes de usarla.
     claimDanceMemory(user.id);
+    // Antes de esperar al GPS: el banner arranca de lo último que se supo de la fiesta de hoy.
+    setPartyPreview(loadPartyPreview(user.id, Date.now()));
 
     try {
       // El nativo pide live-status apenas se abre la app, sin esperar a esta página (con mala señal puede no cargar):
@@ -211,6 +221,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
           saveVenueMemory(null);
           saveDeparture(null);
           saveArrival(null);
+          savePartyPreview(null);
           stopDanceSession();
           setLiveStatusResolved(true);
           void stopLiveActivity();
@@ -234,6 +245,8 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         } else if (memory?.eventId === ev.id) {
           saveVenueMemory(null);
         }
+
+        savePartyPreview({ userId: user.id, event: ev, steps: atVenue ? existingSteps : null });
 
         // La salida se anota solo con una ubicación fresca que te ponga claramente afuera (src/lib/venuePresence.ts).
         const left = hasLeftVenue({ atVenue, fix: picked?.fix ?? null, fixIsFresh: Boolean(picked?.fresh), event: ev });
@@ -284,6 +297,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         saveVenueMemory(null);
         saveDeparture(null);
         saveArrival(null);
+        savePartyPreview(null);
         stopDanceSession();
         setLiveStatusResolved(true);
         void stopLiveActivity();
@@ -447,6 +461,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
     };
   }, [liveEvent, checkLiveStatus]);
 
+  const shownPreview = !liveStatusResolved && user && partyPreview?.userId === user.id ? partyPreview : null;
   const value = useMemo(
     () => ({
       liveEvent,
@@ -457,11 +472,12 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       isTracking,
       countingStartMs: countingStart,
       liveStatusResolved,
+      partyPreview: shownPreview,
       forceStartNative,
       simulateSteps,
       refreshLiveStatus: checkLiveStatus,
     }),
-    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, liveStatusResolved, forceStartNative, simulateSteps, checkLiveStatus],
+    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, liveStatusResolved, shownPreview, forceStartNative, simulateSteps, checkLiveStatus],
   );
 
   return (
