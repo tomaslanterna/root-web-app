@@ -72,6 +72,16 @@ export function emitTabSlide(event: TabSlideEvent) {
   listeners.forEach((listener) => listener(event));
 }
 
+let sliding = false;
+
+/** `useTabPager` avisa mientras las pantallas están sueltas: el scroll de la ventana se acomoda al de la pestaña que
+ * llega y eso no es alguien scrolleando (la barra de abajo no tiene que achicarse). */
+export function setTabSliding(next: boolean) {
+  sliding = next;
+}
+
+export const isTabSliding = () => sliding;
+
 let slider: ((href: string, step: 1 | -1) => boolean) | null = null;
 
 /** `useTabPager` deja acá cómo pasar a una pestaña con la animación. */
