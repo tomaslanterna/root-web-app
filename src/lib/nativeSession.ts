@@ -1,9 +1,10 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import type { LiveStatus } from "@/services/presence";
 import {
   nativeArrival,
   nativeCatchUps,
   pickNativeLiveStatus,
+  settlesPageCheck,
   type CatchUpHint,
   type NativeFix,
   type NativeLiveStatusRecord,
@@ -26,6 +27,12 @@ interface RootSessionPlugin {
   clearSession(): Promise<{ cleared: boolean }>;
   armEvent(options: { eventId: string; lat: number; lng: number; radiusMeters?: number; startMs: number; endMs: number }): Promise<{ armed: boolean }>;
   getLastLiveStatus(): Promise<NativeLiveStatusRecord<LiveStatus>>;
+  addListener(event: "nativeLiveStatus", listener: (record: NativeLiveStatusRecord<LiveStatus>) => void): Promise<PluginListenerHandle>;
+}
+
+export interface NativeAnswer {
+  status: LiveStatus;
+  fix: NativeFix | null;
 }
 
 const RootSession = registerPlugin<RootSessionPlugin>("RootSession");
@@ -63,11 +70,16 @@ export function armNativeEvent(input: { eventId: string; lat: number; lng: numbe
   }).catch(() => undefined);
 }
 
-/** `at` de la última respuesta nativa que usó la página: no se usa dos veces. */
+/** Hasta qué hora ya se usó una respuesta: la del nativo no se usa dos veces, ni después de una más nueva de la página. */
 let usedNativeAt: number | null = null;
 
+/** La página acaba de recibir su propio live-status: una respuesta del nativo anterior a esta ya no sirve. */
+export function noteOwnLiveStatus(at: number) {
+  usedNativeAt = Math.max(usedNativeAt ?? 0, at);
+}
+
 /** El live-status que pidió el nativo hace menos de un minuto, si es de esta cuenta y no se usó; si no, null. */
-export async function takeNativeLiveStatus(userId: string): Promise<{ status: LiveStatus; fix: NativeFix | null } | null> {
+export async function takeNativeLiveStatus(userId: string): Promise<NativeAnswer | null> {
   if (!available()) return null;
   try {
     const record = await RootSession.getLastLiveStatus();
@@ -78,6 +90,36 @@ export async function takeNativeLiveStatus(userId: string): Promise<{ status: Li
   } catch {
     return null;
   }
+}
+
+/**
+ * Escucha la respuesta del nativo mientras la página espera su GPS (los dos arrancan juntos al abrir la app). `answer` se
+ * cumple solo con una que alcance para no pedir otro live-status (settlesPageCheck); en la web o en builds sin el plugin,
+ * nunca. Siempre hay que llamar a `stop`.
+ */
+export function listenNativeLiveStatus(userId: string): { answer: Promise<NativeAnswer>; stop: () => void } {
+  if (!available()) return { answer: new Promise(() => undefined), stop: () => undefined };
+  let stopped = false;
+  let handle: Promise<PluginListenerHandle> | undefined;
+  const answer = new Promise<NativeAnswer>((resolve) => {
+    handle = RootSession.addListener("nativeLiveStatus", (record) => {
+      if (stopped) return;
+      const now = Date.now();
+      const picked = pickNativeLiveStatus(record, { userId, now, usedAt: usedNativeAt });
+      if (!picked || !settlesPageCheck(picked, now)) return;
+      stopped = true;
+      usedNativeAt = picked.at;
+      resolve({ status: picked.status, fix: picked.fix });
+    });
+    handle.catch(() => undefined);
+  });
+  return {
+    answer,
+    stop: () => {
+      stopped = true;
+      void handle?.then((h) => h.remove()).catch(() => undefined);
+    },
+  };
 }
 
 /** La última fiesta con llegada que vio el nativo (aunque la haya subido sin conexión, después de la fiesta). */

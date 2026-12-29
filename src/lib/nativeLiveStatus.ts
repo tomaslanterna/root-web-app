@@ -102,6 +102,19 @@ export function pickNativeLiveStatus<S>(
   return { status: record.status, fix: isFix(record.fix) ? record.fix : null, at: record.at };
 }
 
+/** Precisión máxima (m) de una lectura del nativo para creerle un "no estás ahí" (RootNativeLiveStatus.maxAccuracyMeters). */
+const NATIVE_FIX_MAX_ACCURACY_M = 250;
+
+/**
+ * La respuesta del nativo que llega mientras la página espera su GPS: ¿alcanza para no pedir otro live-status? Si te da
+ * en el lugar, sí. Un "no estás" vale solo con una ubicación de ahora y precisa: sin GPS a los 6 s el nativo pregunta sin
+ * ubicación (o con una de hasta 2 min), y cortar ahí la lectura de la página (hasta 10 s) dejaría sin registrar la llegada.
+ */
+export function settlesPageCheck(answer: { status: { isAtVenue?: boolean }; fix: NativeFix | null }, now: number): boolean {
+  if (answer.status.isAtVenue === true) return true;
+  return answer.fix != null && answer.fix.accuracy <= NATIVE_FIX_MAX_ACCURACY_M && now - answer.fix.at <= NATIVE_LIVE_STATUS_MAX_AGE_MS;
+}
+
 /** Recuerda que hubo una fiesta con llegada: hasta 7 días después del fin vale la pena preguntar por la puesta al día. */
 export interface CatchUpHint {
   userId: string;

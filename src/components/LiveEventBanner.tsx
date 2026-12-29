@@ -14,7 +14,7 @@ import { useAppPermissions } from "@/hooks/useAppPermissions";
 import { permissionsLabel } from "@/lib/permissionsPrompt";
 import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
 import { useFindMyCrew } from "@/hooks/useFindMyCrew";
-import { goingEventToday, type PreviewEvent } from "@/lib/partyPreview";
+import { confirmedRecently, goingEventToday, stepsNotBelow, type PreviewEvent } from "@/lib/partyPreview";
 import type { Event } from "@/types/events";
 import { FindCrewSheet } from "@/components/match/finder/FindCrewSheet";
 
@@ -221,7 +221,8 @@ export function LiveEventBanner({
   // 1) before_start: El evento todavía no arrancó (cuenta regresiva).
   // 2) started_away: El evento ya arrancó pero el usuario aún no llegó al predio.
   // 3) dancing: El evento arrancó y el usuario está en el predio (sumando pasos).
-  // 4) checking: El evento arrancó y live-status todavía no dijo si el usuario está en el predio.
+  // 4) checking: El evento arrancó y live-status todavía no dijo si el usuario está en el predio. Hasta que responda se
+  //    ve "En vivo" si te confirmaron ahí hace 15 min o menos; si no, el evento con la pastilla cargando.
   const mode: "before_start" | "started_away" | "dancing" | "checking" = forcedMode
     ? forcedMode
     : isBeforeStart
@@ -232,15 +233,25 @@ export function LiveEventBanner({
           ? "dancing"
           : "started_away";
 
-  // Los pasos que se muestran: los de ahora o, mientras se averigua, los que ya tenía guardados el backend.
-  const shownSteps = mode === "dancing" ? totalSessionSteps : mode === "checking" ? (preview?.steps ?? null) : null;
+  const verified = mode !== "checking";
+  const isLive = mode === "dancing" || (mode === "checking" && confirmedRecently(preview, nowMs));
+  // Los pasos de ahora o, mientras se averigua, los que se veían la última vez. Al verificar no bajan: el contador
+  // arranca de los del backend, que van unos segundos atrás, y alcanza a los del sensor enseguida.
+  const shownSteps =
+    mode === "dancing" && !forcedMode
+      ? stepsNotBelow(totalSessionSteps, context.partyPreview, shownEvent.id)
+      : mode === "dancing"
+        ? totalSessionSteps
+        : (preview?.steps ?? 0);
+  // El lugar del botón de la crew se reserva si la última vez estabas ahí, así al confirmarlo no se mueve la pantalla.
+  const crewSlot = mode === "dancing" || (mode === "checking" && preview?.confirmedAt != null);
 
-  const targetHref = shownSteps != null ? "/dance-ranker" : eventPath(shownEvent);
+  const targetHref = isLive ? "/dance-ranker" : eventPath(shownEvent);
   const startHour = formatStartHour(shownEvent.date);
 
   // Solo los imprescindibles: sin ubicación no se detecta la llegada y sin actividad física no se cuentan pasos.
   // Salud es un respaldo (reloj, Health Connect): no se insiste con ella en cada fiesta.
-  const missing = forcedMode ? [] : permissionsState.missing.filter((kind) => kind !== "health");
+  const missing = forcedMode || !verified ? [] : permissionsState.missing.filter((kind) => kind !== "health");
   const fixable = missing.find((kind) => permissionsState.canFix(kind));
 
   return (
@@ -277,7 +288,7 @@ export function LiveEventBanner({
         >
           {shownEvent.title}
         </h3>
-        {mode === "dancing" ? (
+        {isLive ? (
           <span className="flex items-center gap-1.5 text-[12.5px] font-semibold leading-none text-live-ink">
             <span className="relative flex size-2 shrink-0" aria-hidden="true">
               <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-live opacity-75" />
@@ -295,10 +306,14 @@ export function LiveEventBanner({
         ) : null}
       </div>
 
-      {/* 3. Pastilla: pasos, "¡No te lo pierdas!" o cuenta regresiva. Sin nada confirmado que decir, no va. */}
-      {(mode !== "checking" || shownSteps != null) && (
+      {/* 3. Pastilla: pasos, "¡No te lo pierdas!", cuenta regresiva o, sin confirmar, cargando. */}
+      {mode === "checking" && !isLive ? (
+        <span className="live-pill shrink-0" aria-hidden="true">
+          <Loader2 className="size-4 animate-spin opacity-70" />
+        </span>
+      ) : (
         <span className="live-pill shrink-0" data-tone={mode === "started_away" ? "live" : "lime"}>
-          {shownSteps != null ? (
+          {isLive ? (
             <span>
               <span className="tabular-nums">{stepsFormat.format(shownSteps)}</span> pasos
             </span>
@@ -311,7 +326,7 @@ export function LiveEventBanner({
         </span>
       )}
     </Link>
-    {shownSteps != null && <FindMyCrewButton eventId={shownEvent.id} />}
+    {crewSlot && <FindMyCrewButton eventId={shownEvent.id} ready={verified} />}
     {missing.length > 0 && (
       <div
         role="status"
@@ -339,26 +354,32 @@ export function LiveEventBanner({
 
 /**
  * Abajo del contador de pasos durante la fiesta: lleva a "Buscar a tu crew" (`?start=1`: si ya aceptaste compartir
- * antes, arranca sola y pide los permisos que falten; si no, la pantalla explica y los pide con un toque).
+ * antes, arranca sola y pide los permisos que falten; si no, la pantalla explica y los pide con un toque). Sin `ready`
+ * (todavía no se verificó que estés en la fiesta) es solo el lugar, vacío y sin tocar.
  */
-function FindMyCrewButton({ eventId }: { eventId: string }) {
+function FindMyCrewButton({ eventId, ready }: { eventId: string; ready: boolean }) {
   const finder = useFindMyCrew(eventId);
   return (
     <>
-      <div className="glass crews-glass crew-glass-btn crew-glass-btn--wide mb-2.5 w-full motion-safe:animate-fade-in">
-        <button
-          type="button"
-          onClick={() => void finder.open()}
-          disabled={finder.isLoading}
-          className="relative flex size-full items-center justify-center gap-2 rounded-[inherit] px-4 text-[15px] font-semibold disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          {finder.isLoading ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <Crosshair className="size-4" strokeWidth={2.4} aria-hidden="true" />
-          )}
-          {finder.failed ? "No pudimos cargar tus crews. Reintentar" : "Encontrar a mi crew"}
-        </button>
+      <div
+        aria-hidden={!ready}
+        className="glass crews-glass crew-glass-btn crew-glass-btn--wide mb-2.5 w-full motion-safe:animate-fade-in"
+      >
+        {ready && (
+          <button
+            type="button"
+            onClick={() => void finder.open()}
+            disabled={finder.isLoading}
+            className="relative flex size-full items-center justify-center gap-2 rounded-[inherit] px-4 text-[15px] font-semibold disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {finder.isLoading ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Crosshair className="size-4" strokeWidth={2.4} aria-hidden="true" />
+            )}
+            {finder.failed ? "No pudimos cargar tus crews. Reintentar" : "Encontrar a mi crew"}
+          </button>
+        )}
       </div>
       <FindCrewSheet
         open={!!finder.choices}

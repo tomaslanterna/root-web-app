@@ -35,6 +35,19 @@ test("la página usa el live-status del nativo si es reciente, de esta cuenta y 
   assert.equal(n.pickNativeLiveStatus({ ...record, fix: { lat: "x" } }, { userId: "u1", now }).fix, null);
 });
 
+test("mientras la página espera su GPS, la respuesta del nativo la reemplaza solo si alcanza", () => {
+  assert.equal(n.settlesPageCheck({ status, fix }, now), true);
+  // Te da en el lugar: vale aunque la lectura no sea la mejor.
+  assert.equal(n.settlesPageCheck({ status, fix: { ...fix, accuracy: 400, at: now - 110_000 } }, now), true);
+  const away = { ...status, isAtVenue: false };
+  assert.equal(n.settlesPageCheck({ status: away, fix }, now), true, "afuera, con una lectura buena de ahora");
+  assert.equal(n.settlesPageCheck({ status: { isLive: false }, fix }, now), true, "sin fiesta");
+  // Sin GPS a los 6 s el nativo pregunta sin ubicación: "no estás" no significa nada y la página sigue con su lectura.
+  assert.equal(n.settlesPageCheck({ status: away, fix: null }, now), false);
+  assert.equal(n.settlesPageCheck({ status: away, fix: { ...fix, accuracy: 900 } }, now), false, "imprecisa");
+  assert.equal(n.settlesPageCheck({ status: away, fix: { ...fix, at: now - 110_000 } }, now), false, "vieja");
+});
+
 test("el hint recuerda la fiesta y la primera vez que la app te vio afuera", () => {
   const endMs = now + 3 * HOUR;
   let hint = n.updateCatchUpHint(null, { userId: "u1", eventId: "ev", endMs, atVenue: true, left: false, now });

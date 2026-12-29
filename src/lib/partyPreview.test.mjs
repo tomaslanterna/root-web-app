@@ -27,13 +27,37 @@ const p = load("./partyPreview.ts");
 const at = (local) => Date.parse(`${local}-03:00`);
 /** Una fiesta de 23:00 a 06:00 (la hora de la DB es la local aunque diga Z). */
 const party = { id: "ev", title: "Danzeria", date: "2026-12-29T23:00:00Z", endDate: "2026-12-30T06:00:00Z" };
-const saved = { userId: "A", event: party, steps: 1240 };
 const during = at("2026-12-30T02:00:00");
+const MIN = 60_000;
+const saved = { userId: "A", event: party, steps: 1240, confirmedAt: during - 2 * MIN };
 
 test("lo guardado se muestra durante la fiesta, con los pasos que tenía el backend", () => {
   const preview = p.usablePreview(saved, { userId: "A", now: during });
   assert.equal(preview.event.id, "ev");
   assert.equal(preview.steps, 1240);
+  assert.equal(preview.confirmedAt, during - 2 * MIN);
+});
+
+test("\"En vivo\" sin verificar solo hasta 15 min después de que el backend te confirmó", () => {
+  const ago = (ms) => p.usablePreview({ ...saved, confirmedAt: during - ms }, { userId: "A", now: during });
+  assert.equal(p.confirmedRecently(ago(2 * MIN), during), true);
+  assert.equal(p.confirmedRecently(ago(15 * MIN), during), true);
+  assert.equal(p.confirmedRecently(ago(15 * MIN + 1), during), false);
+  assert.equal(p.confirmedRecently(ago(60 * MIN), during), false);
+  // Con la app abierta y sin red también vence.
+  assert.equal(p.confirmedRecently(ago(2 * MIN), during + 14 * MIN), false);
+  // Se cambió la hora del teléfono: una confirmación "del futuro" no vale.
+  assert.equal(p.confirmedRecently(ago(-30 * MIN), during), false);
+  assert.equal(p.confirmedRecently({ ...saved, confirmedAt: null }, during), false);
+  assert.equal(p.confirmedRecently(null, during), false);
+});
+
+test("al verificar los pasos no bajan en la misma fiesta, y nunca se mezclan con los de otra", () => {
+  assert.equal(p.stepsNotBelow(1200, saved, "ev"), 1240);
+  assert.equal(p.stepsNotBelow(1300, saved, "ev"), 1300);
+  assert.equal(p.stepsNotBelow(0, saved, "otra"), 0);
+  assert.equal(p.stepsNotBelow(5, null, "ev"), 5);
+  assert.equal(p.stepsNotBelow(5, { ...saved, steps: null }, "ev"), 5);
 });
 
 test("nunca lo de otra cuenta", () => {
@@ -50,7 +74,9 @@ test("nunca una fiesta terminada: ni por su hora de fin ni, sin ella, a las 7 h 
 });
 
 test("sin haber estado ahí no hay pasos, y lo roto se ignora", () => {
-  assert.equal(p.usablePreview({ ...saved, steps: null }, { userId: "A", now: during }).steps, null);
+  assert.equal(p.usablePreview({ ...saved, confirmedAt: null }, { userId: "A", now: during }).steps, null);
+  assert.equal(p.usablePreview({ ...saved, confirmedAt: "ayer" }, { userId: "A", now: during }).confirmedAt, null);
+  assert.equal(p.usablePreview({ ...saved, steps: "x" }, { userId: "A", now: during }).steps, 0);
   for (const broken of [null, "x", {}, { userId: "A" }, { userId: "A", event: { id: "ev" } }, { ...saved, event: { ...party, date: "nada" } }]) {
     assert.equal(p.usablePreview(broken, { userId: "A", now: during }), null);
   }
