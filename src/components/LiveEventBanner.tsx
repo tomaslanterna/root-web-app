@@ -2,7 +2,7 @@
 
 import "@/components/events/home/home.css";
 import "@/components/match/crews.css";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { debugLog } from "@/lib/debugLog";
 import Link from "next/link";
 import { Clock, Music, ChevronRight, TriangleAlert, Crosshair, Loader2 } from "lucide-react";
@@ -14,6 +14,9 @@ import { useAppPermissions } from "@/hooks/useAppPermissions";
 import { permissionsLabel } from "@/lib/permissionsPrompt";
 import { EVENT_DEFAULT_DURATION_MS } from "@/lib/eventEnd";
 import { useFindMyCrew } from "@/hooks/useFindMyCrew";
+import { confirmedRecently, goingEventToday, stepsNotBelow, type PreviewEvent } from "@/lib/partyPreview";
+import type { Event } from "@/types/events";
+import { Reveal } from "@/components/ui/Reveal";
 import { FindCrewSheet } from "@/components/match/finder/FindCrewSheet";
 
 /** Miles con punto (1.015), como en la pantalla de bloqueo. */
@@ -52,12 +55,15 @@ export interface LiveEventBannerProps {
     date?: string;
   };
   mockSteps?: number;
+  /** El listado de la home: de ahí sale la fiesta de hoy si live-status todavía no respondió y no hay nada guardado. */
+  events?: readonly Event[];
 }
 
 export function LiveEventBanner({
   forcedMode,
   mockEvent,
   mockSteps,
+  events,
 }: LiveEventBannerProps = {}) {
   const context = useDanceContext();
   const liveEvent = mockEvent
@@ -79,30 +85,40 @@ export function LiveEventBanner({
 
   const [mounted, setMounted] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [imageError, setImageError] = useState(false);
+  // Por imagen y no por fiesta: la guardada puede traer una URL firmada vencida, y la nueva sí carga.
+  const [failedImage, setFailedImage] = useState("");
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  useEffect(() => {
-    setImageError(false);
-  }, [liveEvent?.id]);
+  // Hasta que responda live-status (espera al GPS), la fiesta de hoy que ya se conoce. Solo se dibuja: los efectos de
+  // la Live Activity siguen mirando `liveEvent`, así no la apagan ni la pisan mientras carga.
+  const pending = !forcedMode && !liveEvent && !context.liveStatusResolved;
+  const preview = pending ? context.partyPreview : null;
+  const listed = useMemo(
+    () => (pending && !preview && events ? goingEventToday(events, nowMs) : null),
+    [pending, preview, events, nowMs],
+  );
+  const shownEvent: PreviewEvent | null = liveEvent ?? preview?.event ?? listed;
+  const imageUrl = shownEvent?.bannerUrl || shownEvent?.cinematicBannerUrl || "";
 
   // Sin fiesta se apaga la Live Activity, pero solo cuando live-status ya respondió: al abrir la app `liveEvent` es null
   // hasta que llega la respuesta, y apagarla en ese instante borraba la que arrancó el nativo con los pasos del sensor
   // (después la página creaba otra con su contador, que arranca de los pasos del backend: "se quedaba sin pasos").
   const { liveStatusResolved } = context;
   useEffect(() => {
-    if (!liveEvent) {
-      if (!forcedMode && liveStatusResolved) void stopLiveActivity();
-      return;
-    }
+    if (!liveEvent && !forcedMode && liveStatusResolved) void stopLiveActivity();
+  }, [liveEvent, forcedMode, liveStatusResolved]);
+
+  const hasEvent = !!shownEvent;
+  useEffect(() => {
+    if (!hasEvent) return;
     const timer = setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => clearInterval(timer);
-  }, [liveEvent, forcedMode, liveStatusResolved]);
+  }, [hasEvent]);
 
   const eventStartForEffect = liveEvent ? parseEventRealDate(liveEvent.date) : null;
   const eventStartMsForEffect =
@@ -178,15 +194,23 @@ export function LiveEventBanner({
     holdPartyRequests,
   ]);
 
-  if (!liveEvent) return null;
+  // Los mismos lugares siempre montados: al llegar el evento (o irse) se abren y se cierran de a poco (Reveal).
+  const nothing = (
+    <>
+      <Reveal open={false} className="z-[1]" />
+      <Reveal open={false} />
+      <Reveal open={false} />
+    </>
+  );
+  if (!shownEvent) return nothing;
 
-  const eventStart = parseEventRealDate(liveEvent.date);
-  const eventEnd = (liveEvent as { endDate?: string | null }).endDate
-    ? parseEventRealDate((liveEvent as { endDate?: string }).endDate!)
+  const eventStart = parseEventRealDate(shownEvent.date);
+  const eventEnd = shownEvent.endDate
+    ? parseEventRealDate(shownEvent.endDate)
     : new Date(eventStart.getTime() + EVENT_DEFAULT_DURATION_MS);
 
   if (!forcedMode && !Number.isNaN(eventEnd.getTime()) && nowMs > eventEnd.getTime()) {
-    return null;
+    return nothing;
   }
 
   const rawMsUntilStart = !Number.isNaN(eventStart.getTime())
@@ -206,40 +230,52 @@ export function LiveEventBanner({
   // 1) before_start: El evento todavía no arrancó (cuenta regresiva).
   // 2) started_away: El evento ya arrancó pero el usuario aún no llegó al predio.
   // 3) dancing: El evento arrancó y el usuario está en el predio (sumando pasos).
-  const mode: "before_start" | "started_away" | "dancing" = forcedMode
+  // 4) checking: El evento arrancó y live-status todavía no dijo si el usuario está en el predio. Hasta que responda se
+  //    ve "En vivo" si te confirmaron ahí hace 15 min o menos; si no, el evento con la pastilla cargando.
+  const mode: "before_start" | "started_away" | "dancing" | "checking" = forcedMode
     ? forcedMode
     : isBeforeStart
       ? "before_start"
-      : isAtVenue
-        ? "dancing"
-        : "started_away";
+      : !liveEvent
+        ? "checking"
+        : isAtVenue
+          ? "dancing"
+          : "started_away";
 
-  const targetHref = mode === "dancing" ? "/dance-ranker" : eventPath(liveEvent);
-  const imageUrl =
-    liveEvent.bannerUrl ||
-    (liveEvent as { cinematicBannerUrl?: string }).cinematicBannerUrl ||
-    "";
-  const startHour = formatStartHour(liveEvent.date);
+  const verified = mode !== "checking";
+  const isLive = mode === "dancing" || (mode === "checking" && confirmedRecently(preview, nowMs));
+  // Los pasos de ahora o, mientras se averigua, los que se veían la última vez. Al verificar no bajan: el contador
+  // arranca de los del backend, que van unos segundos atrás, y alcanza a los del sensor enseguida.
+  const shownSteps =
+    mode === "dancing" && !forcedMode
+      ? stepsNotBelow(totalSessionSteps, context.partyPreview, shownEvent.id)
+      : mode === "dancing"
+        ? totalSessionSteps
+        : (preview?.steps ?? 0);
+
+  const targetHref = isLive ? "/dance-ranker" : eventPath(shownEvent);
+  const startHour = formatStartHour(shownEvent.date);
 
   // Solo los imprescindibles: sin ubicación no se detecta la llegada y sin actividad física no se cuentan pasos.
   // Salud es un respaldo (reloj, Health Connect): no se insiste con ella en cada fiesta.
-  const missing = forcedMode ? [] : permissionsState.missing.filter((kind) => kind !== "health");
+  const missing = forcedMode || !verified ? [] : permissionsState.missing.filter((kind) => kind !== "health");
   const fixable = missing.find((kind) => permissionsState.canFix(kind));
 
   return (
     <>
+    <Reveal open className="z-[1]">
     <Link
       href={targetHref}
-      aria-label={`${liveEvent.title}.`}
+      aria-label={`${shownEvent.title}.`}
       className="glass group flex items-center gap-3 w-full h-[64px] my-2.5 pl-2 pr-2.5 rounded-[20px] text-ink active:scale-[1.015] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-accent"
     >
       {/* 1. Afiche */}
       <div className="relative size-11 shrink-0 rounded-[13px] overflow-hidden bg-white/[0.06]">
-        {imageUrl && !imageError ? (
+        {imageUrl && imageUrl !== failedImage ? (
           <img
             src={imageUrl}
             alt=""
-            onError={() => setImageError(true)}
+            onError={() => setFailedImage(imageUrl)}
             className="size-full object-cover"
           />
         ) : (
@@ -258,9 +294,9 @@ export function LiveEventBanner({
             mode === "started_away" ? "line-clamp-3" : "line-clamp-2"
           }`}
         >
-          {liveEvent.title}
+          {shownEvent.title}
         </h3>
-        {mode === "dancing" ? (
+        {isLive ? (
           <span className="flex items-center gap-1.5 text-[12.5px] font-semibold leading-none text-live-ink">
             <span className="relative flex size-2 shrink-0" aria-hidden="true">
               <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-live opacity-75" />
@@ -273,28 +309,40 @@ export function LiveEventBanner({
             <Clock className="size-3 shrink-0" aria-hidden="true" />
             Empieza {startHour}
           </span>
+        ) : mode === "checking" ? (
+          <span className="text-[12.5px] leading-none text-[#AEAEB2]">Actualizando…</span>
         ) : null}
       </div>
 
-      {/* 3. Pastilla: pasos, "¡No te lo pierdas!" o cuenta regresiva. */}
-      <span className="live-pill shrink-0" data-tone={mode === "started_away" ? "live" : "lime"}>
-        {mode === "dancing" ? (
-          <span>
-            <span className="tabular-nums">{stepsFormat.format(totalSessionSteps)}</span> pasos
-          </span>
-        ) : mode === "started_away" ? (
-          "¡No te lo pierdas!"
-        ) : (
-          <span className="tabular-nums">{mounted ? formatCountdown(msUntilStart) : "02:14:45"}</span>
-        )}
-        <ChevronRight className="size-3.5 -mr-1 ml-0.5 opacity-70" aria-hidden="true" />
-      </span>
+      {/* 3. Pastilla: pasos, "¡No te lo pierdas!", cuenta regresiva o, sin confirmar, cargando. */}
+      {mode === "checking" && !isLive ? (
+        <span className="live-pill shrink-0" aria-hidden="true">
+          <Loader2 className="size-4 animate-spin opacity-70" />
+        </span>
+      ) : (
+        <span className="live-pill shrink-0" data-tone={mode === "started_away" ? "live" : "lime"}>
+          {isLive ? (
+            <span>
+              <span className="tabular-nums">{stepsFormat.format(shownSteps)}</span> pasos
+            </span>
+          ) : mode === "started_away" ? (
+            "¡No te lo pierdas!"
+          ) : (
+            <span className="tabular-nums">{mounted ? formatCountdown(msUntilStart) : "02:14:45"}</span>
+          )}
+          <ChevronRight className="size-3.5 -mr-1 ml-0.5 opacity-70" aria-hidden="true" />
+        </span>
+      )}
     </Link>
-    {mode === "dancing" && <FindMyCrewButton eventId={liveEvent.id} />}
-    {missing.length > 0 && (
-      <div
+    </Reveal>
+    {/* Sale desde atrás del banner recién cuando live-status confirma que estás ahí. */}
+    <Reveal open={mode === "dancing"}>
+      <FindMyCrewButton eventId={shownEvent.id} />
+    </Reveal>
+    <Reveal open={missing.length > 0}>
+      {missing.length > 0 && <div
         role="status"
-        className="-mt-1 mb-2.5 flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-3 py-2.5 text-ink motion-safe:animate-fade-in"
+        className="-mt-1 mb-2.5 flex items-center gap-2.5 rounded-2xl border border-line bg-surface px-3 py-2.5 text-ink"
       >
         <TriangleAlert className="size-4 shrink-0 text-live" aria-hidden="true" />
         <p className="m-0 min-w-0 flex-1 text-xs leading-snug text-ink-2">
@@ -310,8 +358,8 @@ export function LiveEventBanner({
             Activar
           </button>
         )}
-      </div>
-    )}
+      </div>}
+    </Reveal>
     </>
   );
 }
@@ -324,7 +372,7 @@ function FindMyCrewButton({ eventId }: { eventId: string }) {
   const finder = useFindMyCrew(eventId);
   return (
     <>
-      <div className="glass crews-glass crew-glass-btn crew-glass-btn--wide mb-2.5 w-full motion-safe:animate-fade-in">
+      <div className="glass crews-glass crew-glass-btn crew-glass-btn--wide mb-2.5 w-full">
         <button
           type="button"
           onClick={() => void finder.open()}
