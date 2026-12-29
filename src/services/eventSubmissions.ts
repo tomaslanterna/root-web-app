@@ -1,7 +1,7 @@
 import { api } from "@/lib/api";
 import type { Event } from "@/types/events";
 import type { UploadedImage } from "@/types/afters";
-import type { EventSubmission, EventSubmissionInput } from "@/types/eventSubmissions";
+import type { AdminEventSubmission, EventSubmission, EventSubmissionInput, EventSubmissionStatus } from "@/types/eventSubmissions";
 import { aftersDemo, isAftersDemo } from "@/services/aftersDemo";
 
 /** "Mandanos tu evento" (contrato en `root-backend-service/AFTERS.md`). Usa el mismo modo de ejemplo que los afters. */
@@ -35,5 +35,22 @@ export const eventSubmissionsApi = {
     if (isAftersDemo()) return aftersDemo.mySubmissions();
     const { data } = await api.get<{ data: EventSubmission[] }>("/v1/users/me/event-submissions");
     return data.data ?? [];
+  },
+
+  /** Para revisar, los más viejos primero (hasta 100). Solo ADMIN. */
+  listForReview: async (status: EventSubmissionStatus): Promise<AdminEventSubmission[]> => {
+    const { data } = await api.get<{ data: AdminEventSubmission[] }>("/v1/admin/event-submissions", { params: { status, limit: 100 } });
+    return data.data ?? [];
+  },
+
+  /** Crea el evento y le avisa a quien lo mandó. Solo ADMIN. */
+  publish: async (id: string): Promise<{ eventId: string }> => {
+    const { data } = await api.post<{ eventId: string }>(`/v1/admin/event-submissions/${encodeURIComponent(id)}/publish`);
+    return data;
+  },
+
+  /** El motivo lo ve quien lo mandó. Solo ADMIN. */
+  reject: async ({ id, reason }: { id: string; reason: string }): Promise<void> => {
+    await api.post(`/v1/admin/event-submissions/${encodeURIComponent(id)}/reject`, { reason });
   },
 };

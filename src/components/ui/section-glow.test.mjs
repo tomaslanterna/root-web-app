@@ -35,12 +35,13 @@ test("Configuración y todas sus pantallas llevan el encabezado con volver", () 
     "app/settings/payments/page.tsx",
     "app/settings/test-events/page.tsx",
     "app/settings/transfer-disputes/page.tsx",
+    "app/settings/event-submissions/page.tsx",
     "components/rrpp/RrppTicketLinksScreen.tsx",
   ]) {
     assert.match(read(path), /<ScreenHeader/, path);
   }
   const settings = read("app/settings/page.tsx");
-  for (const route of ["notifications", "follow-requests", "blocked", "rrpp-links", "payments", "transfer-disputes", "test-events"]) {
+  for (const route of ["notifications", "follow-requests", "blocked", "rrpp-links", "payments", "transfer-disputes", "test-events", "event-submissions"]) {
     assert.ok(settings.includes(`href="/settings/${route}"`), route);
   }
 });

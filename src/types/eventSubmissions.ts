@@ -30,6 +30,12 @@ export interface EventSubmission {
   createdAt: string;
 }
 
+/** Lo que ve un ADMIN al revisar: además, el contacto y quién lo mandó. */
+export interface AdminEventSubmission extends EventSubmission {
+  contact: string;
+  submitter: { userId: string; name: string; username: string; avatarUrl: string | null };
+}
+
 export interface EventSubmissionInput {
   name: string;
   startsAt: string;
