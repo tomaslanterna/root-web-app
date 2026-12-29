@@ -11,6 +11,7 @@ import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
 import {
   dragVelocity,
   emitTabSlide,
+  setTabSliding,
   pageOffsets,
   registerTabSlider,
   settleDuration,
@@ -125,6 +126,10 @@ const shownImages = (el: HTMLElement) =>
     return box.width > 0 && box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth;
   });
 
+function scrollPage(top: number) {
+  if (Math.abs(window.scrollY - top) > 1) window.scrollTo({ top, behavior: "instant" });
+}
+
 function place(slide: Slide, drag: number) {
   const { from, to, progress } = pageOffsets(drag, slide.width, slide.step);
   slide.from.style.transform = `translate3d(${from}px, 0, 0)`;
@@ -168,6 +173,7 @@ export function useTabPager(tabs: string[], current: number) {
     if (!active) return;
     stopTimers();
     slide.current = null;
+    setTabSliding(false);
     if (backdropRef.current) backdropRef.current.style.display = "none";
     pageRoot()?.style.removeProperty("min-height");
     unfreeze(active.from);
@@ -188,7 +194,7 @@ export function useTabPager(tabs: string[], current: number) {
     const active = slide.current;
     if (!active) return;
     clear(false);
-    if (Math.abs(window.scrollY - active.fromY) > 1) window.scrollTo({ top: active.fromY, behavior: "instant" });
+    scrollPage(active.fromY);
   }, [clear]);
 
   const begin = useCallback((target: string, step: Step, tap: boolean): Slide | null => {
@@ -223,7 +229,8 @@ export function useTabPager(tabs: string[], current: number) {
     const toY = scrolls.current.get(target) ?? 0;
     scrolls.current.set(list[index], fromY);
     // La página conserva su alto mientras las pantallas están sueltas: así el scroll de la ventana no se pierde.
-    root.style.minHeight = `${document.documentElement.scrollHeight}px`;
+    // Y alcanza para el de la que llega, que se pone antes de que la página tenga su alto (ver `settle`).
+    root.style.minHeight = `${Math.max(document.documentElement.scrollHeight, toY + window.innerHeight)}px`;
     if (kept) kept.hiddenRoot.style.display = "";
     freeze(from, box.left, box.width, fromY);
     freeze(to, box.left, box.width, toY);
@@ -244,6 +251,7 @@ export function useTabPager(tabs: string[], current: number) {
       tap,
     };
     slide.current = next;
+    setTabSliding(true);
     place(next, 0);
     return next;
   }, []);
@@ -260,6 +268,11 @@ export function useTabPager(tabs: string[], current: number) {
       active.from.style.transition = transition;
       active.to.style.transition = transition;
       place(active, complete ? total : 0);
+      // El scroll de la pestaña que llega se pone acá, con las dos pantallas sueltas y moviéndose, y no al llegar. En
+      // iOS, un scrollTo en el mismo cuadro en que cambia el alto de la página deja a WebKit creyendo un rato que se ve
+      // el scroll viejo: no dibuja lo que quedó "afuera" y desaparecían el encabezado, los botones y las primeras fotos
+      // (WebKit 310087). Lo que se está animando lo dibuja siempre.
+      if (complete) scrollPage(active.toY);
       if (!active.tap) {
         emitTabSlide({ type: "end", index: complete ? list.indexOf(active.href) : index, changed: complete });
       }
@@ -312,7 +325,7 @@ export function useTabPager(tabs: string[], current: number) {
     if (active.href !== href || active.hiddenRoot) {
       const arrived = active.href === href;
       clear(arrived);
-      if (arrived) window.scrollTo({ top: active.toY, behavior: "instant" });
+      if (arrived) scrollPage(active.toY);
       return;
     }
     // Vista previa: tapa a la pantalla real hasta que esta tenga lo mismo para mostrar.
@@ -321,11 +334,9 @@ export function useTabPager(tabs: string[], current: number) {
     active.to.style.borderRadius = "0px";
     active.to.style.pointerEvents = "none";
     unfreeze(active.from);
-    pageRoot()?.style.removeProperty("min-height");
+    // El alto de la página se suelta recién al destapar (`clear`): si se achica acá, el scroll se pierde.
     if (backdropRef.current) backdropRef.current.style.display = "none";
-    const restoreScroll = () => {
-      if (Math.abs(window.scrollY - active.toY) > 1) window.scrollTo({ top: active.toY, behavior: "instant" });
-    };
+    const restoreScroll = () => scrollPage(active.toY);
     restoreScroll();
     const uncover = () => {
       if (slide.current !== active) return;

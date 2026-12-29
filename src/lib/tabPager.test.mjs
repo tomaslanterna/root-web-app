@@ -7,7 +7,7 @@ import ts from "typescript";
 const lib = {};
 const source = fs.readFileSync(new URL("./tabPager.ts", import.meta.url), "utf8");
 vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: lib, Math, Set });
-const { PAGE_GAP, pageOffsets, shouldComplete, settleDuration, dragVelocity, registerTabSlider, slideToTab } = lib;
+const { PAGE_GAP, pageOffsets, shouldComplete, settleDuration, dragVelocity, registerTabSlider, slideToTab, setTabSliding, isTabSliding } = lib;
 
 test("the two screens travel together, one gap apart", () => {
   for (const step of [1, -1]) {
@@ -50,4 +50,30 @@ test("slideToTab says when there is no animation, so the caller navigates as usu
   assert.equal(slideToTab("/match", 1), true);
   off();
   assert.equal(slideToTab("/match", 1), false);
+});
+
+// En iOS, un scrollTo en el mismo cuadro en que cambia el alto de la página deja sin dibujar lo de arriba (WebKit
+// 310087): al llegar a Perfil desaparecían el encabezado, los botones y las primeras fotos.
+test("the window scroll moves while the screens are sliding, not when the new one lands", () => {
+  const hook = fs.readFileSync(new URL("../hooks/useTabPager.ts", import.meta.url), "utf8");
+  const settle = hook.slice(hook.indexOf("const settle = useCallback("), hook.indexOf("const slideTo = useCallback("));
+  const slides = settle.indexOf("place(active, complete ? total : 0);");
+  const scrolls = settle.indexOf("if (complete) scrollPage(active.toY);");
+  const navigates = settle.indexOf("router.push(active.href");
+  assert.ok(slides > 0 && scrolls > slides && navigates > scrolls);
+  // Al llegar no se mueve si ya está en su lugar, y el alto de la página alcanza para el scroll de la que llega.
+  assert.match(hook, /function scrollPage\(top: number\) \{\s+if \(Math\.abs\(window\.scrollY - top\) > 1\) window\.scrollTo/);
+  assert.equal(hook.match(/window\.scrollTo\(/g).length, 1);
+  assert.match(hook, /minHeight = `\$\{Math\.max\(document\.documentElement\.scrollHeight, toY \+ window\.innerHeight\)\}px`/);
+  assert.equal(hook.match(/removeProperty\("min-height"\)/g).length, 1);
+});
+
+test("that scroll is not somebody scrolling: the bar keeps its size", () => {
+  assert.equal(isTabSliding(), false);
+  setTabSliding(true);
+  assert.equal(isTabSliding(), true);
+  setTabSliding(false);
+  assert.equal(isTabSliding(), false);
+  const bar = fs.readFileSync(new URL("../components/ui/BottomNav.tsx", import.meta.url), "utf8");
+  assert.match(bar, /const handleScroll = \(\) => \{\s+if \(isTabSliding\(\)\) return;/);
 });

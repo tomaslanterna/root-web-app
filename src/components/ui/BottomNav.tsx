@@ -28,7 +28,7 @@ import { canUseTransfers } from "@/lib/transfersAccess";
 import { QuickActionMenu } from "@/components/ui/QuickActionMenu";
 import { Avatar } from "@/components/ui/Avatar";
 import { markTabSwitch, setNavDirection } from "@/lib/navDirection";
-import { slideToTab, subscribeTabSlide } from "@/lib/tabPager";
+import { isTabSliding, slideToTab, subscribeTabSlide } from "@/lib/tabPager";
 import { scrollScreenToTop } from "@/lib/scrollToTop";
 import { useSlidingPill } from "@/hooks/useSlidingPill";
 import { useTabBubble } from "@/hooks/useTabBubble";
@@ -84,6 +84,7 @@ export function BottomNav() {
     };
 
     const handleScroll = () => {
+      if (isTabSliding()) return;
       const currentScrollY = window.scrollY;
 
       // Al inicio de la página (< 30px) la cápsula de desktop se ve y la barra de abajo tiene su tamaño completo
