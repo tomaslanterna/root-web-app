@@ -19,7 +19,7 @@ export function scrollScreenToTop(root: ParentNode = document, win: Window = win
 
 /** La primera caja visible de la pantalla actual que está scrolleada hacia abajo. */
 export function scrolledBox(root: ParentNode): HTMLElement | null {
-  const page = root.querySelector<HTMLElement>("[data-page-root]") ?? root;
+  const page = root.querySelector<HTMLElement>("[data-page-root]:not([hidden] *)") ?? root;
   for (const el of Array.from(page.querySelectorAll<HTMLElement>("*"))) {
     if (el.scrollTop <= 0) continue;
     // Las pantallas que cacheComponents deja ocultas siguen en el DOM: solo cuenta lo que se ve.

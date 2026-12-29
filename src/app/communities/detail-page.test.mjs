@@ -80,8 +80,7 @@ test("each community member links to the existing profile route", () => {
 
 test("profiles opened from a community expose a safe return action", () => {
   assert.match(profilePage, /fromCommunities/);
-  assert.match(profilePage, /requestedReturnTo\?\.startsWith\("\/"\)/);
-  assert.match(profilePage, /!requestedReturnTo\.startsWith\("\/\/"\)/);
+  assert.match(profilePage, /safeInternalPath\(searchParams\.get\("returnTo"\)\) \?\? "\/communities"/);
   assert.match(profilePage, /router\.replace\(communityReturnTo\)/);
   assert.match(profilePage, /aria-label=\{fromCommunities \? "Volver a la comunidad" : "Volver"\}/);
 });

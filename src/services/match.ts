@@ -102,6 +102,10 @@ export const matchApi = {
   deleteCrew: async (crewId: string): Promise<void> => {
     await api.delete(`/v1/crews/${encodeURIComponent(crewId)}`);
   },
+  /** Salir de la crew: también del chat y de "Buscar a la crew". Quien la creó no puede (409): la elimina. */
+  leaveCrew: async (crewId: string): Promise<void> => {
+    await api.delete(`/v1/crews/${encodeURIComponent(crewId)}/members/me`);
+  },
   /** Datos básicos de la crew dueña de un código de invitación (público: sirve antes de iniciar sesión). */
   getCrewInvite: async (code: string): Promise<CrewInvitePreview> => {
     const { data } = await api.get<CrewInvitePreview>(`/v1/crews/invite/${encodeURIComponent(code.trim())}`, {

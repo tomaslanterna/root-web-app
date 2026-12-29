@@ -29,6 +29,7 @@ import type { AuthUser, FollowStatus } from "@/types/auth";
 import type { Post } from "@/types/posts";
 import { TabIndicator } from "@/components/ui/TabIndicator";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
+import { safeInternalPath } from "@/lib/kycRedirect";
 import { useScreenState } from "@/hooks/useScreenState";
 import { loadScreenData, readScreenData, writeScreenData } from "@/lib/screenData";
 import { useBlockActions } from "@/hooks/useBlocks";
@@ -91,11 +92,7 @@ function ProfileScreen({ username }: { username: string }) {
   const searchParams = useSearchParams();
   const fromSearch = searchParams.get("from") === "search";
   const fromCommunities = searchParams.get("from") === "communities";
-  const requestedReturnTo = searchParams.get("returnTo");
-  const communityReturnTo =
-    requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
-      ? requestedReturnTo
-      : "/communities";
+  const communityReturnTo = safeInternalPath(searchParams.get("returnTo")) ?? "/communities";
   const { user: currentUser, isLoading: authLoading } = useAuth();
 
   const isOwnTab = !!currentUser?.username && currentUser.username.toLowerCase() === username.toLowerCase();
