@@ -35,7 +35,10 @@ test("community detail keeps only channel and wall as independent tabs", () => {
 });
 
 test("community detail has no cover header: a strip with back and info, then the tabs", () => {
-  assert.doesNotMatch(page, /<CommunityHeader|CommunityCover|Unirme/);
+  assert.doesNotMatch(page, /<CommunityHeader|Unirme/);
+  // La portada va una sola vez y en miniatura, dentro de la cápsula del encabezado (rediseño del 20/12).
+  assert.equal(page.match(/<CommunityCover\b/g)?.length, 1);
+  assert.match(page.slice(page.indexOf("<header"), page.indexOf("</header>")), /<CommunityCover [^>]*sizes="36px"/);
   assert.match(page, /<SwipeBack onBack=\{goBack\} \/>/);
   assert.match(page, /aria-label="Volver"/);
   assert.match(page, /aria-haspopup="dialog"/);
