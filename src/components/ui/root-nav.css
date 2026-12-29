@@ -422,6 +422,10 @@
 .root-topnav__btn {
   width: 40px;
 }
+/* Mensajes y Buscar fuera de Eventos: no se ven ni se tocan, pero las pestañas quedan quietas. */
+.root-topnav__btn[data-away] {
+  visibility: hidden;
+}
 .root-topnav__btn svg {
   width: 18px;
   height: 18px;

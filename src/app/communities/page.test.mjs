@@ -23,7 +23,7 @@ test("RRPP and admins receive the create-community flow", () => {
 
 test("an empty directory shows the app's empty state, never before the list arrives", () => {
   const empty = fs.readFileSync(new URL("../../components/communities/CommunitiesEmptyState.tsx", import.meta.url), "utf8");
-  assert.match(source, /empty=\{<CommunitiesEmptyState/);
+  assert.match(source, /isSearching \? \(\s*<CommunitiesNoResults[\s\S]*?\) : \(\s*<CommunitiesEmptyState/);
   assert.match(source, /loadedScope !== scope/);
   assert.match(empty, /Todavía no hay comunidades/);
   assert.doesNotMatch(empty, /Crear comunidad/);

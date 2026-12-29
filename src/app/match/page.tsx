@@ -5,17 +5,18 @@ import React, { useLayoutEffect, useState } from "react";
 import { useMatch } from "@/context/MatchContext";
 import { useMatcherCatalog } from "@/hooks/useMatcherCatalog";
 import { CreateCrewModal } from "@/components/match/CreateCrewModal";
-import { ChevronRight, LocateFixed, MessageSquare, Plus, Radar, Search, Users } from "lucide-react";
+import { ChevronRight, LocateFixed, Plus, Radar, Users } from "lucide-react";
 import Link from "next/link";
 import { CrewMonogram } from "@/components/match/CrewMonogram";
 import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/ui/HeaderCapsule";
 import { ScreenTitle } from "@/components/ui/ScreenTitle";
-import { SearchButton } from "@/components/ui/SearchButton";
+import { SearchField } from "@/components/ui/SearchField";
 import { HeaderGlass } from "@/components/ui/HeaderGlass";
 import { SectionGlow } from "@/components/ui/SectionGlow";
 import { DanceStatsWidget } from "@/components/profile/DanceStatsWidget";
 import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils";
+import { matchesSearch } from "@/lib/textSearch";
 import { useAuth } from "@/context/AuthContext";
 import { useRequireKyc } from "@/hooks/useRequireKyc";
 import { AccountRequiredScreen } from "@/components/ui/AccountRequiredScreen";
@@ -135,7 +136,9 @@ function MatchScreen() {
   );
 
   const tempCrewsMine = myTempCrews.status === "ready" ? myTempCrews.crews : [];
-  const tempCrewGroups = discoverTempCrews.status === "ready" ? groupByEvent(discoverTempCrews.crews) : [];
+  const tempCrewGroups = discoverTempCrews.status === "ready" ? groupByEvent(
+    discoverTempCrews.crews.filter((crew) => matchesSearch(searchCrewsQuery, [crew.name, crew.event.title, crew.event.location])),
+  ) : [];
   const totalMyCrews = permanentCrews.length + userSquads.length + tempCrewsMine.length;
   // Crews donde se puede buscar a los integrantes: las temporales donde sos integrante (son de una fiesta) y las tuyas.
   // Ya están cargadas en esta pantalla, el radar no pide nada.
@@ -152,10 +155,7 @@ function MatchScreen() {
   ];
 
   // Filtered country crews
-  const filteredCountryCrews = allCrews.filter((crew) =>
-    crew.name.toLowerCase().includes(searchCrewsQuery.toLowerCase()) ||
-    (crew.location && crew.location.toLowerCase().includes(searchCrewsQuery.toLowerCase())),
-  );
+  const filteredCountryCrews = allCrews.filter((crew) => matchesSearch(searchCrewsQuery, [crew.name, crew.location]));
 
   if (authLoading) {
     return <MatchSkeleton />;
@@ -200,7 +200,7 @@ function MatchScreen() {
         <HeaderGlass />
         <div className="w-full max-w-2xl mx-auto pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3 lg:max-w-none lg:px-0 lg:pt-2 lg:pb-6">
           <ScreenTitle>Crews</ScreenTitle>
-          {/* Escritorio: búsqueda y mensajes ya están en la barra flotante; acá va la acción principal. */}
+          {/* Escritorio: el radar es del teléfono; acá va la acción principal. */}
           <button
             data-dsk
             type="button"
@@ -226,14 +226,6 @@ function MatchScreen() {
               </span>
             )}
           </button>
-          <SearchButton />
-          <Link
-            href="/chat"
-            aria-label="Mensajes"
-            className={HEADER_ACTION}
-          >
-            <MessageSquare className={HEADER_ACTION_ICON} aria-hidden="true" />
-          </Link>
           </HeaderCapsule>
         </div>
       </header>
@@ -457,28 +449,22 @@ function MatchScreen() {
 
         {activeTab === "crews" && (
           <div className="pt-4 flex flex-col gap-3.5 animate-fade-in lg:col-start-1 lg:row-start-2">
-            <label htmlFor="crews-search" className="sr-only">Buscar crew</label>
-            <div className="h-9 md:h-10 px-3 flex items-center gap-2 rounded-xl bg-surface border border-white/10 text-ink-3 focus-within:border-accent">
-              <Search className="size-4 shrink-0" aria-hidden="true" />
-              <input
-                id="crews-search"
-                type="search"
-                value={searchCrewsQuery}
-                onChange={(e) => setSearchCrewsQuery(e.target.value)}
-                placeholder="Buscar crew por nombre o ciudad"
-                className="flex-1 min-w-0 bg-transparent border-0 outline-none text-ink text-xs md:text-sm placeholder:text-ink-3"
-              />
-            </div>
-            <span className="label-mono text-ink-3">Crews públicas · {allCrews.length}</span>
+            <SearchField
+              value={searchCrewsQuery}
+              onChange={setSearchCrewsQuery}
+              label="Buscar crews"
+              placeholder="Nombre o ciudad"
+            />
+            <span className="label-mono text-ink-3">Crews públicas · {filteredCountryCrews.length}</span>
             {joinError && <p role="alert" className="m-0 text-sm text-rose-400">{joinError}</p>}
 
-            {filteredCountryCrews.length === 0 ? (
+            {filteredCountryCrews.length === 0 ? (searchCrewsQuery.trim() !== "" && tempCrewGroups.length > 0 ? null : (
               <p className="py-8 text-center text-[15px] text-ink-2">
-                {searchCrewsQuery
-                  ? `No hay crews que coincidan con "${searchCrewsQuery}".`
+                {searchCrewsQuery.trim()
+                  ? `No hay crews que coincidan con "${searchCrewsQuery.trim()}".`
                   : "Todavía no hay crews públicas. Las privadas se suman solo con invitación."}
               </p>
-            ) : (
+            )) : (
               filteredCountryCrews.map((crew) => {
                 const isMyCrew = permanentCrews.some((c) => c.id === crew.id);
                 return (

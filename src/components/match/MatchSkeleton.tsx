@@ -23,7 +23,7 @@ export function MatchSkeleton({ className }: MatchSkeletonProps) {
         <div className="w-full max-w-2xl mx-auto pl-5 pr-4 pt-[calc(0.75rem+var(--root-safe-top))] pb-3 md:pt-6 flex items-center justify-between gap-3">
           <ScreenTitle>Crews</ScreenTitle>
           <div className="h-11 flex items-center">
-            <div className="h-10 w-[132px] animate-pulse rounded-[20px] bg-white/[0.06]" />
+            <div className="h-10 w-12 animate-pulse rounded-[20px] bg-white/[0.06]" />
           </div>
         </div>
       </header>
