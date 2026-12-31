@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useDanceContext } from "@/context/DanceContext";
 import { useMutation } from "@/hooks/useMutation";
 import { danceApi, type CrewRankingEntry, type DanceCrew, type DanceSession } from "@/services/dance";
 
@@ -30,10 +31,12 @@ export function useDanceStats() {
     onSuccess: ({ crewId, entries }) => setRankings((current) => ({ ...current, [crewId]: entries })),
   });
 
+  // stepsRevision: la puesta al día sumó pasos con la pantalla abierta.
+  const { stepsRevision } = useDanceContext();
   const { mutate } = load;
   useEffect(() => {
     void mutate(undefined).catch(() => undefined);
-  }, [mutate]);
+  }, [mutate, stepsRevision]);
 
   const { mutate: loadRanking } = ranking;
   const loadCrewRankings = useCallback((crews: DanceCrew[], eventId: string) => {
@@ -43,8 +46,9 @@ export function useDanceStats() {
   return {
     parties: load.data?.parties ?? [],
     crews: load.data?.crews ?? [],
-    isLoading: load.isLoading || (!load.data && !load.error),
-    error: load.error,
+    // Al refrescar se sigue viendo lo que había.
+    isLoading: !load.data && (load.isLoading || !load.error),
+    error: load.data ? null : load.error,
     retry: () => void mutate(undefined).catch(() => undefined),
     rankings,
     isLoadingRankings: ranking.isLoading,

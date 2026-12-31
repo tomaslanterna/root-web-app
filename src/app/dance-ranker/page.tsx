@@ -8,13 +8,18 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useDanceContext } from "@/context/DanceContext";
 import { useDanceStats } from "@/hooks/useDanceStats";
+import { useStepsReread } from "@/hooks/useStepsReread";
 import { EventLiveRankingCard } from "@/components/events/EventLiveRankingModal";
 import { DanceRankerSkeleton } from "@/components/dance/DanceRankerSkeleton";
-import { CrewNightCard, DanceSection, LastPartyCard, PartyList, TotalsRow } from "@/components/dance/DanceStatsParts";
+import { CrewNightCard, DanceSection, LastPartyCard, PartyList, RereadSteps, TotalsRow } from "@/components/dance/DanceStatsParts";
 import { StepsChart, type StepsChartPoint } from "@/components/dance/StepsChart";
 import { Button } from "@/components/ui/Button";
+import { Reveal } from "@/components/ui/Reveal";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { formatSteps } from "@/lib/crewRanking";
+import { platform } from "@/lib/nativePermissions";
 import { cn } from "@/lib/utils";
+import type { RereadResult } from "@/hooks/usePostEventCatchUp";
 import type { DanceSession } from "@/services/dance";
 
 const timeZone = "America/Montevideo";
@@ -26,6 +31,15 @@ const dayKey = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone }).fo
 const monthKey = (date: Date) => dayKey(date).slice(0, 7);
 const partyName = (title: string) => title.replace("Noche de ", "").replace(" en ", " ");
 const clean = (value: string) => value.replace(/\./g, "");
+
+const hour = (ms: number) => new Intl.DateTimeFormat("es-UY", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(ms);
+
+function rereadMessage({ outcome, gained }: RereadResult, source: string): string {
+  if (outcome === "updated") return `Sumamos ${formatSteps(gained)} pasos.`;
+  if (outcome === "same") return `No hay más pasos en ${source}.`;
+  if (outcome === "empty") return `No encontramos pasos. Revisá que root pueda leer tus pasos en ${source}.`;
+  return "No pudimos leer tus pasos. Probá de nuevo en un rato.";
+}
 
 type Period = "fiestas" | "week" | "month";
 
@@ -87,6 +101,7 @@ export default function DanceRankerPage() {
   const { liveEvent, isAtVenue, attendanceConfirmed } = useDanceContext();
   const isAtLiveEvent = Boolean(liveEvent && (isAtVenue || attendanceConfirmed));
   const { parties, crews, isLoading, error, retry, rankings, isLoadingRankings, loadCrewRankings } = useDanceStats();
+  const { windows, reread, isReading, result } = useStepsReread();
   const [period, setPeriod] = useState<Period>("fiestas");
   const [now] = useState(() => Date.now());
 
@@ -103,6 +118,9 @@ export default function DanceRankerPage() {
     ? `${clean(new Intl.DateTimeFormat("es-AR", { weekday: "short", timeZone }).format(lastDate))} ${new Intl.DateTimeFormat("es-AR", { day: "numeric", timeZone }).format(lastDate)}/${new Intl.DateTimeFormat("es-AR", { month: "numeric", timeZone }).format(lastDate)}`
     : "";
   const wasLastNight = lastDate ? now - lastDate.getTime() < 1.5 * DAY : false;
+
+  const lastWindow = windows.find((item) => item.eventId === last?.eventId);
+  const healthApp = platform() === "android" ? "Health Connect" : "Salud";
 
   const { points, caption } = buildChart(period, parties, now);
   const showList = period === "fiestas" && parties.length < CHART_FROM_PARTIES;
@@ -130,12 +148,23 @@ export default function DanceRankerPage() {
             {last ? (
               <div className="flex flex-col gap-[26px] lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">
                 <div className="flex min-w-0 flex-col gap-[26px]">
-                  <LastPartyCard
-                    label={wasLastNight ? "Anoche" : "Tu última fiesta"}
-                    date={partyDate}
-                    steps={last.stepsCount}
-                    title={last.eventTitle}
-                  />
+                  <div>
+                    <LastPartyCard
+                      label={wasLastNight ? "Anoche" : "Tu última fiesta"}
+                      date={partyDate}
+                      steps={last.stepsCount}
+                      title={last.eventTitle}
+                    />
+                    <Reveal open={windows.length > 0}>
+                      <RereadSteps
+                        schedule={lastWindow && `${hour(lastWindow.fromMs)} a ${hour(lastWindow.toMs)}`}
+                        label={`Volver a leer de ${healthApp}`}
+                        isReading={isReading}
+                        message={result ? rereadMessage(result, healthApp) : undefined}
+                        onReread={reread}
+                      />
+                    </Reveal>
+                  </div>
 
                   <DanceSection title={wasLastNight ? "Tus crews anoche" : "Tus crews esa noche"}>
                     {crews.map((crew) => (

@@ -56,6 +56,35 @@ export function LastPartyCard({ label, date, steps, title }: { label: string; da
   );
 }
 
+interface RereadStepsProps {
+  /** "22:00 a 06:00": el horario que se cuenta en la última fiesta. */
+  schedule?: string;
+  label: string;
+  isReading: boolean;
+  message?: string;
+  onReread: () => void;
+}
+
+/** Debajo de la última fiesta, solo en la app: qué horario se cuenta y volver a leer los pasos del teléfono. */
+export function RereadSteps({ schedule, label, isReading, message, onReread }: RereadStepsProps) {
+  return (
+    <div className="px-1.5 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[13px] leading-[1.3]">
+        {schedule && <span className={cn("tabular-nums", GRAY)}>De {schedule}</span>}
+        <button
+          type="button"
+          disabled={isReading}
+          onClick={onReread}
+          className="relative cursor-pointer rounded font-semibold text-accent before:absolute before:-inset-x-2 before:-inset-y-3.5 before:content-[''] hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-60"
+        >
+          {isReading ? "Leyendo…" : label}
+        </button>
+      </div>
+      <p role="status" className={cn("m-0 text-[13px] leading-snug", GRAY, message && "mt-2")}>{message}</p>
+    </div>
+  );
+}
+
 interface CrewNightCardProps {
   crew: DanceCrew;
   /** undefined: el ranking todavía no llegó (o falló). */

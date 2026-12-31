@@ -51,7 +51,7 @@ test("mientras la página espera su GPS, la respuesta del nativo la reemplaza so
 test("el hint recuerda la fiesta y la primera vez que la app te vio afuera", () => {
   const endMs = now + 3 * HOUR;
   let hint = n.updateCatchUpHint(null, { userId: "u1", eventId: "ev", endMs, atVenue: true, left: false, now });
-  assert.deepEqual(plain(hint), { userId: "u1", eventId: "ev", endMs, leftAt: null, lastAttemptAt: null, done: [] });
+  assert.deepEqual(plain(hint), { userId: "u1", eventId: "ev", endMs, leftAt: null, lastAttemptAt: null, done: [], parties: {} });
   hint = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev", endMs, atVenue: false, left: true, now: now + HOUR });
   assert.equal(hint.leftAt, now + HOUR);
   hint = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev", endMs, atVenue: false, left: true, now: now + 2 * HOUR });
@@ -62,22 +62,30 @@ test("el hint recuerda la fiesta y la primera vez que la app te vio afuera", () 
   assert.equal(hint.leftAt, null, "sin GPS no se anota la salida");
   hint = n.updateCatchUpHint({ ...hint, leftAt: now }, { userId: "u1", eventId: "ev", endMs, atVenue: false, left: false, now: now + 2 * HOUR });
   assert.equal(hint.leftAt, now, "sin GPS tampoco se borra una salida ya vista");
-  const other = n.updateCatchUpHint({ ...hint, done: ["ev"] }, { userId: "u1", eventId: "ev2", endMs, atVenue: true, left: false, now });
-  assert.deepEqual(plain(other.done), [], "otra fiesta arranca de cero");
+  // Al pasar a otra fiesta se conserva la salida de la anterior (si no, al releerla sumaría la vuelta a casa).
+  const other = n.updateCatchUpHint(hint, { userId: "u1", eventId: "ev2", endMs: endMs + 24 * HOUR, atVenue: true, left: false, now });
+  assert.equal(other.leftAt, null, "la nueva arranca de cero");
+  assert.equal(other.parties.ev.leftAt, now);
+  assert.equal(n.updateCatchUpHint(other, { userId: "u1", eventId: "ev", endMs, atVenue: false, left: false, now }).leftAt, now, "y vuelve");
+  assert.deepEqual(plain(n.updateCatchUpHint(other, { userId: "u2", eventId: "ev3", endMs, atVenue: true, left: false, now }).parties), {}, "otra cuenta");
 });
 
-test("la puesta al día se pide cuando cerró el sync en vivo (fin + 2 h + 5 min), hasta 7 días, como mucho cada 10 min", () => {
+test("la puesta al día se pide cuando cerró el sync en vivo (fin + 2 h + 5 min), hasta 30 días, como mucho cada 10 min", () => {
   const hint = { userId: "u1", eventId: "ev", endMs: now - 3 * HOUR, leftAt: null, lastAttemptAt: null, done: [] };
   assert.equal(n.shouldCheckCatchUp(hint, { userId: "u1", now }), true);
   assert.equal(n.shouldCheckCatchUp({ ...hint, endMs: now - 10 * MIN }, { userId: "u1", now }), false, "recién terminó");
   // Hasta fin + 2 h el backend todavía suma deltas del conteo en vivo: un total antes de eso se contaría dos veces.
   assert.equal(n.shouldCheckCatchUp({ ...hint, endMs: now - 2 * HOUR }, { userId: "u1", now }), false, "sync en vivo abierto");
   assert.equal(n.shouldCheckCatchUp({ ...hint, endMs: now - 2 * HOUR - 6 * MIN }, { userId: "u1", now }), true, "sync cerrado");
-  assert.equal(n.shouldCheckCatchUp({ ...hint, endMs: now - 8 * 24 * HOUR }, { userId: "u1", now }), false, "vencida");
+  assert.equal(n.shouldCheckCatchUp({ ...hint, endMs: now - 31 * 24 * HOUR }, { userId: "u1", now }), false, "vencida");
   assert.equal(n.shouldCheckCatchUp({ ...hint, lastAttemptAt: now - 5 * MIN }, { userId: "u1", now }), false, "recién se intentó");
   assert.equal(n.shouldCheckCatchUp(hint, { userId: "u2", now }), false, "otra cuenta");
-  assert.equal(n.isCatchUpHintExpired({ ...hint, endMs: now - 8 * 24 * HOUR }, { userId: "u1", now }), true);
+  assert.equal(n.isCatchUpHintExpired({ ...hint, endMs: now - 31 * 24 * HOUR }, { userId: "u1", now }), true);
   assert.equal(n.isCatchUpHintExpired(hint, { userId: "u1", now }), false);
+  // Leída y todavía no le toca; pero otra fiesta anterior sí.
+  const read = { ...hint, parties: { ev: { endMs: hint.endMs, nextAt: now + MIN } } };
+  assert.equal(n.shouldCheckCatchUp(read, { userId: "u1", now }), false);
+  assert.equal(n.shouldCheckCatchUp({ ...read, parties: { ...read.parties, antes: { endMs: now - 50 * HOUR, nextAt: now - 1 } } }, { userId: "u1", now }), true);
 });
 
 test("qué rangos del sensor se leen", () => {
@@ -91,13 +99,47 @@ test("qué rangos del sensor se leen", () => {
     { eventId: "sync-abierto", countFrom, endsAt: new Date(now - 2 * HOUR).toISOString(), steps: 0 },
     { eventId: "bad", countFrom: "x", endsAt, steps: 0 },
   ];
-  const plan = n.planPostEventCatchUp(items, { ...hint, done: ["done"] }, now);
-  assert.deepEqual(plain(plan), [{ eventId: "ev", fromMs: Date.parse(countFrom), toMs: Date.parse(endsAt), serverSteps: 1200 }]);
+  const endMs = Date.parse(endsAt);
+  const window = `${Date.parse(countFrom)}-${endMs}`;
+  const waiting = { ...hint, parties: { done: { endMs, window, read: true, nextAt: now + MIN } } };
+  const plan = n.planPostEventCatchUp(items, waiting, now);
+  assert.deepEqual(plain(plan), [{ eventId: "ev", fromMs: Date.parse(countFrom), toMs: endMs, endMs, window, first: true, serverSteps: 1200 }]);
+  assert.deepEqual(plain(n.planPostEventCatchUp(items, waiting, now, true).map((q) => q.eventId)), ["ev", "done"], "el botón no espera");
+  assert.equal(n.planPostEventCatchUp(items.slice(0, 1), null, now).length, 1, "sin nada guardado en el teléfono");
   // Si la app te vio afuera antes del fin, se cuenta hasta ahí (la vuelta a casa no suma).
   const left = Date.parse("2026-12-14T05:30:00Z");
   assert.equal(n.planPostEventCatchUp(items.slice(0, 1), { ...hint, leftAt: left }, now)[0].toMs, left);
   // Una salida anterior a que empezaran a contar se ignora.
   assert.equal(n.planPostEventCatchUp(items.slice(0, 1), { ...hint, leftAt: Date.parse("2026-12-14T00:30:00Z") }, now)[0].toMs, Date.parse(endsAt));
+});
+
+test("se relee cada 10 min hasta 48 h después del fin y después una vez por día; si cambia el horario, en el momento", () => {
+  const item = { eventId: "ev", countFrom: "2026-12-14T01:00:00Z", endsAt: "2026-12-14T07:00:00Z", steps: 0 };
+  const endMs = Date.parse(item.endsAt);
+  const due = (hint, at, changes = {}) => n.planPostEventCatchUp([{ ...item, ...changes }], hint, at);
+  const start = n.newCatchUpHint("u1", "ev", endMs);
+  const mark = (at, failed) => n.markCatchUpRead(start, due(start, at)[0], { now: at, failed });
+
+  const early = endMs + 3 * HOUR;
+  let hint = mark(early, false);
+  assert.equal(due(hint, early + 9 * MIN).length, 0);
+  assert.equal(due(hint, early + 10 * MIN)[0].first, false);
+  // Se corrigió la hora de fin (Solomun: de las 5 a las 6): no espera y cuenta como primera lectura.
+  assert.equal(due(hint, early + MIN, { endsAt: "2026-12-14T07:45:00Z" })[0].first, true);
+
+  const late = endMs + 3 * 24 * HOUR;
+  hint = mark(late, false);
+  assert.equal(due(hint, late + 23 * HOUR).length, 0);
+  assert.equal(due(hint, late + 24 * HOUR).length, 1);
+  // Si no se pudo leer o mandar, se reintenta pronto y sigue siendo la primera.
+  hint = mark(late, true);
+  assert.equal(due(hint, late + 9 * MIN).length, 0);
+  assert.equal(due(hint, late + 10 * MIN)[0].first, true);
+  assert.equal(due(start, endMs + 31 * 24 * HOUR).length, 0, "pasados los 30 días");
+
+  // Las vencidas se olvidan.
+  hint = n.markCatchUpRead({ ...start, parties: { vieja: { endMs: early - 31 * 24 * HOUR } } }, due(start, early)[0], { now: early, failed: false });
+  assert.deepEqual(Object.keys(hint.parties), ["ev"]);
 });
 
 test("la llegada que vio el nativo arranca la puesta al día si es de esta cuenta", () => {

@@ -410,7 +410,6 @@ export function useDanceSync(userId: string | null = null) {
     stopDanceSession,
     catchUpAndStop,
     /** Pasos del sensor entre dos horas (la puesta al día después de la fiesta, en DanceContext). */
-    querySensorTotal,
     syncToBackend,
     simulateSteps,
     forceStartNative,

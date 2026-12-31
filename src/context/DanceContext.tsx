@@ -5,15 +5,10 @@ import { debugLog } from "@/lib/debugLog";
 import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
 import { useMutation } from "@/hooks/useMutation";
-import {
-  fetchLiveStatus,
-  fetchPendingCatchUps,
-  sendDanceCatchUp,
-  type LiveEvent,
-  type LiveStatus,
-} from "@/services/presence";
+import { fetchLiveStatus, type LiveEvent, type LiveStatus } from "@/services/presence";
 import { useAuth } from "@/context/AuthContext";
 import { useDanceSync, parseEventRealDate } from "@/hooks/useDanceSync";
+import { usePostEventCatchUp, type RereadResult } from "@/hooks/usePostEventCatchUp";
 import { stopLiveActivity } from "@/lib/liveActivity";
 import { randomDelay } from "@/lib/backoff";
 import { isDocumentHidden, watchAppVisibility } from "@/lib/appVisibility";
@@ -25,19 +20,11 @@ import {
   listenNativeLiveStatus,
   loadCatchUpHint,
   noteOwnLiveStatus,
-  readNativeArrival,
-  readNativeCatchUps,
   saveCatchUpHint,
   takeNativeLiveStatus,
   type NativeAnswer,
 } from "@/lib/nativeSession";
-import {
-  CATCH_UP_RETRY_MS,
-  isCatchUpHintExpired,
-  planPostEventCatchUp,
-  shouldCheckCatchUp,
-  updateCatchUpHint,
-} from "@/lib/nativeLiveStatus";
+import { updateCatchUpHint } from "@/lib/nativeLiveStatus";
 import {
   hasLeftVenue,
   loadDeparture,
@@ -96,6 +83,10 @@ interface DanceContextProps {
    * Live Activity. Después queda solo para que los pasos que se ven no bajen.
    */
   partyPreview: PartyPreview | null;
+  /** Vuelve a leer Salud para las fiestas de los últimos 30 días y guarda lo que falte (solo app nativa). */
+  rereadSteps: () => Promise<RereadResult>;
+  /** Sube cada vez que la puesta al día sumó pasos: quien los muestra vuelve a pedirlos. */
+  stepsRevision: number;
   forceStartNative?: () => void;
   simulateSteps?: () => void;
   refreshLiveStatus?: () => Promise<void>;
@@ -111,6 +102,8 @@ const DanceContext = createContext<DanceContextProps>({
   countingStartMs: null,
   liveStatusResolved: false,
   partyPreview: null,
+  rereadSteps: async () => ({ outcome: "failed", gained: 0 }),
+  stepsRevision: 0,
 });
 
 export function DanceProvider({ children }: { children: React.ReactNode }) {
@@ -135,14 +128,12 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
   const [attendanceConfirmed, setAttendanceConfirmed] = useState(false);
   const [countingStart, setCountingStart] = useState<number | null>(null);
   const { mutate: loadLiveStatus } = useMutation(fetchLiveStatus);
-  const { mutate: loadPendingCatchUps } = useMutation(fetchPendingCatchUps);
-  const { mutate: submitCatchUp } = useMutation(sendDanceCatchUp);
+  const { rereadSteps, stepsRevision } = usePostEventCatchUp(userId);
 
   const {
     startDanceSession,
     stopDanceSession,
     catchUpAndStop,
-    querySensorTotal,
     isTracking,
     steps,
     totalSessionSteps,
@@ -300,7 +291,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         // La salida se anota solo con una ubicación fresca que te ponga claramente afuera (src/lib/venuePresence.ts).
         const left = hasLeftVenue({ atVenue, fix: picked?.fix ?? null, fixIsFresh: Boolean(picked?.fresh), event: ev });
 
-        // Ya llegaste: hasta 7 días después del fin se pregunta por la puesta al día (runPostEventCatchUp).
+        // Ya llegaste: hasta 30 días después del fin se pregunta por la puesta al día (usePostEventCatchUp).
         if (status.arrivedAt && !Number.isNaN(backendEndMs)) {
           saveCatchUpHint(
             updateCatchUpHint(loadCatchUpHint(), { userId: user.id, eventId: ev.id, endMs: backendEndMs, atVenue, left, now }),
@@ -361,80 +352,6 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       // Preservar el estado anterior en caso de fallo transitorio de red/GPS
     }
   }, [user, authLoading, startDanceSession, stopDanceSession, catchUpAndStop, loadLiveStatus]);
-
-  /**
-   * Puesta al día después de la fiesta: si estuviste en una que ya no acepta deltas del conteo en vivo (fin + 2 h 5 min, menos de 7 días), se lee
-   * el sensor desde que contaban tus pasos hasta el fin (o hasta que la app te vio afuera) y se manda el total. Cubre a
-   * quien no abrió la app (o no le cargó) hasta después de la fiesta. Ver src/lib/nativeLiveStatus.ts.
-   */
-  const catchUpRunningRef = React.useRef(false);
-  const runPostEventCatchUp = React.useCallback(async () => {
-    if (!user || !Capacitor.isNativePlatform() || catchUpRunningRef.current) return;
-    claimDanceMemory(user.id);
-    const now = Date.now();
-    let hint = loadCatchUpHint();
-    // Una llegada que registró el nativo (por ejemplo, subida sin conexión después de la fiesta) y esta página no vio.
-    const seen = await readNativeArrival(user.id);
-    if (seen && (!hint || hint.userId !== user.id || hint.eventId !== seen.eventId) && (!hint || seen.endMs >= hint.endMs)) {
-      hint = updateCatchUpHint(null, { userId: user.id, eventId: seen.eventId, endMs: seen.endMs, atVenue: true, left: false, now });
-      saveCatchUpHint(hint);
-    }
-    if (isCatchUpHintExpired(hint, { userId: user.id, now })) {
-      if (hint) saveCatchUpHint(null);
-      hint = null;
-    }
-    // La lista que trajo el bootstrap del nativo (hace menos de 1 min): no hace falta pedirla, y sirve aunque esta
-    // página no haya visto la llegada.
-    const nativeItems = await readNativeCatchUps(user.id);
-    if (nativeItems) {
-      const base = hint ?? { userId: user.id, eventId: "", endMs: now, leftAt: null, lastAttemptAt: null, done: [] };
-      const due = planPostEventCatchUp(nativeItems, base, now);
-      if (due.length === 0) return;
-      if (base.lastAttemptAt != null && now - base.lastAttemptAt < CATCH_UP_RETRY_MS) return;
-      if (!hint) {
-        const first = nativeItems.find((item) => item.eventId === due[0].eventId);
-        hint = { ...base, eventId: due[0].eventId, endMs: first ? Date.parse(first.endsAt) : now };
-      }
-    } else if (!hint || !shouldCheckCatchUp(hint, { userId: user.id, now })) {
-      return;
-    }
-    // Con la hoja de permisos del primer inicio sin responder no se toca el sensor (sacaría el diálogo del sistema).
-    if (await isPermissionsPromptPending()) return;
-    catchUpRunningRef.current = true;
-    hint = { ...hint, lastAttemptAt: now };
-    saveCatchUpHint(hint);
-    try {
-      const items = nativeItems ?? (await loadPendingCatchUps(undefined));
-      for (const query of planPostEventCatchUp(items, hint, now)) {
-        const total = await querySensorTotal(new Date(query.fromMs), new Date(query.toMs));
-        debugLog("DANCE_CONTEXT: puesta al día después de la fiesta", { ...query, total });
-        if (total > query.serverSteps) {
-          try {
-            await submitCatchUp({ eventId: query.eventId, totalSteps: Math.min(Math.round(total), 60000), to: new Date(query.toMs).toISOString() });
-          } catch (error) {
-            // 409: ya no corresponde (vencida o sin asistencia). Cualquier otro error se reintenta en 10 min.
-            if ((error as { response?: { status?: number } })?.response?.status !== 409) throw error;
-          }
-        }
-        hint = { ...hint, done: [...hint.done, query.eventId] };
-        saveCatchUpHint(hint);
-      }
-    } catch (error) {
-      console.warn("DANCE_CONTEXT: no se pudo hacer la puesta al día después de la fiesta", error);
-    } finally {
-      catchUpRunningRef.current = false;
-    }
-  }, [user, loadPendingCatchUps, submitCatchUp, querySensorTotal]);
-
-  useEffect(() => {
-    if (!isDocumentHidden()) void runPostEventCatchUp();
-    return watchAppVisibility(
-      (visible) => {
-        if (visible) void runPostEventCatchUp();
-      },
-      { debounceMs: 1000 },
-    );
-  }, [runPostEventCatchUp]);
 
   // Para decidir, sin re-crear el timer, si hay que seguir chequeando en segundo plano.
   const liveEventRef = React.useRef(liveEvent);
@@ -549,11 +466,13 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       countingStartMs: countingStart,
       liveStatusResolved,
       partyPreview,
+      rereadSteps,
+      stepsRevision,
       forceStartNative,
       simulateSteps,
       refreshLiveStatus: checkLiveStatus,
     }),
-    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, liveStatusResolved, partyPreview, forceStartNative, simulateSteps, checkLiveStatus],
+    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, liveStatusResolved, partyPreview, rereadSteps, stepsRevision, forceStartNative, simulateSteps, checkLiveStatus],
   );
 
   return (

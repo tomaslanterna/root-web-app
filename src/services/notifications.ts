@@ -181,6 +181,9 @@ export function notificationPath(data: unknown, userId: string): string | null {
       return typeof payload.username === "string" && /^[a-z0-9._-]{2,40}$/i.test(payload.username)
         ? `/profile/${encodeURIComponent(payload.username)}?from=notifications`
         : null;
+    case "event.steps_ready":
+      // Terminó la fiesta: al abrir, la app lee Salud y completa los pasos (usePostEventCatchUp).
+      return "/dance-ranker";
     case "kyc.status":
       return "/settings";
     case "payments.reconnect":
