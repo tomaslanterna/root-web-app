@@ -29,7 +29,7 @@ const MAX_PARTY_STEPS = 60_000;
 
 /**
  * Puesta al día después de la fiesta: a quien estuvo en una que ya no acepta deltas del conteo en vivo (fin + 2 h 5 min,
- * menos de 30 días) se le lee Salud y el podómetro en el horario de la fiesta y se manda el total; el backend guarda el
+ * menos de 90 días) se le lee Salud y el podómetro en el horario de la fiesta y se manda el total; el backend guarda el
  * mayor. Corre sola al abrir la app y con el botón "Volver a leer". Cuándo toca: src/lib/nativeLiveStatus.ts.
  */
 export function usePostEventCatchUp(userId: string | null) {

@@ -83,7 +83,7 @@ interface DanceContextProps {
    * Live Activity. Después queda solo para que los pasos que se ven no bajen.
    */
   partyPreview: PartyPreview | null;
-  /** Vuelve a leer Salud para las fiestas de los últimos 30 días y guarda lo que falte (solo app nativa). */
+  /** Vuelve a leer Salud para las fiestas de los últimos 90 días y guarda lo que falte (solo app nativa). */
   rereadSteps: () => Promise<RereadResult>;
   /** Lo mismo sin tocar nada, con una lista ya pedida y solo lo que toque leer. */
   catchUpPending: (items: PendingCatchUp[]) => Promise<RereadResult>;
@@ -294,7 +294,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         // La salida se anota solo con una ubicación fresca que te ponga claramente afuera (src/lib/venuePresence.ts).
         const left = hasLeftVenue({ atVenue, fix: picked?.fix ?? null, fixIsFresh: Boolean(picked?.fresh), event: ev });
 
-        // Ya llegaste: hasta 30 días después del fin se pregunta por la puesta al día (usePostEventCatchUp).
+        // Ya llegaste: hasta 90 días después del fin se pregunta por la puesta al día (usePostEventCatchUp).
         if (status.arrivedAt && !Number.isNaN(backendEndMs)) {
           saveCatchUpHint(
             updateCatchUpHint(loadCatchUpHint(), { userId: user.id, eventId: ev.id, endMs: backendEndMs, atVenue, left, now }),

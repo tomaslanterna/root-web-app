@@ -11,7 +11,7 @@ import { loadCatchUpHint } from "@/lib/nativeSession";
 import { fetchPendingCatchUps } from "@/services/presence";
 
 /**
- * "Volver a leer de Salud" (Dance Stats): las fiestas de los últimos 30 días que se pueden releer, con el horario que se
+ * "Volver a leer de Salud" (Dance Stats): las fiestas de los últimos 90 días que se pueden releer, con el horario que se
  * cuenta en cada una, y la lectura a pedido. En la web no hay sensor: `windows` queda vacío y no se muestra nada.
  */
 export function useStepsReread() {

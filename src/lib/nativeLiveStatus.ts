@@ -6,12 +6,12 @@
  *   "voy" de las próximas 24 h + puestas al día pendientes) por su cuenta, sin esperar a la página (con mala señal la
  *   página puede no cargar). Si su respuesta es reciente y de la misma cuenta, la página usa su live-status y su lista
  *   de puestas al día en vez de repetir los pedidos.
- * - **Puesta al día después de la fiesta.** `GET /v1/dance/catch-up` lista las fiestas terminadas hace menos de 30 días
+ * - **Puesta al día después de la fiesta.** `GET /v1/dance/catch-up` lista las fiestas terminadas hace menos de 90 días
  *   en las que estuviste; la app lee Salud y el podómetro desde el inicio de la fiesta (`countFrom`) hasta el fin (o
  *   hasta que la app te vio afuera) y manda el TOTAL con `POST /v1/dance/catch-up`. El backend guarda el mayor entre lo
  *   que tenía y ese total, así que reintentar no duplica. Una sola lectura no alcanza (el reloj sincroniza con Salud
  *   horas después, y la hora de fin se puede corregir): se repite en cada apertura durante 48 h y después una vez por
- *   día hasta los 30 días. Sale recién cuando el backend ya no acepta deltas del conteo en vivo (fin + 2 h,
+ *   día hasta los 90 días. Sale recién cuando el backend ya no acepta deltas del conteo en vivo (fin + 2 h,
  *   ports.DanceSyncGraceAfterEnd) más 5 min de margen: un delta que llegara después del total se sumaría encima y
  *   quedaría contado dos veces. Así las dos ventanas no se pisan: hasta fin + 2 h solo deltas, después solo totales.
  */
@@ -24,7 +24,7 @@ export const NATIVE_LIVE_STATUS_MAX_AGE_MS = 60 * 1000;
  */
 export const CATCH_UP_DELAY_MS = (2 * 60 + 5) * 60 * 1000;
 /** Hasta cuándo después del fin (ports.DanceCatchUpMaxAge; Salud guarda más, CMPedometer solo 7 días). */
-export const CATCH_UP_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+export const CATCH_UP_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 /** Entre una lectura y otra de la misma fiesta, durante CATCH_UP_EAGER_MS después del fin o si la anterior falló. */
 export const CATCH_UP_RETRY_MS = 10 * 60 * 1000;
 export const CATCH_UP_EAGER_MS = 48 * 60 * 60 * 1000;
@@ -133,7 +133,7 @@ export interface CatchUpParty {
   nextAt?: number;
 }
 
-/** Recuerda que hubo una fiesta con llegada: hasta 30 días después del fin vale la pena preguntar por la puesta al día. */
+/** Recuerda que hubo una fiesta con llegada: hasta 90 días después del fin vale la pena preguntar por la puesta al día. */
 export interface CatchUpHint {
   userId: string;
   eventId: string;
