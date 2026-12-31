@@ -44,7 +44,7 @@ export function usePostEventCatchUp(userId: string | null) {
       const { sensorSteps, healthSteps } = await readPartySteps(query.fromMs, query.toMs);
       const total = Math.min(MAX_PARTY_STEPS, Math.max(sensorSteps ?? 0, healthSteps ?? 0));
       const result = { total, gained: 0, failed: sensorSteps == null && healthSteps == null };
-      if (total === 0 || (total <= query.serverSteps && !query.first)) return result;
+      if (total <= query.serverSteps && !query.changed && !(query.first && total > 0)) return result;
       try {
         const saved = await submit({
           eventId: query.eventId,
@@ -66,7 +66,7 @@ export function usePostEventCatchUp(userId: string | null) {
   );
 
   const run = useCallback(
-    async (manual: boolean): Promise<RereadResult> => {
+    async (manual: boolean, given?: PendingCatchUp[]): Promise<RereadResult> => {
       const nothing: RereadResult = { outcome: "empty", gained: 0 };
       if (!userId || !Capacitor.isNativePlatform()) return nothing;
       claimDanceMemory(userId);
@@ -84,7 +84,7 @@ export function usePostEventCatchUp(userId: string | null) {
       }
       // La lista que trajo el bootstrap del nativo (hace menos de 1 min): no hace falta pedirla, y sirve aunque esta
       // página no haya visto la llegada. Con el botón se pide siempre, para comparar con lo que hay guardado ahora.
-      let items: PendingCatchUp[] | null = manual ? null : await readNativeCatchUps(userId);
+      let items: PendingCatchUp[] | null = manual ? null : (given ?? (await readNativeCatchUps(userId)));
       if (!manual && (items ? planPostEventCatchUp(items, hint, now).length === 0 : !shouldCheckCatchUp(hint, { userId, now }))) {
         return nothing;
       }
@@ -130,14 +130,14 @@ export function usePostEventCatchUp(userId: string | null) {
     [userId, loadPending, catchUp],
   );
 
-  /** Una a la vez: el botón espera a la que esté corriendo y después lee de nuevo. */
+  /** Una a la vez: el botón (o una lista recién pedida) espera a la que esté corriendo y después lee. */
   const start = useCallback(
-    async (manual: boolean): Promise<RereadResult> => {
-      if (runningRef.current && !manual) return runningRef.current;
+    async (manual: boolean, given?: PendingCatchUp[]): Promise<RereadResult> => {
+      if (runningRef.current && !manual && !given) return runningRef.current;
       const previous = runningRef.current;
       const current = (async () => {
         await previous?.catch(() => undefined);
-        return run(manual);
+        return run(manual, given);
       })();
       runningRef.current = current;
       try {
@@ -161,5 +161,7 @@ export function usePostEventCatchUp(userId: string | null) {
   }, [start]);
 
   const rereadSteps = useCallback(() => start(true), [start]);
-  return { rereadSteps, stepsRevision };
+  /** Lee sola lo que toque de una lista ya pedida, aunque este teléfono no recuerde la fiesta (Dance Stats). */
+  const catchUpPending = useCallback((items: PendingCatchUp[]) => start(false, items), [start]);
+  return { rereadSteps, catchUpPending, stepsRevision };
 }

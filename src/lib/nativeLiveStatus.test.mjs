@@ -103,7 +103,7 @@ test("qué rangos del sensor se leen", () => {
   const window = `${Date.parse(countFrom)}-${endMs}`;
   const waiting = { ...hint, parties: { done: { endMs, window, read: true, nextAt: now + MIN } } };
   const plan = n.planPostEventCatchUp(items, waiting, now);
-  assert.deepEqual(plain(plan), [{ eventId: "ev", fromMs: Date.parse(countFrom), toMs: endMs, endMs, window, first: true, serverSteps: 1200 }]);
+  assert.deepEqual(plain(plan), [{ eventId: "ev", fromMs: Date.parse(countFrom), toMs: endMs, endMs, window, first: true, changed: true, serverSteps: 1200 }]);
   assert.deepEqual(plain(n.planPostEventCatchUp(items, waiting, now, true).map((q) => q.eventId)), ["ev", "done"], "el botón no espera");
   assert.equal(n.planPostEventCatchUp(items.slice(0, 1), null, now).length, 1, "sin nada guardado en el teléfono");
   // Si la app te vio afuera antes del fin, se cuenta hasta ahí (la vuelta a casa no suma).

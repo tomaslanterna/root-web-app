@@ -16,7 +16,7 @@ import { fetchPendingCatchUps } from "@/services/presence";
  */
 export function useStepsReread() {
   const { user } = useAuth();
-  const { rereadSteps, stepsRevision } = useDanceContext();
+  const { rereadSteps, catchUpPending, stepsRevision } = useDanceContext();
   const [windows, setWindows] = useState<CatchUpQuery[]>([]);
   const [result, setResult] = useState<RereadResult | null>(null);
   const userId = user?.id;
@@ -25,6 +25,8 @@ export function useStepsReread() {
     onSuccess: (items) => {
       const hint = loadCatchUpHint();
       setWindows(planPostEventCatchUp(items, hint?.userId === userId ? hint : null, Date.now(), true));
+      // Entrar a la pantalla (por ejemplo desde "Mirá tus pasos de la fiesta") alcanza: el botón es solo para forzarlo.
+      void catchUpPending(items).catch(() => undefined);
     },
   });
   useEffect(() => {

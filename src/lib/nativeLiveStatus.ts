@@ -210,8 +210,10 @@ export interface CatchUpQuery {
   /** Fin de la fiesta (`toMs` puede ser antes, si la app te vio afuera). */
   endMs: number;
   window: string;
-  /** Primera lectura de este horario: se manda aunque no supere lo guardado, para saber qué leyó el teléfono. */
+  /** Este horario todavía no se pudo leer y mandar: se manda aunque no supere lo guardado, para saber qué leyó el teléfono. */
   first: boolean;
+  /** Primer intento con este horario: se manda aunque dé 0 o no se pueda leer, para saber que esa persona ya abrió la app. */
+  changed: boolean;
 }
 
 /**
@@ -233,7 +235,7 @@ export function planPostEventCatchUp(items: PendingCatchUp[], hint: CatchUpHint 
     const leftAt = item.eventId === hint?.eventId ? hint.leftAt : party?.leftAt;
     const toMs = leftAt != null && leftAt > fromMs ? Math.min(endMs, leftAt) : endMs;
     if (toMs <= fromMs) continue;
-    plan.push({ eventId: item.eventId, fromMs, toMs, endMs, window, first, serverSteps: Math.max(0, Math.round(item.steps)) });
+    plan.push({ eventId: item.eventId, fromMs, toMs, endMs, window, first, changed, serverSteps: Math.max(0, Math.round(item.steps)) });
   }
   return plan;
 }
