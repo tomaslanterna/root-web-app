@@ -1,4 +1,5 @@
-import { EventCardSkeleton } from "@/components/events/EventCardSkeleton";
+import { PosterGridSkeleton } from "@/components/events/home/PosterGrid";
+import { cn } from "@/lib/utils";
 
 type SearchTab = "usuarios" | "eventos" | "comunidades";
 
@@ -39,7 +40,7 @@ function CommunityResultSkeleton() {
 export function SearchResultsSkeleton({ tab, className }: { tab: SearchTab; className?: string }) {
   return (
     <div role="status" aria-label="Buscando" className={className}>
-      <div aria-hidden="true" className="space-y-4 animate-pulse select-none">
+      <div aria-hidden="true" className={cn("space-y-4 select-none", tab !== "eventos" && "animate-pulse")}>
         <div className="h-3 w-20 rounded bg-white/10" />
         {tab === "usuarios" && (
           <div className={`${gridClass} gap-3`}>
@@ -47,8 +48,10 @@ export function SearchResultsSkeleton({ tab, className }: { tab: SearchTab; clas
           </div>
         )}
         {tab === "eventos" && (
-          <div className={`${gridClass} gap-4`}>
-            {Array.from({ length: 6 }, (_, i) => <EventCardSkeleton key={i} />)}
+          // Igual que los resultados: encabezado del día y la grilla de Afiches (que ya late por su cuenta).
+          <div className="flex flex-col gap-3.5">
+            <div className="h-3.5 w-28 rounded bg-white/10" />
+            <PosterGridSkeleton />
           </div>
         )}
         {tab === "comunidades" && (

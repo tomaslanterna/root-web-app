@@ -2,6 +2,7 @@ import { api } from "@/lib/api";
 import { aftersDemo, isAftersDemo } from "@/services/aftersDemo";
 import { isEventUuid } from "@/lib/eventPath";
 import { hasEventRequest, holdEventRequest, rememberEventPreview, takeEventRequest } from "@/lib/eventPreview";
+import { rememberRsvp } from "@/lib/knownRsvps";
 import type { EventCountry } from "@/lib/eventCountry";
 import type { Event, EventAttendee, EventComment, EventListResponse, EventRSVPStatus, EventZone, PaginatedResponse, RSVPResponse } from "@/types/events";
 
@@ -47,6 +48,7 @@ export const eventsApi = {
 
   getEvents: async (params?: EventQuery): Promise<EventListResponse> => {
     const { data } = await api.get<EventListResponse>("/v1/events", { params });
+    for (const event of data?.data ?? []) rememberRsvp(event.id, event.userRsvp);
     return data;
   },
 
@@ -54,6 +56,7 @@ export const eventsApi = {
   getEventById: async (id: string): Promise<Event> => {
     const { data } = await api.get<Event>(`/v1/events/${encodeURIComponent(id)}`);
     rememberEventSlug(data);
+    if (data?.id) rememberRsvp(data.id, data.userRsvp);
     // Modo de ejemplo de afters: se suma el resumen que el backend va a mandar en esta misma respuesta.
     if (isAftersDemo() && data && !data.afters) return { ...data, afters: await aftersDemo.embedForEvent(data) };
     return data;
@@ -85,11 +88,13 @@ export const eventsApi = {
 
   rsvpEvent: async (eventId: string, status: EventRSVPStatus): Promise<RSVPResponse> => {
     const { data } = await api.post<RSVPResponse>(`/v1/events/${eventId}/rsvp`, { status });
+    rememberRsvp(eventId, data.userRsvp);
     return data;
   },
 
   clearRsvp: async (eventId: string): Promise<RSVPResponse> => {
     const { data } = await api.delete<RSVPResponse>(`/v1/events/${eventId}/rsvp`);
+    rememberRsvp(eventId, data.userRsvp);
     return data;
   },
 

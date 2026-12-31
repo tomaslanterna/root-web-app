@@ -6,6 +6,7 @@ import { revokePushForLogout } from '@/services/notifications';
 import type { AuthUser as User } from '@/types/auth';
 import { api } from '@/lib/api';
 import { forgetAllLocalPosts } from '@/lib/localPosts';
+import { forgetRsvps } from '@/lib/knownRsvps';
 import { clearNativeSession, syncNativeSession } from '@/lib/nativeSession';
 
 interface AuthContextType {
@@ -61,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('root_jwt_token');
     localStorage.removeItem('root_user');
     forgetAllLocalPosts();
+    forgetRsvps();
   }, []);
 
   const logout = useCallback(async () => {

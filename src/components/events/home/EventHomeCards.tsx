@@ -24,9 +24,11 @@ interface CardProps {
   priority?: boolean;
   /** Tarjeta abierta en el menú: se esconde detrás de la vista previa. */
   hidden?: boolean;
+  /** Pantalla a la que vuelve el evento si no hay historial. */
+  origin?: string;
 }
 
-const href = (event: Event) => `${eventPath(event)}?origin=/events`;
+const href = (event: Event, origin = "/events") => `${eventPath(event)}?origin=${origin}`;
 
 export function posterSrc(event: Event): string | null {
   return isValidImageUrl(event.cinematicBannerUrl) ? event.cinematicBannerUrl.trim() : null;
@@ -172,7 +174,7 @@ function VoyCircle({ event, onToggleGoing }: { event: Event; onToggleGoing: (eve
 }
 
 /** Vista Afiches: afiche 169×212 con Voy arriba a la derecha y amigos abajo a la izquierda; nombre y "hora · lugar". */
-function EventPosterCardBase({ event, onToggleGoing, onOpenMenu, priority, hidden }: CardProps) {
+function EventPosterCardBase({ event, onToggleGoing, onOpenMenu, priority, hidden, origin }: CardProps) {
   const { ref, handlers } = useCardPress(event, onOpenMenu);
   const openEvent = useOpenEvent();
   const { time, place } = eventMeta(event);
@@ -186,7 +188,7 @@ function EventPosterCardBase({ event, onToggleGoing, onOpenMenu, priority, hidde
       className={cn("relative select-none [-webkit-touch-callout:none]", hidden && "invisible")}
     >
       <Link
-        href={href(event)}
+        href={href(event, origin)}
         onClick={() => openEvent(event)}
         draggable={false}
         aria-label={[event.title, meta].filter(Boolean).join(", ")}
