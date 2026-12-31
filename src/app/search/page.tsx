@@ -1,19 +1,29 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Search, Loader2, ChevronLeft, X } from "lucide-react";
 import { SwipeBack } from "@/components/ui/SwipeBack";
 import { useBackNavigation } from "@/hooks/useBackNavigation";
 import { cn, isValidImageUrl } from "@/lib/utils";
 import { api } from "@/lib/api";
-import { EventCard } from "@/components/ui/EventCard";
 import { CommunityCard } from "@/components/communities/CommunityCard";
+import { EventSearchResults } from "@/components/search/EventSearchResults";
 import { SearchResultsSkeleton } from "@/components/search/SearchResultsSkeleton";
 import { TabIndicator } from "@/components/ui/TabIndicator";
 import { VerifiedBadge } from "@/components/ui/VerifiedBadge";
+import type { RsvpPatch } from "@/hooks/useEventRsvp";
+import { withKnownRsvps } from "@/lib/knownRsvps";
+import type { Event } from "@/types/events";
 
 type TabType = "usuarios" | "eventos" | "comunidades";
+
+/** Lo último que llegó, con la búsqueda a la que responde. */
+interface SearchResults {
+  tab: TabType;
+  query: string;
+  items: any[];
+}
 
 export default function SearchPage() {
   const router = useRouter();
@@ -23,8 +33,12 @@ export default function SearchPage() {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [activeTab, setActiveTab] = useState<TabType>("usuarios");
-  const [results, setResults] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [results, setResults] = useState<SearchResults | null>(null);
+
+  const searchedQuery = debouncedQuery.trim();
+  // Resultados de otra pestaña o de otra búsqueda no se muestran: mientras llegan los de esta va el esqueleto.
+  const items = searchedQuery && results?.tab === activeTab && results.query === searchedQuery ? results.items : null;
+  const isLoading = !!searchedQuery && !items;
 
   const tabs: { id: TabType; label: string }[] = [
     { id: "usuarios", label: "Usuarios" },
@@ -47,16 +61,13 @@ export default function SearchPage() {
     return () => clearTimeout(handler);
   }, [query]);
 
-  // Ejecutar búsqueda
+  // Ejecutar búsqueda. También corre al volver a mostrarse la pantalla guardada (<Activity>): ahí ya están los
+  // resultados de esta misma búsqueda y se refrescan por atrás, sin esqueleto.
   useEffect(() => {
-    if (!debouncedQuery.trim()) {
-      setResults([]);
-      return;
-    }
+    if (!searchedQuery) return;
+    let active = true;
 
     const fetchSearch = async () => {
-      setIsLoading(true);
-
       const typeMap: Record<TabType, string> = {
         usuarios: "USER",
         eventos: "EVENT",
@@ -65,21 +76,42 @@ export default function SearchPage() {
 
       try {
         const response = await api.post("/v1/search", {
-          query: debouncedQuery,
+          query: searchedQuery,
           type: typeMap[activeTab],
           country: "AR",
         });
-        setResults(response.data.results || []);
+        if (!active) return;
+        const items = response.data.results || [];
+        setResults({
+          tab: activeTab,
+          query: searchedQuery,
+          items: activeTab === "eventos" ? withKnownRsvps<Event>(items) : items,
+        });
       } catch (err) {
         console.error("Search error", err);
-        setResults([]);
-      } finally {
-        setIsLoading(false);
+        if (!active) return;
+        setResults((current) =>
+          current?.tab === activeTab && current.query === searchedQuery
+            ? current
+            : { tab: activeTab, query: searchedQuery, items: [] },
+        );
       }
     };
 
     fetchSearch();
-  }, [debouncedQuery, activeTab]);
+    return () => {
+      active = false;
+    };
+  }, [searchedQuery, activeTab]);
+
+  // Voy desde las tarjetas y el menú de mantener apretado.
+  const patchEvent = useCallback((eventId: string, patch: RsvpPatch) => {
+    setResults((current) =>
+      current?.tab === "eventos"
+        ? { ...current, items: current.items.map((item) => (item.id === eventId ? { ...item, ...patch } : item)) }
+        : current,
+    );
+  }, []);
 
   return (
     <div className="flex flex-col min-h-[100dvh] bg-bg text-ink pb-[calc(var(--root-mobile-nav-clearance)+1rem)] md:pb-16">
@@ -154,20 +186,26 @@ export default function SearchPage() {
       </header>
 
       {/* Resultados de búsqueda */}
-      <main className="w-full max-w-4xl mx-auto flex-1 px-4 pt-5 pb-20">
+      {/* Eventos usa el ancho y los márgenes de /events, para que los afiches midan lo mismo. */}
+      <main
+        className={cn(
+          "w-full mx-auto flex-1 pt-5 pb-20",
+          activeTab === "eventos" && searchedQuery ? "max-w-7xl px-5 md:px-6" : "max-w-4xl px-4",
+        )}
+      >
         {isLoading && <SearchResultsSkeleton tab={activeTab} />}
 
-        {!isLoading && debouncedQuery && results.length === 0 && (
+        {items?.length === 0 && (
           <div className="py-20 text-center flex flex-col items-center justify-center gap-2">
             <Search className="size-10 text-ink-3 opacity-30 mb-1" aria-hidden="true" />
             <p className="font-display text-lg text-ink m-0">No se encontraron resultados</p>
             <p className="text-sm text-ink-3 m-0">
-              No hay coincidencias para &ldquo;{debouncedQuery}&rdquo; en {activeTab}.
+              No hay coincidencias para &ldquo;{searchedQuery}&rdquo; en {activeTab}.
             </p>
           </div>
         )}
 
-        {!isLoading && !debouncedQuery && (
+        {!searchedQuery && (
           <div className="py-24 text-center flex flex-col items-center justify-center gap-2">
             <span className="size-14 rounded-2xl bg-surface border border-line flex items-center justify-center text-accent mb-1 shadow-sm">
               <Search className="size-6" aria-hidden="true" />
@@ -179,17 +217,17 @@ export default function SearchPage() {
           </div>
         )}
 
-        {!isLoading && debouncedQuery && results.length > 0 && (
+        {items && items.length > 0 && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <span className="label-mono text-ink-3">
-                {results.length} {results.length === 1 ? "resultado" : "resultados"}
+                {items.length} {items.length === 1 ? "resultado" : "resultados"}
               </span>
             </div>
 
             {activeTab === "usuarios" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {results.map((user: any) => (
+                {items.map((user: any) => (
                   <div
                     key={user.id}
                     onClick={() => router.push(`/profile/${user.username}?from=search`)}
@@ -225,16 +263,12 @@ export default function SearchPage() {
             )}
 
             {activeTab === "eventos" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {results.map((event: any) => (
-                  <EventCard key={event.id} event={event} />
-                ))}
-              </div>
+              <EventSearchResults events={items as Event[]} onPatch={patchEvent} />
             )}
 
             {activeTab === "comunidades" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {results.map((community: any) => (
+                {items.map((community: any) => (
                   <CommunityCard key={community.id} community={community} />
                 ))}
               </div>

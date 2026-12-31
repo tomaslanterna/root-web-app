@@ -2,7 +2,7 @@
 
  import { TabScreen } from "@/components/TabScreen";
 import { loadScreenData } from "@/lib/screenData";
-import { type CSSProperties, FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
  import { useRouter } from "next/navigation";
  import {
    ArrowRight,
@@ -54,12 +54,13 @@ import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/u
  import { OrganizerCta, OrganizerSheet } from "@/components/events/home/OrganizerCta";
  import { DayHeader, ViewSwitch } from "@/components/events/home/ViewSwitch";
  import { EventAgendaRow, EventPosterCard, posterSrc } from "@/components/events/home/EventHomeCards";
+ import { dayGroupStyle, POSTER_LAYOUT, PosterGridSkeleton } from "@/components/events/home/PosterGrid";
  import { HeaderGlow } from "@/components/events/home/HeaderGlow";
  import { EventContextMenu } from "@/components/events/home/EventContextMenu";
  import { useEventsView } from "@/hooks/useEventsView";
- import { useEventRsvp, type RsvpPatch } from "@/hooks/useEventRsvp";
+ import { useEventCardActions } from "@/hooks/useEventCardActions";
+ import type { RsvpPatch } from "@/hooks/useEventRsvp";
  import { groupEventsByDay, type EventsView } from "@/lib/eventDays";
- import { haptic } from "@/lib/haptics";
 
  const pageSize = 10;
  const emptyFilters: EventFilters = {
@@ -78,21 +79,7 @@ import { HEADER_ACTION, HEADER_ACTION_ICON, HeaderCapsule } from "@/components/u
    { id: "Otros", label: "Otros" },
  ];
 
- /** Afiches: 2 columnas de 169px en un iPhone (12px entre columnas, ~22px entre filas); más columnas en pantallas anchas. */
- const POSTER_LAYOUT = "grid grid-cols-2 gap-x-3 gap-y-[22px] md:grid-cols-3 md:gap-x-5 lg:grid-cols-4 xl:grid-cols-5";
  /** Agenda: una columna en el celular; en escritorio, filas en 2 o 3 columnas. */
- /**
- * Los días que están lejos de la pantalla no se dibujan ni se miden (`content-visibility: auto`): el bloque de
- * arriba cambia de alto con el scroll y, sin esto, cada cuadro recalculaba la lista entera. El alto estimado es
- * el de un celular (2 afiches o 1 fila por línea); el navegador recuerda el real una vez que lo dibujó. El primer
- * día se dibuja siempre.
- */
-function dayGroupStyle(viewMode: string, count: number, index: number): CSSProperties | undefined {
-  if (index === 0) return undefined;
-  const estimate = 44 + (viewMode === "list" ? count * 84 : Math.ceil(count / 2) * 280);
-  return { contentVisibility: "auto", containIntrinsicSize: `auto ${estimate}px` };
-}
-
 const AGENDA_LAYOUT = "flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 xl:grid-cols-3";
 
 /** Hoja de filtros (GlassSheet): opciones agrupadas como en Ajustes de iOS, lo elegido en lima y botones en píldora. */
@@ -606,21 +593,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
    const patchEvent = useCallback((eventId: string, patch: RsvpPatch) => {
      setEvents((current) => current.map((item) => (item.id === eventId ? { ...item, ...patch } : item)));
    }, []);
-   const { setGoing, isLoggedIn } = useEventRsvp(patchEvent);
-   // Siempre la misma función para las tarjetas (están en React.memo): con una nueva en cada render se volvían a
-  // dibujar todas al tocar "Voy" en una sola.
-  const setGoingRef = useRef(setGoing);
-  useEffect(() => {
-    setGoingRef.current = setGoing;
-  }, [setGoing]);
-  const toggleGoing = useCallback((event: Event) => void setGoingRef.current(event, event.userRsvp !== "going"), []);
-   const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null);
-   const openMenu = useCallback((event: Event, anchor: DOMRect) => {
-     haptic("light");
-     setMenu({ id: event.id, anchor });
-   }, []);
-   const closeMenu = useCallback(() => setMenu(null), []);
-   const menuEvent = menu ? events.find((item) => item.id === menu.id) ?? null : null;
+   const { toggleGoing, openMenu, openMenuId, menuProps } = useEventCardActions(events, patchEvent);
    // Afters: solo la lista del filtro (la franja de afters de esta noche quedó fuera por ahora).
    // Ubicación NO los filtra: elige departamentos ("Montevideo") y la zona de un after es un barrio escrito a mano.
    const requireKyc = useRequireKyc();
@@ -1736,15 +1709,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                  ))}
                </div>
              ) : (
-               <div className={POSTER_LAYOUT} aria-hidden="true">
-                 {[1, 2, 3, 4, 5, 6].map((item) => (
-                   <div key={item} className="flex flex-col gap-2">
-                     <div className="aspect-[169/212] rounded-[16px] bg-[#16161A] animate-pulse" />
-                     <div className="h-3.5 w-3/4 rounded-full bg-[#16161A] animate-pulse" />
-                     <div className="h-3 w-1/2 rounded-full bg-[#16161A] animate-pulse" />
-                   </div>
-                 ))}
-               </div>
+               <PosterGridSkeleton />
              )
            ) : eventsError && events.length === 0 ? (
              <div className="space-y-4 rounded-card border border-danger/30 bg-surface p-8 text-center">
@@ -1767,7 +1732,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                    events={displayEvents}
                    onToggleGoing={toggleGoing}
                    onOpenMenu={openMenu}
-                   openMenuId={menu?.id}
+                   openMenuId={openMenuId}
                    viewSwitch={viewSwitch}
                    stickyHeight={stickyHeight}
                  />
@@ -1792,7 +1757,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                              onToggleGoing={toggleGoing}
                              onOpenMenu={openMenu}
                              priority={groupIndex === 0 && eventIndex < 6}
-                             hidden={menu?.id === event.id}
+                             hidden={openMenuId === event.id}
                            />
                          ))}
                        </div>
@@ -1805,7 +1770,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
                              onToggleGoing={toggleGoing}
                              onOpenMenu={openMenu}
                              priority={groupIndex === 0 && eventIndex < 4}
-                             hidden={menu?.id === event.id}
+                             hidden={openMenuId === event.id}
                            />
                          ))}
                        </div>
@@ -2041,13 +2006,7 @@ const snapshotFor = (userId: string | undefined, country: EventCountry | null) =
       </GlassSheet>
 
        <OrganizerSheet open={organizersOpen} onClose={() => setOrganizersOpen(false)} />
-       <EventContextMenu
-         event={menuEvent}
-         anchor={menu?.anchor ?? null}
-         isLoggedIn={isLoggedIn}
-         onClose={closeMenu}
-         setGoing={setGoing}
-       />
+       <EventContextMenu {...menuProps} />
      </div>
    );
  }
