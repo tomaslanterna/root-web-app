@@ -11,12 +11,12 @@ import { loadCatchUpHint } from "@/lib/nativeSession";
 import { fetchPendingCatchUps } from "@/services/presence";
 
 /**
- * "Volver a leer de Salud" (Dance Stats): las fiestas de los últimos 30 días que se pueden releer, con el horario que se
+ * "Volver a leer de Salud" (Dance Stats): las fiestas de los últimos 90 días que se pueden releer, con el horario que se
  * cuenta en cada una, y la lectura a pedido. En la web no hay sensor: `windows` queda vacío y no se muestra nada.
  */
 export function useStepsReread() {
   const { user } = useAuth();
-  const { rereadSteps, stepsRevision } = useDanceContext();
+  const { rereadSteps, catchUpPending, stepsRevision } = useDanceContext();
   const [windows, setWindows] = useState<CatchUpQuery[]>([]);
   const [result, setResult] = useState<RereadResult | null>(null);
   const userId = user?.id;
@@ -25,6 +25,8 @@ export function useStepsReread() {
     onSuccess: (items) => {
       const hint = loadCatchUpHint();
       setWindows(planPostEventCatchUp(items, hint?.userId === userId ? hint : null, Date.now(), true));
+      // Entrar a la pantalla (por ejemplo desde "Mirá tus pasos de la fiesta") alcanza: el botón es solo para forzarlo.
+      void catchUpPending(items).catch(() => undefined);
     },
   });
   useEffect(() => {

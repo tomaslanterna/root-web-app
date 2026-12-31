@@ -43,7 +43,9 @@ function setup({ server = 12586, reading, native = null, endsAt = END, hint = nu
   class FakeDate extends Date { static now() { return state.now; } }
   const exported = {};
   vm.runInNewContext(compile("./usePostEventCatchUp.ts"), { exports: exported, require: (name) => modules[name], Math, Date: FakeDate, console: { warn() {} } });
-  state.reread = exported.usePostEventCatchUp("u1").rereadSteps;
+  const hook = exported.usePostEventCatchUp("u1");
+  state.reread = hook.rereadSteps;
+  state.openStats = () => hook.catchUpPending(items());
   return state;
 }
 
@@ -65,7 +67,9 @@ test("una lectura en 0 no cierra la fiesta: el reloj sincroniza horas después y
   const s = setup({ native: true, reading: { sensorSteps: 0, healthSteps: 0 } });
   s.now = END + 3 * HOUR;
   await s.open();
-  assert.equal(s.sent.length, 0);
+  assert.equal(s.sent.length, 1, "queda registrado que abrió la app");
+  assert.equal(s.sent[0].totalSteps, 0);
+  assert.equal(s.server, 12586);
   s.reading = { sensorSteps: null, healthSteps: 19000 };
   s.now += 5 * 60 * 1000;
   await s.open();
@@ -104,6 +108,33 @@ test("si falla el envío se reintenta a los 10 min, aunque ya hayan pasado las 4
   s.now += 11 * 60 * 1000;
   await s.open();
   assert.equal(s.server, 19000);
+});
+
+test("sin poder leer Salud se registra una sola vez, sin inventar un 0, y se sigue intentando", async () => {
+  const s = setup({ native: true, reading: { sensorSteps: null, healthSteps: null } });
+  s.now = END + 3 * HOUR;
+  await s.open();
+  s.now += 11 * 60 * 1000;
+  await s.open();
+  assert.equal(s.reads.length, 2);
+  assert.equal(s.sent.length, 1);
+  assert.equal(s.sent[0].healthSteps, undefined);
+  s.reading = { sensorSteps: null, healthSteps: 19000 };
+  s.now += 11 * 60 * 1000;
+  await s.open();
+  assert.equal(s.server, 19000);
+});
+
+test("entrar a Dance Stats lee sola, aunque el teléfono no recuerde la fiesta, y no se repite", async () => {
+  const s = setup({ reading: { sensorSteps: 0, healthSteps: 19000 } });
+  s.now = END + 24 * HOUR;
+  await s.open();
+  assert.equal(s.reads.length, 0, "sin recuerdo de la fiesta no se pregunta al abrir");
+  assert.equal((await s.openStats()).outcome, "updated");
+  assert.equal(s.server, 19000);
+  await s.openStats();
+  assert.equal(s.reads.length, 1);
+  assert.deepEqual(s.asked, [], "sola no pide permisos");
 });
 
 test("el botón lee en el momento, pide Salud y dice qué pasó", async () => {

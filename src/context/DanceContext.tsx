@@ -24,7 +24,7 @@ import {
   takeNativeLiveStatus,
   type NativeAnswer,
 } from "@/lib/nativeSession";
-import { updateCatchUpHint } from "@/lib/nativeLiveStatus";
+import { updateCatchUpHint, type PendingCatchUp } from "@/lib/nativeLiveStatus";
 import {
   hasLeftVenue,
   loadDeparture,
@@ -83,8 +83,10 @@ interface DanceContextProps {
    * Live Activity. Después queda solo para que los pasos que se ven no bajen.
    */
   partyPreview: PartyPreview | null;
-  /** Vuelve a leer Salud para las fiestas de los últimos 30 días y guarda lo que falte (solo app nativa). */
+  /** Vuelve a leer Salud para las fiestas de los últimos 90 días y guarda lo que falte (solo app nativa). */
   rereadSteps: () => Promise<RereadResult>;
+  /** Lo mismo sin tocar nada, con una lista ya pedida y solo lo que toque leer. */
+  catchUpPending: (items: PendingCatchUp[]) => Promise<RereadResult>;
   /** Sube cada vez que la puesta al día sumó pasos: quien los muestra vuelve a pedirlos. */
   stepsRevision: number;
   forceStartNative?: () => void;
@@ -103,6 +105,7 @@ const DanceContext = createContext<DanceContextProps>({
   liveStatusResolved: false,
   partyPreview: null,
   rereadSteps: async () => ({ outcome: "failed", gained: 0 }),
+  catchUpPending: async () => ({ outcome: "failed", gained: 0 }),
   stepsRevision: 0,
 });
 
@@ -128,7 +131,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
   const [attendanceConfirmed, setAttendanceConfirmed] = useState(false);
   const [countingStart, setCountingStart] = useState<number | null>(null);
   const { mutate: loadLiveStatus } = useMutation(fetchLiveStatus);
-  const { rereadSteps, stepsRevision } = usePostEventCatchUp(userId);
+  const { rereadSteps, catchUpPending, stepsRevision } = usePostEventCatchUp(userId);
 
   const {
     startDanceSession,
@@ -291,7 +294,7 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
         // La salida se anota solo con una ubicación fresca que te ponga claramente afuera (src/lib/venuePresence.ts).
         const left = hasLeftVenue({ atVenue, fix: picked?.fix ?? null, fixIsFresh: Boolean(picked?.fresh), event: ev });
 
-        // Ya llegaste: hasta 30 días después del fin se pregunta por la puesta al día (usePostEventCatchUp).
+        // Ya llegaste: hasta 90 días después del fin se pregunta por la puesta al día (usePostEventCatchUp).
         if (status.arrivedAt && !Number.isNaN(backendEndMs)) {
           saveCatchUpHint(
             updateCatchUpHint(loadCatchUpHint(), { userId: user.id, eventId: ev.id, endMs: backendEndMs, atVenue, left, now }),
@@ -467,12 +470,13 @@ export function DanceProvider({ children }: { children: React.ReactNode }) {
       liveStatusResolved,
       partyPreview,
       rereadSteps,
+      catchUpPending,
       stepsRevision,
       forceStartNative,
       simulateSteps,
       refreshLiveStatus: checkLiveStatus,
     }),
-    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, liveStatusResolved, partyPreview, rereadSteps, stepsRevision, forceStartNative, simulateSteps, checkLiveStatus],
+    [liveEvent, isAtVenue, attendanceConfirmed, steps, totalSessionSteps, isTracking, countingStart, liveStatusResolved, partyPreview, rereadSteps, catchUpPending, stepsRevision, forceStartNative, simulateSteps, checkLiveStatus],
   );
 
   return (
