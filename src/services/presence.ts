@@ -63,8 +63,19 @@ export async function fetchPendingCatchUps(): Promise<PendingDanceCatchUp[]> {
   return Array.isArray(data?.data) ? data.data : [];
 }
 
+export interface DanceCatchUpInput {
+  eventId: string;
+  totalSteps: number;
+  to: string;
+  /** Lo que sigue es para saber qué leyó cada teléfono (dance_step_reports en el backend): no cambia lo que se guarda. */
+  from?: string;
+  healthSteps?: number;
+  sensorSteps?: number;
+  platform?: string;
+}
+
 /** Manda el TOTAL de pasos del sensor en la fiesta (no un delta): reintentarlo no duplica. */
-export async function sendDanceCatchUp(input: { eventId: string; totalSteps: number; to: string }): Promise<{ steps: number }> {
+export async function sendDanceCatchUp(input: DanceCatchUpInput): Promise<{ steps: number }> {
   const { data } = await api.post<{ steps: number }>("/v1/dance/catch-up", input);
   return data;
 }

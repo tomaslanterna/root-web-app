@@ -154,6 +154,7 @@ test("generic notification deep links are type-scoped and recipient-bound", asyn
   assert.equal(r.notificationPath({ type: "social.follow_accepted", username: "pocho", recipient_id: "user-a" }, "user-a"), "/profile/pocho?from=notifications");
   assert.equal(r.notificationPath({ type: "social.follow_accepted", username: "../settings", recipient_id: "user-a" }, "user-a"), null);
   assert.equal(r.notificationPath({ type: "event.today", event_id: eventId, recipient_id: "user-b" }, "user-a"), null);
+  assert.equal(r.notificationPath({ type: "event.steps_ready", event_id: eventId, recipient_id: "user-a" }, "user-a"), "/dance-ranker");
   assert.equal(r.notificationPath({ type: "event.today", event_id: "../settings", recipient_id: "user-a" }, "user-a"), null);
   // Match de crew: abre el chat del squad, pero no cuenta como chat directo.
   assert.equal(r.notificationPath({ type: "crew.match", squad_id: eventId, recipient_id: "user-a" }, "user-a"), `/chat/squad/${eventId}`);

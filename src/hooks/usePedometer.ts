@@ -4,6 +4,7 @@ import { Health } from '@capgo/capacitor-health';
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { listenAndroidLiveSteps } from '@/lib/androidLiveActivity';
 import { shouldRequestHealthInParty } from '@/lib/nativePermissions';
+import { healthTotal, type PartyStepsReading, type StepSample } from '@/lib/partySteps';
 
 interface NativePedometerQueryResult {
   available: boolean;
@@ -126,6 +127,46 @@ async function readSensorSteps(start: Date, end: Date): Promise<{ cmPedometerSte
   }
 
   return { cmPedometerSteps, healthKitSteps };
+}
+
+/** Muestras de pasos que se piden para una noche entera (iPhone y reloj escriben una cada pocos minutos). */
+const PARTY_SAMPLES_LIMIT = 5000;
+
+/**
+ * Pasos de una fiesta terminada, para la puesta al día. A diferencia del conteo en vivo, dice si una fuente no se pudo
+ * leer (null) y descuenta los pasos cargados a mano en Salud (src/lib/partySteps.ts).
+ */
+export async function readPartySteps(fromMs: number, toMs: number): Promise<PartyStepsReading> {
+  const reading: PartyStepsReading = { sensorSteps: null, healthSteps: null };
+  if (!Capacitor.isNativePlatform() || toMs <= fromMs) return reading;
+  const range = { startDate: new Date(fromMs).toISOString(), endDate: new Date(toMs).toISOString() };
+
+  try {
+    const res = await NativePedometer.querySteps(range);
+    if (res.available) reading.sensorSteps = Math.max(0, Math.round(res.steps));
+  } catch (error) {
+    debugLog("PUESTA AL DÍA: sin CMPedometer:", error);
+  }
+
+  let aggregated: number | null = null;
+  try {
+    const { samples } = await Health.queryAggregated({ dataType: 'steps', ...range, bucket: 'hour', aggregation: 'sum' });
+    aggregated = samples.reduce((sum, sample) => sum + (sample.value || 0), 0);
+  } catch (error) {
+    debugLog("PUESTA AL DÍA: Salud no dio el total:", error);
+  }
+  let samples: StepSample[] | null = null;
+  // En Android no hay forma de distinguir lo cargado a mano: las muestras son solo el respaldo del total.
+  if (!aggregated || Capacitor.getPlatform() === 'ios') {
+    try {
+      samples = (await Health.readSamples({ dataType: 'steps', ...range, limit: PARTY_SAMPLES_LIMIT, ascending: true })).samples ?? [];
+    } catch (error) {
+      debugLog("PUESTA AL DÍA: Salud no dio las muestras:", error);
+    }
+  }
+  reading.healthSteps = healthTotal(aggregated, samples, fromMs, toMs);
+  debugLog("PUESTA AL DÍA: pasos leídos", { ...range, ...reading });
+  return reading;
 }
 
 export function usePedometer() {
