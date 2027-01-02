@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -8,13 +9,14 @@ interface SearchFieldProps {
   label: string;
   placeholder: string;
   className?: string;
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 /**
- * Buscador propio de una pantalla (Comunidades, Explorar crews): filtra lo que se ve ahí. El de toda la app es `SearchButton`,
- * solo en Eventos. Sólido, sin blur, porque scrollea con la lista.
+ * Campo de búsqueda. En Comunidades y Explorar crews filtra lo que se ve ahí; en `/search` (que se abre con `SearchButton`, solo
+ * en Eventos) busca en toda la app. Sólido, sin blur, porque scrollea con la lista.
  */
-export function SearchField({ value, onChange, label, placeholder, className }: SearchFieldProps) {
+export function SearchField({ value, onChange, label, placeholder, className, inputRef }: SearchFieldProps) {
   return (
     <div
       role="search"
@@ -25,6 +27,7 @@ export function SearchField({ value, onChange, label, placeholder, className }: 
     >
       <Search className="size-[17px] shrink-0" aria-hidden="true" />
       <input
+        ref={inputRef}
         type="search"
         aria-label={label}
         placeholder={placeholder}
