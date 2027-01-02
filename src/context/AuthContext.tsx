@@ -7,6 +7,7 @@ import type { AuthUser as User } from '@/types/auth';
 import { api } from '@/lib/api';
 import { forgetAllLocalPosts } from '@/lib/localPosts';
 import { forgetRsvps } from '@/lib/knownRsvps';
+import { forgetSearch } from '@/lib/searchMemory';
 import { clearNativeSession, syncNativeSession } from '@/lib/nativeSession';
 
 interface AuthContextType {
@@ -63,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('root_user');
     forgetAllLocalPosts();
     forgetRsvps();
+    forgetSearch();
   }, []);
 
   const logout = useCallback(async () => {

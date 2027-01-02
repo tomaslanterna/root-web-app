@@ -20,7 +20,7 @@ test("every list that knows the verification uses the same badge", () => {
   for (const file of [
     "./PostCard.tsx",
     "../../app/posts/[id]/page.tsx",
-    "../../app/search/page.tsx",
+    "../search/UserSearchResults.tsx",
     "../profile/FollowListScreen.tsx",
     "../communities/MembersList.tsx",
     "../communities/wall/WallPostCard.tsx",

@@ -26,6 +26,15 @@ test("las pantallas principales usan el mismo fondo petróleo y la barra de vidr
   }
 });
 
+test("el buscador usa el mismo encabezado, con el campo y los chips de la home", () => {
+  const search = read("app/search/page.tsx");
+  assert.match(search, /<ScreenHeader/);
+  assert.match(search, /<SearchField/);
+  assert.match(search, /home-chip glass/);
+  assert.doesNotMatch(search, /<header/);
+  assert.match(read("components/ui/BottomNav.tsx"), /TEAL_SCREENS = .*\bsearch\|/);
+});
+
 test("Configuración y todas sus pantallas llevan el encabezado con volver", () => {
   for (const path of [
     "app/settings/page.tsx",
